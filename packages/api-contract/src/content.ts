@@ -8,8 +8,8 @@ import { toResponseJsonSchema } from './json-schema.js'
 
 /** 출처 경로: 확장 / 모바일 / 웹 / 가져오기. */
 export const contentSourceSchema = z.enum(['extension', 'mobile', 'web', 'import'])
-/** 보관 상태: Inbox / 보관됨 / 휴지통. */
-export const archiveStateSchema = z.enum(['inbox', 'archived', 'trashed'])
+/** 보관 상태: 보관함 / 휴지통. */
+export const archiveStateSchema = z.enum(['saved', 'trashed'])
 /** 링크 상태: 정상 / 링크 소멸. */
 export const linkStateSchema = z.enum(['ok', 'dead'])
 /** 추출 수준: 본문 / 일부 / 메타데이터만. */
@@ -128,7 +128,7 @@ export const listContentsQuerySchema = z.object({
   /** 이전 응답의 `nextCursor`. 없으면 첫 페이지. */
   cursor: z.string().min(1).max(512).optional(),
   /**
-   * 이 보관 상태의 콘텐츠만. 생략하면 휴지통을 뺀 전체(Inbox와 보관됨)다 — 휴지통은
+   * 이 보관 상태의 콘텐츠만. 생략하면 보관함(`saved`)이다 — 휴지통은
    * `trashed` 를 지정해야만 온다.
    */
   archiveState: archiveStateSchema.optional(),

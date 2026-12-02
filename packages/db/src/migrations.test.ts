@@ -146,7 +146,68 @@ describe('마이그레이션 적용', () => {
     })
   }, 60_000)
 
-  it('대기 명단까지 있는 기존 DB에 적용하면 휴지통에 있던 콘텐츠에 삭제 시각과 삭제 전 상태가 채워진다', async () => {
+  it('설문 개편까지 있는 기존 DB에 적용하면 Inbox와 보관됨은 보관함이 되고 휴지통은 그대로다', async () => {
+    await withScratchDatabase(async (pool) => {
+      await migrate(drizzle(pool), {
+        migrationsFolder: migrationsUpTo('0009_waitlist_survey_v2'),
+      })
+      const user = await pool.query<{ id: string }>(
+        `insert into users (email) values ('existing@example.com') returning id`,
+      )
+      const insert = (path: string, rest: string) =>
+        pool.query(
+          `insert into contents (user_id, url, normalized_url, domain, source, resurfacing_included, title, archive_state, trashed_at, trashed_from)
+           values ($1, $2, $2, 'example.com', 'web', true, $3, ${rest})`,
+          [user.rows[0]!.id, `https://example.com/${path}`, path],
+        )
+      await insert('a-inbox', `'inbox', null, null`)
+      await insert('b-archived', `'archived', null, null`)
+      await insert('c-trashed-from-inbox', `'trashed', '2026-11-01T00:00:00Z', 'inbox'`)
+      await insert('d-trashed-from-archived', `'trashed', '2026-11-02T00:00:00Z', 'archived'`)
+
+      await migrate(drizzle(pool), { migrationsFolder })
+
+      const contents = await pool.query<{
+        title: string
+        archive_state: string
+        trashed_at: Date | null
+      }>(`select title, archive_state, trashed_at from contents order by url`)
+      expect(contents.rows).toEqual([
+        { title: 'a-inbox', archive_state: 'saved', trashed_at: null },
+        { title: 'b-archived', archive_state: 'saved', trashed_at: null },
+        {
+          title: 'c-trashed-from-inbox',
+          archive_state: 'trashed',
+          trashed_at: new Date('2026-11-01T00:00:00Z'),
+        },
+        {
+          title: 'd-trashed-from-archived',
+          archive_state: 'trashed',
+          trashed_at: new Date('2026-11-02T00:00:00Z'),
+        },
+      ])
+
+      const columns = await pool.query<{ column_name: string }>(
+        `select column_name from information_schema.columns
+         where table_schema = 'public' and table_name = 'contents'`,
+      )
+      expect(columns.rows.map((row) => row.column_name)).not.toContain('trashed_from')
+
+      // 새로 저장하는 콘텐츠는 보관함에서 시작하고, 예전 값은 더 받지 않는다.
+      const fresh = await pool.query<{ archive_state: string }>(
+        `insert into contents (user_id, url, normalized_url, domain, source, resurfacing_included)
+         values ($1, 'https://example.com/new', 'https://example.com/new', 'example.com', 'web', true)
+         returning archive_state`,
+        [user.rows[0]!.id],
+      )
+      expect(fresh.rows).toEqual([{ archive_state: 'saved' }])
+      await expect(
+        pool.query(`update contents set archive_state = 'inbox' where title = 'a-inbox'`),
+      ).rejects.toMatchObject({ code: '23514' })
+    })
+  }, 60_000)
+
+  it('대기 명단까지 있는 기존 DB에 적용하면 휴지통에 있던 콘텐츠에 삭제 시각이 채워진다', async () => {
     await withScratchDatabase(async (pool) => {
       await migrate(drizzle(pool), {
         migrationsFolder: migrationsUpTo('0005_waitlist_responses'),
@@ -167,9 +228,8 @@ describe('마이그레이션 적용', () => {
         url: string
         archive_state: string
         has_trashed_at: boolean
-        trashed_from: string | null
       }>(
-        `select url, archive_state, trashed_at is not null as has_trashed_at, trashed_from
+        `select url, archive_state, trashed_at is not null as has_trashed_at
          from contents order by url`,
       )
       expect(contents.rows).toEqual([
@@ -177,13 +237,11 @@ describe('마이그레이션 적용', () => {
           url: 'https://example.com/gone',
           archive_state: 'trashed',
           has_trashed_at: true,
-          trashed_from: 'inbox',
         },
         {
           url: 'https://example.com/kept',
-          archive_state: 'archived',
+          archive_state: 'saved',
           has_trashed_at: false,
-          trashed_from: null,
         },
       ])
     })

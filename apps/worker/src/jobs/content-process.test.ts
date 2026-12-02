@@ -198,7 +198,7 @@ describe('content-process 잡', () => {
       extractionLevel: 'metadata_only',
       metadataStatus: 'done',
       summaryStatus: 'no_content',
-      archiveState: 'inbox',
+      archiveState: 'saved',
     })
     expect(await bodyOf(id)).toBeNull()
   })
@@ -224,7 +224,7 @@ describe('content-process 잡', () => {
       metadataStatus: 'failed',
       extractionLevel: 'metadata_only',
       summaryStatus: 'no_content',
-      archiveState: 'inbox',
+      archiveState: 'saved',
       title: null,
     })
     // 첫 시도 + 재시도 3번
