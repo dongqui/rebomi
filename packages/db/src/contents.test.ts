@@ -64,7 +64,7 @@ describe('contents 테이블', () => {
       domain: 'example.com',
       imageUrl: null,
       source: 'web',
-      archiveState: 'inbox',
+      archiveState: 'saved',
       linkState: 'ok',
       extractionLevel: 'metadata_only',
       summaryStatus: 'pending',
@@ -94,13 +94,22 @@ describe('contents 테이블', () => {
     )
   })
 
+  it('삭제 전 상태를 적는 컬럼은 없다', async () => {
+    const result = await db.drizzle.execute(
+      sql`select column_name from information_schema.columns
+          where table_schema = 'public' and table_name = 'contents'`,
+    )
+
+    expect(result.rows.map((row) => row.column_name)).not.toContain('trashed_from')
+  })
+
   it('한 축을 바꿔도 다른 축은 그대로다', async () => {
     const userId = await createUser()
     const [row] = await db.drizzle.insert(schema.contents).values(contentValues(userId)).returning()
 
     const [updated] = await db.drizzle
       .update(schema.contents)
-      .set({ archiveState: 'trashed', trashedAt: new Date(), trashedFrom: 'inbox' })
+      .set({ archiveState: 'trashed', trashedAt: new Date() })
       .where(eq(schema.contents.id, row!.id))
       .returning()
 
@@ -141,6 +150,8 @@ describe('contents 테이블', () => {
   it.each([
     ['source', 'fax'],
     ['archive_state', 'dead'],
+    ['archive_state', 'inbox'],
+    ['archive_state', 'archived'],
     ['link_state', 'archived'],
     ['extraction_level', 'done'],
     ['summary_status', 'inbox'],
@@ -159,35 +170,26 @@ describe('contents 테이블', () => {
     expect(code).toBe('23514')
   })
 
-  describe('휴지통의 삭제 시각과 삭제 전 상태', () => {
+  describe('휴지통의 삭제 시각', () => {
     const update = (id: string, set: ReturnType<typeof sql>) =>
       pgCode(db.drizzle.execute(sql`update contents set ${set} where id = ${id}`))
 
-    it('휴지통으로 보내며 둘 다 적으면 받는다', async () => {
+    it('휴지통으로 보내며 삭제 시각을 적으면 받는다', async () => {
       const userId = await createUser()
       const [row] = await db.drizzle
         .insert(schema.contents)
         .values(contentValues(userId))
         .returning()
-      expect(row).toMatchObject({ trashedAt: null, trashedFrom: null })
+      expect(row).toMatchObject({ trashedAt: null })
 
-      const code = await update(
-        row!.id,
-        sql`archive_state = 'trashed', trashed_at = now(), trashed_from = 'archived'`,
-      )
+      const code = await update(row!.id, sql`archive_state = 'trashed', trashed_at = now()`)
 
       expect(code).toBeUndefined()
     })
 
     it.each([
-      ['삭제 시각 없이 휴지통', sql`archive_state = 'trashed', trashed_from = 'inbox'`],
-      ['삭제 전 상태 없이 휴지통', sql`archive_state = 'trashed', trashed_at = now()`],
+      ['삭제 시각 없이 휴지통', sql`archive_state = 'trashed'`],
       ['휴지통이 아닌데 삭제 시각', sql`trashed_at = now()`],
-      ['휴지통이 아닌데 삭제 전 상태', sql`trashed_from = 'inbox'`],
-      [
-        '삭제 전 상태가 휴지통',
-        sql`archive_state = 'trashed', trashed_at = now(), trashed_from = 'trashed'`,
-      ],
     ])('%s 은(는) check 제약으로 거부한다', async (_name, set) => {
       const userId = await createUser()
       const [row] = await db.drizzle

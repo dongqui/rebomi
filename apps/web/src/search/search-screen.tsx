@@ -131,12 +131,10 @@ function RowMenu({ onDelete }: { onDelete: () => void }) {
 function ResultRow({
   result,
   now,
-  onArchive,
   onDelete,
 }: {
   result: SearchResult
   now: Date
-  onArchive: () => void
   onDelete: () => void
 }) {
   const copy = useCopy()
@@ -161,12 +159,6 @@ function ResultRow({
         >
           {copy.home.open}
         </a>
-        {/* 보관됨을 Inbox로 되돌리는 동작이 없다. 이미 보관됨이면 할 것이 없다. */}
-        {content.archiveState === 'inbox' && (
-          <Button variant="weak" size="S" aria-label={copy.search.archiveLong} onClick={onArchive}>
-            {copy.search.archive}
-          </Button>
-        )}
         <RowMenu onDelete={onDelete} />
       </div>
     </article>
@@ -266,7 +258,6 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
               key={result.content.id}
               result={result}
               now={now}
-              onArchive={() => search.archive(result)}
               onDelete={() => setDeleting(result)}
             />
           ))}

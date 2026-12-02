@@ -12,7 +12,7 @@ import {
   type ListContentsResponse,
 } from '@rebomi/api-contract'
 import { InvalidUrlError, domainOf, normalizeUrl } from '@rebomi/core'
-import { and, eq, inArray, ne, schema, sql, type Db, type SQL } from '@rebomi/db'
+import { and, eq, ne, schema, sql, type Db, type SQL } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 import type { JobQueue } from '../jobs.js'
@@ -332,18 +332,17 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
   )
 
   /**
-   * 보관 상태를 바꾸는 동작 셋 (library.md LIB-3, LIB-4, architecture.md §4 전이 규칙).
+   * 보관 상태를 바꾸는 동작 둘 (library.md LIB-4, architecture.md §4 전이 규칙).
    *
    * 조건을 UPDATE에 둔다 — 먼저 읽고 판단하면 그 사이 다른 요청이 상태를 바꿀 수 있다.
    * 바뀐 행이 없으면 그때 읽어서 이유를 가른다: 없는 콘텐츠(남의 것 포함)는 404, 이미 그
-   * 상태면 바꾸지 않고 200, 허용하지 않는 전이면 409다. 같은 요청을 다시 보내도 안전하다.
+   * 상태면 바꾸지 않고 200이다. 상태가 둘뿐이라 막을 전이가 없고, 같은 요청을 다시 보내도
+   * 안전하다.
    */
   function registerAction(
-    action: 'archive' | 'trash' | 'restore',
+    action: 'trash' | 'restore',
     /** 이 동작으로 바뀔 수 있는 행을 바꾸고 돌려준다. 해당하지 않으면 undefined. */
     apply: (id: string, userId: string) => Promise<ContentRow | undefined>,
-    /** 바뀌지 않은 행이 그대로 두어도 되는 상태인가. 아니면 허용하지 않는 전이다. */
-    isSettled: (row: ContentRow) => boolean,
   ): void {
     app.post<{ Params: { id: string } }>(
       `/contents/:id/${action}`,
@@ -366,72 +365,33 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
           .from(contents)
           .where(and(eq(contents.id, id), eq(contents.userId, request.userId)))
         if (!current) return notFound()
-        if (isSettled(current)) return reply.status(200).send(toContent(current))
 
-        return reply
-          .status(409)
-          .send(
-            errorBody(
-              ERROR_CODES.INVALID_STATE_TRANSITION,
-              '지금 상태에서는 할 수 없는 동작입니다',
-            ),
-          )
+        return reply.status(200).send(toContent(current))
       },
     )
   }
 
-  /** 그 사용자의 그 콘텐츠가 `states` 중 하나일 때만 맞는 조건. */
-  const mineIn = (id: string, userId: string, states: ContentRow['archiveState'][]) =>
-    and(eq(contents.id, id), eq(contents.userId, userId), inArray(contents.archiveState, states))
+  /** 그 사용자의 그 콘텐츠가 `state` 일 때만 맞는 조건. */
+  const mineIn = (id: string, userId: string, state: ContentRow['archiveState']) =>
+    and(eq(contents.id, id), eq(contents.userId, userId), eq(contents.archiveState, state))
 
-  // 보관: Inbox → 보관됨. 휴지통의 콘텐츠는 보관할 수 없다 — 먼저 복구한다.
-  registerAction(
-    'archive',
-    async (id, userId) => {
-      const [row] = await db.drizzle
-        .update(contents)
-        .set({ archiveState: 'archived' })
-        .where(mineIn(id, userId, ['inbox']))
-        .returning()
-      return row
-    },
-    (row) => row.archiveState === 'archived',
-  )
+  // 삭제: 보관함 → 휴지통. 삭제한 시각을 남긴다.
+  registerAction('trash', async (id, userId) => {
+    const [row] = await db.drizzle
+      .update(contents)
+      .set({ archiveState: 'trashed', trashedAt: sql`now()` })
+      .where(mineIn(id, userId, 'saved'))
+      .returning()
+    return row
+  })
 
-  // 삭제: Inbox·보관됨 → 휴지통. 삭제한 시각과 돌아갈 상태를 남긴다.
-  registerAction(
-    'trash',
-    async (id, userId) => {
-      const [row] = await db.drizzle
-        .update(contents)
-        .set({
-          archiveState: 'trashed',
-          trashedAt: sql`now()`,
-          // SET의 오른쪽은 바뀌기 전 값을 본다.
-          trashedFrom: sql`${contents.archiveState}`,
-        })
-        .where(mineIn(id, userId, ['inbox', 'archived']))
-        .returning()
-      return row
-    },
-    (row) => row.archiveState === 'trashed',
-  )
-
-  // 복구: 휴지통 → 삭제하기 직전 상태. 휴지통이 아니면 할 일이 없다.
-  registerAction(
-    'restore',
-    async (id, userId) => {
-      const [row] = await db.drizzle
-        .update(contents)
-        .set({
-          archiveState: sql`${contents.trashedFrom}`,
-          trashedAt: null,
-          trashedFrom: null,
-        })
-        .where(mineIn(id, userId, ['trashed']))
-        .returning()
-      return row
-    },
-    () => true,
-  )
+  // 복구: 휴지통 → 보관함. 휴지통이 아니면 할 일이 없다.
+  registerAction('restore', async (id, userId) => {
+    const [row] = await db.drizzle
+      .update(contents)
+      .set({ archiveState: 'saved', trashedAt: null })
+      .where(mineIn(id, userId, 'trashed'))
+      .returning()
+    return row
+  })
 }

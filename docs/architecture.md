@@ -11,14 +11,14 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 
 | 경로 | 역할 | 기술 | 현재 상태 |
 | --- | --- | --- | --- |
-| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 보관·삭제·복구(`POST /contents/:id/archive`·`/trash`·`/restore`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
+| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
 | `apps/worker` | 잡 컨슈머 + 스케줄러 | pg-boss 12, @mozilla/readability, linkedom | **구현됨(범위 작음).** `content-process` 큐를 소비해 페이지를 가져오고 제목·설명·이미지·본문을 채운다(§5). `noop` 큐와 1분 주기 스케줄. 요약·임베딩·링크 생존 확인·재노출 잡은 없음 |
-| `apps/web` | 웹 앱 | Next.js 16 (App Router), React 19 | **구현됨(범위 작음).** `/`는 누구에게나 보이는 대기 명단 랜딩이다(§8). 랜딩의 설문 응답을 받는 서버 경로 `/api/waitlist/responses/:id`가 있다(§8). 로그인 화면(`/login`, Google·Apple)과 세션 유지·로그아웃(§3). 모바일 앱의 로그인을 중계하는 경로 `/login/app/start`·`/login/app/return`이 있다(§3). 로그인해야 보이는 `/app`은 디자인(RebomiWeb)의 틀을 갖는다: 넓은 화면은 사이드바, 860px 이하는 상단 바, 상단의 검색창과 "링크 저장"(대화상자), 설정 자리의 메뉴(테마·로그아웃). 홈은 최근 저장 목록과 첫 사용 안내다(§5). 검색 화면(`/app/search`)은 키워드 검색 결과와 결과에서의 보관·삭제·삭제 되돌리기다(§5). 재노출 카드, 보관함·Inbox·정리·휴지통·설정 화면, 자세히 보기, 정렬, 요약 표시는 없음. 스타일은 Tailwind CSS 4이고 랜딩과 `/app`에 적용돼 있다 — 로그인 화면은 토큰의 배경·글꼴만 따른다. 화면 언어(ko/en)는 `/app`·`/login`에서 요청의 `Accept-Language`로 정하고(랜딩은 영어 고정), 테마는 `/app`에서 고른 값(기기 설정·라이트·다크)을 브라우저에 저장해 `<html data-theme>`로 적용한다(랜딩은 늘 기기 설정). 토큰은 `light-dark()`로 한 번만 정의한다(`apps/web/src/app/globals.css`) |
+| `apps/web` | 웹 앱 | Next.js 16 (App Router), React 19 | **구현됨(범위 작음).** `/`는 누구에게나 보이는 대기 명단 랜딩이다(§8). 랜딩의 설문 응답을 받는 서버 경로 `/api/waitlist/responses/:id`가 있다(§8). 로그인 화면(`/login`, Google·Apple)과 세션 유지·로그아웃(§3). 모바일 앱의 로그인을 중계하는 경로 `/login/app/start`·`/login/app/return`이 있다(§3). 로그인해야 보이는 `/app`은 디자인(RebomiWeb)의 틀을 갖는다: 넓은 화면은 사이드바, 860px 이하는 상단 바, 상단의 검색창과 "링크 저장"(대화상자), 설정 자리의 메뉴(테마·로그아웃). 홈은 최근 저장 목록과 첫 사용 안내다(§5). 검색 화면(`/app/search`)은 키워드 검색 결과와 결과에서의 삭제·삭제 되돌리기다(§5). 재노출 카드, 보관함·정리·휴지통·설정 화면, 자세히 보기, 정렬, 요약 표시는 없음. 스타일은 Tailwind CSS 4이고 랜딩과 `/app`에 적용돼 있다 — 로그인 화면은 토큰의 배경·글꼴만 따른다. 화면 언어(ko/en)는 `/app`·`/login`에서 요청의 `Accept-Language`로 정하고(랜딩은 영어 고정), 테마는 `/app`에서 고른 값(기기 설정·라이트·다크)을 브라우저에 저장해 `<html data-theme>`로 적용한다(랜딩은 늘 기기 설정). 토큰은 `light-dark()`로 한 번만 정의한다(`apps/web/src/app/globals.css`) |
 | `apps/extension` | Chrome 확장 | Vite 8 + @crxjs/vite-plugin, MV3, React 19 | **원클릭 저장.** 팝업을 열면 웹 로그인을 재사용해(§3) 지금 탭의 제목·설명·대표 이미지·본문을 뽑아 저장하고 결과와 추출 수준을 보인다(§5). 권한은 `activeTab`·`scripting`과 API 오리진. background·상시 content script·단축키·우클릭 메뉴 없음 |
 | `apps/mobile` | iOS·Android | Expo SDK 58, React Native 0.88, expo-router | **로그인만.** 로그인 화면(디자인 RebomiLogin, Google·Apple — 시스템 브라우저 창에서 웹을 거친다), 세션 유지·로그아웃(§3). 로그인한 뒤에는 자리만 있는 화면 하나다. 화면은 `app/`(expo-router), 로직은 `src/`. 밝은/어두운 화면과 한국어/영어는 기기 설정을 따른다. 네이티브 프로젝트(`android/`·`ios/`)는 저장소에 두지 않고 `expo prebuild`로 만든다 — 앱 식별자 `app.rebomi`, 딥링크 scheme `rebomi`. Expo Go가 아니라 개발 빌드(`expo-dev-client`)로 띄운다. 홈·탭, 공유 수신(Share Extension·Share Intent), 푸시 없음. Android 에뮬레이터에서만 확인했다 — iOS는 빌드해 보지 않았다 |
 | `apps/e2e` | 연결 테스트 | Vitest | **구현됨(범위 작음).** 실제 api + worker + Postgres를 한 프로세스에 띄워 저장 → 목록(처리 중) → 워커 처리 → 목록(완료·추출 수준)을 `api-client`로 확인하는 테스트와, 본문과 함께 저장하면 워커가 페이지를 요청하지 않고 완료하는지 확인하는 테스트, 저장 → 보관 → 삭제 → 휴지통 목록 → 복구를 확인하는 테스트. 배포되지 않는다. api·worker는 이를 위해 `buildApp`·`startJobQueue`(api), `startWorker`·처리 핸들러(worker)를 패키지 입구로 내보낸다. 브라우저 E2E는 없음 |
 | `packages/api-contract` | 요청·응답 Zod 스키마 | Zod 4 | **구현됨(범위 작음).** health 응답, 공통 에러 코드·에러 바디, 로그인·갱신·로그아웃 계약, 콘텐츠·저장 요청/응답·목록 쿼리/응답 스키마, 검색 요청/응답(매칭 근거 포함) 스키마, 대기 명단 설문 응답 저장 요청과 답의 고정 키 |
-| `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `saveContent()`, `listContents()`, `getContent()`, `archiveContent()`·`trashContent()`·`restoreContent()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
+| `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `saveContent()`, `listContents()`, `getContent()`, `trashContent()`·`restoreContent()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
 | `packages/core` | 순수 도메인 로직 | — | **구현됨(범위 작음).** `normalizeUrl`(트래킹 파라미터 제거·정규화), `domainOf`, 큐 이름(`QUEUES`)·잡 페이로드 타입·재시도 정책(`CONTENT_PROCESS_RETRY`) |
 | `packages/db` | Drizzle 스키마·마이그레이션 | Drizzle 0.45, pg | **골격만.** `users(id, email, created_at)`, `auth_identities`·`refresh_tokens`(§3), `contents`·`content_bodies`(§4), `waitlist_responses`(§8) 테이블, 키워드 검색용 PGroonga 인덱스 2개(§5), PGroonga·pgvector 확장 활성화 |
 | `packages/config` | tsconfig·eslint·prettier 공유 | — | 구현됨 |
@@ -137,7 +137,7 @@ mobile ────┘                                  │ └→ core
 
 | 축 | 컬럼 | 값 (저장되는 이름) | 근거 |
 | --- | --- | --- | --- |
-| **보관 상태** | `archive_state` | 보관함 / 휴지통 둘이다(library §2, 2026-11-30 결정 — Inbox와 "보관하기"를 없앴다). **구현은 아직 셋이다:** Inbox `inbox` / 보관됨 `archived` / 휴지통 `trashed`, 기본 `inbox`. 걷어내는 작업이 남아 있다 | [원문 4.5]. 시간이 지나도 저절로 바뀌지 않는다 — 원문의 30일 자동 보관과 30일 뒤 영구 삭제는 하지 않기로 했다(library §2, 2026-11-25) |
+| **보관 상태** | `archive_state` | 보관함 `saved` / 휴지통 `trashed`, 기본 `saved`(library §2, 2026-11-30 결정 — Inbox와 "보관하기"를 없앴다. 예전의 `inbox`·`archived`는 `saved`로 옮겼다) | [원문 4.5]. 시간이 지나도 저절로 바뀌지 않는다 — 원문의 30일 자동 보관과 30일 뒤 영구 삭제는 하지 않기로 했다(library §2, 2026-11-25) |
 | **링크 상태** | `link_state` | 정상 `ok` / 링크 소멸 `dead`. 기본 `ok` | [원문 4.5] 링크 소멸은 "어느 상태에나 겹쳐 붙는 플래그". 판정 규칙은 import §5(2026-11-30 결정): 404·410·도메인 없음이 세 번(하루·3일·7일 간격) 이어져야 소멸이고, 그 밖의 실패는 소멸이 아니다. 확인 중·확인하지 못함을 담는 값은 링크 생존 확인 Issue의 설계에서 더한다 |
 | **추출 수준** | `extraction_level` | 본문 `full` / 일부 `partial` / 메타데이터만 `metadata_only`. 기본 `metadata_only` (본문을 확보하면 올린다) | [원문 4.1] 콘텐츠마다 저장하고 화면에 표시 |
 | **AI 처리 상태** | `summary_status` | 요약: 생성 중 `pending` / 완료 `done` / 실패 `failed` / 본문 없음 `no_content`. 기본 `pending` | [원문 4.2] **[제안]** 임베딩 처리 상태는 원문에 없다. 사용자에게 보이지 않는 내부 상태로 따로 둔다(컬럼은 임베딩 Issue에서 추가) |
@@ -150,17 +150,16 @@ mobile ────┘                                  │ └→ core
 
 추출한 본문은 `content_bodies(content_id, text, extracted_at)`에 콘텐츠당 하나로 둔다. `contents`와 가른 이유는 크기다 — 목록 질의가 본문을 함께 읽지 않는다. 콘텐츠를 지우면 본문도 지워진다. 본문은 API 응답에 싣지 않는다(검색·요약의 입력이다).
 
-휴지통에 있는 콘텐츠에는 삭제한 시각 `trashed_at`과 삭제하기 직전의 보관 상태 `trashed_from`(`inbox` / `archived`)이 함께 있다. 둘은 휴지통일 때만, 그리고 그때는 반드시 값이 있다(check 제약). 보관 상태 축에 딸린 값이고 계약에는 싣지 않는다 — 삭제한 시각은 휴지통 화면을 만들 때 싣는다.
+휴지통에 있는 콘텐츠에는 삭제한 시각 `trashed_at`이 있다. 휴지통일 때만, 그리고 그때는 반드시 값이 있다(check 제약). 보관 상태 축에 딸린 값이고 계약에는 싣지 않는다 — 휴지통 화면을 만들 때 싣는다.
 
 **[제안] 전이 규칙** — 원문에서 직접 읽히는 것만 적는다. 나머지는 해당 Issue의 설계에서 정하고 이 표에 추가한다.
 
 | 전이 | 조건 |
 | --- | --- |
-| Inbox → 보관됨 | 사용자의 보관 액션(구현됨) |
-| Inbox·보관됨 → 휴지통 | 사용자의 삭제 액션(구현됨). 삭제한 시각과 삭제 전 상태를 남긴다 |
-| 휴지통 → 삭제하기 직전 상태 | 삭제 복구(구현됨). Inbox에서 지웠으면 Inbox로, 보관됨에서 지웠으면 보관됨으로 돌아간다 (2026-11-18 결정 — 삭제 직후의 "되돌리기"가 삭제 전과 같아야 한다) |
+| 보관함 → 휴지통 | 사용자의 삭제 액션(구현됨). 삭제한 시각을 남긴다 |
+| 휴지통 → 보관함 | 삭제 복구(구현됨) |
 
-두지 않는 전이: 보관됨 → Inbox(원문에 없다. Inbox는 "새로 저장한 것"이다), 휴지통 → 보관됨(복구를 거친다), 시간 경과에 따른 전이(Inbox → 보관됨, 휴지통 → 영구 삭제. 2026-11-25 결정). 휴지통의 콘텐츠는 사용자가 하나씩 또는 휴지통 비우기로 완전히 지운다(library LIB-9, 2026-11-30 결정. 구현 전). 보관 상태를 바꿔도 다른 축은 바뀌지 않는다.
+두지 않는 전이: 시간 경과에 따른 전이(휴지통 → 영구 삭제. 2026-11-25 결정). 휴지통의 콘텐츠는 사용자가 하나씩 또는 휴지통 비우기로 완전히 지운다(library LIB-9, 2026-11-30 결정. 구현 전). 보관 상태를 바꿔도 다른 축은 바뀌지 않는다.
 
 추출 수준과 처리 상태의 전이:
 
@@ -200,12 +199,12 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **저장할 수 없는 탭:** http(s)가 아닌 탭(브라우저 내부 페이지, 파일)은 이유를 보이고 서버에 보내지 않는다. 스크립트를 넣을 수 없는 http(s) 페이지(Chrome 웹 스토어 등)는 URL과 탭 제목만 저장한다.
   - **결과:** 저장됨 / 이미 저장됨, 제목, 추출 수준을 보인다. 서버에 닿지 못하거나 서버가 거부하면 실패와 다시 시도를 보인다. 요청은 팝업을 한 번 열 때 한 번만 보낸다.
 - **목록 API (`GET /contents`, 구현됨):** 요청한 사용자의 콘텐츠를 저장일순으로 준다. `limit`(기본 50, 최대 100)과 `cursor`를 받고 `{ items, nextCursor }`를 준다. 커서는 `(saved_at, id)` 키셋이고 클라이언트에게는 불투명한 문자열이다 — 중간에 새 저장이 끼어도 건너뛰거나 겹치지 않는다.
-  - **보관 상태 조건 `archiveState`:** `inbox` / `archived` / `trashed` 중 하나를 주면 그 상태만 준다. 생략하면 휴지통을 뺀 전체(Inbox와 보관됨)다. 휴지통은 `trashed`를 지정해야만 온다.
+  - **보관 상태 조건 `archiveState`:** `saved` / `trashed` 중 하나를 주면 그 상태만 준다. 생략하면 보관함(`saved`)이다. 휴지통은 `trashed`를 지정해야만 온다.
   - **정렬 `sort`:** 최근순 `recent`(기본) / 오래된 순 `oldest`. 기준은 어느 목록이든 저장일이다(휴지통도 — 삭제한 시각순은 휴지통 화면에서 정한다). 커서는 받은 정렬을 담고 있어, 다른 정렬에 넘기면 400 `VALIDATION_FAILED`다.
 - **단건 조회 API (`GET /contents/:id`, 구현됨):** 요청한 사용자의 콘텐츠 하나를 목록과 같은 모양으로 준다. 없는 ID, 남의 콘텐츠, 휴지통의 콘텐츠, UUID 모양이 아닌 ID는 구분하지 않고 404 `NOT_FOUND`다 — 구분하면 ID가 존재하는지 알려 주게 된다. 클라이언트가 처리 상태를 다시 확인하는 데 쓴다.
-- **보관·삭제·복구 API (`POST /contents/:id/archive` · `/trash` · `/restore`, 구현됨):** 본문 없이 부르고 바뀐 콘텐츠를 받는다. 상태 값을 직접 지정하는 요청은 없다 — 복구가 돌아갈 상태는 서버가 안다. 전이는 §4의 표를 따른다.
-  - **같은 요청의 반복은 오류가 아니다.** 이미 보관됨인 것을 보관, 이미 휴지통인 것을 삭제, 휴지통이 아닌 것을 복구하면 바꾸지 않고 200으로 지금의 콘텐츠를 준다(삭제한 시각도 그대로다). 응답을 받지 못해 다시 보내도 안전하다.
-  - **허용하지 않는 전이**는 휴지통의 콘텐츠를 보관하는 것 하나이고 409 `INVALID_STATE_TRANSITION`이다. 콘텐츠는 바뀌지 않는다.
+- **삭제·복구 API (`POST /contents/:id/trash` · `/restore`, 구현됨):** 본문 없이 부르고 바뀐 콘텐츠를 받는다. 상태 값을 직접 지정하는 요청은 없다. 전이는 §4의 표를 따른다. 보관 API(`/archive`)는 없앴다(2026-11-30 결정).
+  - **같은 요청의 반복은 오류가 아니다.** 이미 휴지통인 것을 삭제, 휴지통이 아닌 것을 복구하면 바꾸지 않고 200으로 지금의 콘텐츠를 준다(삭제한 시각도 그대로다). 응답을 받지 못해 다시 보내도 안전하다.
+  - **허용하지 않는 전이는 없다.** 상태가 둘뿐이라 에러 코드 `INVALID_STATE_TRANSITION`도 계약에서 지웠다.
   - 없는 ID와 남의 콘텐츠는 단건 조회와 같게 404다. 단, 자기 휴지통의 콘텐츠는 이 경로들로 다룰 수 있다.
   - 판정은 조건을 건 UPDATE 한 번이다 — 읽고 나서 바꾸지 않으므로 동시에 온 요청이 서로를 덮어쓰지 않는다.
 - **웹의 처리 상태 갱신 (`apps/web/src/library/`):** 저장은 즉시 응답하고 처리는 워커가 나중에 하므로, 웹은 처리 중(`metadataStatus: pending`)인 항목만 3초마다 단건 조회로 다시 확인한다. 처리 중인 항목이 없거나 탭이 숨겨져 있으면 묻지 않는다. 확인에 실패하면 항목을 그대로 두고 다음 차례에 다시 묻고, 404면 목록에서 뺀다. 서버가 변경을 밀어 주는 방식(SSE·웹소켓)은 쓰지 않는다. 목록은 첫 페이지 50개와 "더 보기"다. 목록 상태는 `/app` 레이아웃의 `LibraryProvider`에 있어, 앱 틀의 링크 저장 결과가 홈 목록에 바로 나타난다.
@@ -213,7 +212,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - **키워드 검색 API (`POST /search`, 구현됨):** 요청한 사용자의 콘텐츠를 키워드로 찾는다. 지금 대상은 제목, URL·도메인, 설명, 추출된 본문이다 — 요약과 메모는 그 컬럼이 생길 때 넣고, 의미 검색과 RRF 결합은 아직 없다.
   - **요청은 본문으로 보낸다:** `{ query, limit?, cursor? }`. 조회지만 POST다 — 검색어를 주소에 실으면 서버 로그와 프록시에 남는다.
   - **검색어:** 앞뒤 공백을 뗀 뒤 1~200자, 공백으로 나눈 단어는 10개까지다. 넘거나 비면 400 `VALIDATION_FAILED`다. 단어가 **모두** 들어 있는 콘텐츠만 결과다. 단어마다 어느 대상에 있어도 된다. `OR`·`-`·따옴표 같은 검색 문법은 없고 글자 그대로 찾는다. 단어의 일부로도 찾고(한국어·영어 모두), 대소문자와 전각·반각을 가리지 않는다.
-  - **범위:** 휴지통은 빠지고 Inbox와 보관됨이 대상이다. 남의 콘텐츠는 나오지 않는다(§3).
+  - **범위:** 휴지통은 빠지고 보관함이 대상이다. 남의 콘텐츠는 나오지 않는다(§3).
   - **응답:** `{ items: [{ content, matches }], nextCursor }`. `content`는 목록과 같은 모양이다. `matches`는 일치한 곳마다 `{ field, text, ranges }`다 — `field`는 `title`/`url`/`description`/`body`(도메인 일치는 `url`), `text`는 HTML이 아닌 글(본문은 일치한 곳 주변의 조각으로 2개까지, 나머지는 값 전체), `ranges`는 `text` 안의 일치 구간(`start`부터 `end` 앞까지, UTF-16 위치)이다. 화면이 그 구간을 강조한다. 일치가 없으면 `items`가 빈 배열이다.
   - **정렬:** 관련도순이다. 단어마다 제목 일치를 가장 높게, 그다음 설명·주소·도메인, 그다음 본문으로 점수를 더한다. 점수가 같으면 최근 저장이 먼저다.
   - **페이지:** `limit` 기본 20, 최대 50. 커서는 "몇 번째부터"를 담은 불투명한 값이다(최대 10,000번째). 관련도순에는 키셋으로 삼을 고정된 기준이 없어서다 — 페이지 사이에 새 콘텐츠가 저장되면 한 항목이 겹칠 수 있다.
@@ -223,7 +222,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **검색어는 주소의 `#` 뒤에 둔다:** `/app/search#q=단어`. 새로고침과 뒤로 가기에서 결과가 유지된다. `?q=`를 쓰지 않는 이유는 검색 API가 검색어를 본문으로 받는 이유와 같다 — `#` 뒤는 서버로 가지 않아 Vercel 로그에 남지 않는다. 주소가 검색어의 유일한 출처이고(`search/query.ts`), 서버는 검색어를 모르므로 화면은 브라우저에서 그린다.
   - **상태:** 입력 전 / 찾는 중 / 결과 / 결과 없음 / 실패(다시 시도) / 서버가 검색어를 받지 않음(400, 다시 시도 없음). 받지 못한 것을 결과 없음처럼 보이지 않는다. 전체 개수는 API가 주지 않아, 다 받았을 때만 "N개를 찾았어요"로 세고 더 남았으면 "결과 더 보기"로 이어 받는다.
   - **일치 근거는 결과마다 하나**만 보인다. `matches`에서 본문 → 설명 → 제목 → 주소 순으로 먼저 있는 것을 고른다(`search/evidence.ts`). 본문·설명·주소는 `ranges`를 강조한 글을, 제목은 일치한 단어를 보인다. 요약과 "뜻이 비슷해요" 근거는 요약·의미 검색이 생길 때 붙인다.
-  - **결과에서의 보관·삭제:** 보관은 Inbox인 결과에만 있고 되돌리기가 없다 — 보관됨 → Inbox 전이가 없다(§4). 보관한 결과는 그대로 남는다. 삭제는 확인을 거쳐 휴지통으로 보내고, 알림이 떠 있는 동안(4.5초) 되돌리면 복구 API로 삭제 전 상태와 결과의 제자리로 돌아온다. 삭제·복구는 홈의 목록에도 반영한다(`LibraryProvider`). 검색 상태는 `/app` 레이아웃의 `SearchProvider`에, 알림은 `ToastProvider`에 있다.
+  - **결과에서의 삭제:** 삭제는 확인을 거쳐 휴지통으로 보내고, 알림이 떠 있는 동안(4.5초) 되돌리면 복구 API로 보관함과 결과의 제자리로 돌아온다. "보관" 버튼은 없다. 삭제·복구는 홈의 목록에도 반영한다(`LibraryProvider`). 검색 상태는 `/app` 레이아웃의 `SearchProvider`에, 알림은 `ToastProvider`에 있다.
 - **링크 소멸 콘텐츠는 요약·임베딩을 건너뛴다.** **[원문 4.1]**
 
 ## 6. 재노출의 책임

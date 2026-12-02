@@ -160,17 +160,15 @@ async function insertContent(
       domain: 'example.com',
       source: 'web',
       resurfacingIncluded: true,
-      // 휴지통의 행은 삭제 시각과 삭제 전 상태가 있어야 한다 (DB 제약).
-      ...(values.archiveState === 'trashed'
-        ? { trashedAt: new Date(), trashedFrom: 'inbox' as const }
-        : {}),
+      // 휴지통의 행은 삭제 시각이 있어야 한다 (DB 제약).
+      ...(values.archiveState === 'trashed' ? { trashedAt: new Date() } : {}),
       ...values,
     })
     .returning()
   return row!.id
 }
 
-type ContentAction = 'archive' | 'trash' | 'restore'
+type ContentAction = 'trash' | 'restore'
 
 const act = (app: FastifyInstance, token: string | null, id: string, action: ContentAction) =>
   app.inject({
@@ -237,7 +235,7 @@ describe('POST /contents', () => {
       description: null,
       imageUrl: null,
       source: 'web',
-      archiveState: 'inbox',
+      archiveState: 'saved',
       linkState: 'ok',
       extractionLevel: 'metadata_only',
       resurfacingIncluded: true,
@@ -760,16 +758,16 @@ describe('GET /contents', () => {
     expect(await listOk(app, user.token)).toEqual({ items: [], nextCursor: null })
   })
 
-  it('휴지통의 콘텐츠는 나오지 않고 보관됨은 나온다', async () => {
+  it('휴지통의 콘텐츠는 나오지 않고 보관함의 콘텐츠는 나온다', async () => {
     const app = newApp()
     const user = await newUser()
-    const inbox = await insertContent(user.id, 'inbox')
-    const archived = await insertContent(user.id, 'archived', { archiveState: 'archived' })
+    const first = await insertContent(user.id, 'saved-1')
+    const second = await insertContent(user.id, 'saved-2')
     await insertContent(user.id, 'trashed', { archiveState: 'trashed' })
 
     const body = await listOk(app, user.token)
 
-    expect(body.items.map((item) => item.id).sort()).toEqual([inbox, archived].sort())
+    expect(body.items.map((item) => item.id).sort()).toEqual([first, second].sort())
   })
 
   it('limit만큼 주고 nextCursor로 이어서 빠짐없이, 겹치지 않게 받는다', async () => {
@@ -1025,12 +1023,10 @@ describe('GET /contents — 보관 상태와 정렬 (LIB-1)', () => {
   it('보관 상태를 지정하면 그 상태의 콘텐츠만 준다', async () => {
     const app = newApp()
     const user = await newUser()
-    const inbox = await insertContent(user.id, 'f-inbox')
-    const archived = await insertContent(user.id, 'f-archived', { archiveState: 'archived' })
+    const saved = await insertContent(user.id, 'f-saved')
     const trashed = await insertContent(user.id, 'f-trashed', { archiveState: 'trashed' })
 
-    expect(idsOf(await listOk(app, user.token, '?archiveState=inbox'))).toEqual([inbox])
-    expect(idsOf(await listOk(app, user.token, '?archiveState=archived'))).toEqual([archived])
+    expect(idsOf(await listOk(app, user.token, '?archiveState=saved'))).toEqual([saved])
     expect(idsOf(await listOk(app, user.token, '?archiveState=trashed'))).toEqual([trashed])
   })
 
@@ -1096,15 +1092,15 @@ describe('GET /contents — 보관 상태와 정렬 (LIB-1)', () => {
     for (let minute = 0; minute < 3; minute += 1) {
       const savedAt = new Date(Date.UTC(2026, 2, 1, 0, minute))
       expected.push(
-        await insertContent(user.id, `mix-a-${minute}`, { archiveState: 'archived', savedAt }),
+        await insertContent(user.id, `mix-t-${minute}`, { archiveState: 'trashed', savedAt }),
       )
-      await insertContent(user.id, `mix-i-${minute}`, { savedAt })
+      await insertContent(user.id, `mix-s-${minute}`, { savedAt })
     }
 
     const { ids, pages } = await listAll(
       app,
       user.token,
-      '?archiveState=archived&sort=oldest&limit=2',
+      '?archiveState=trashed&sort=oldest&limit=2',
     )
 
     expect(pages).toBe(2)
@@ -1127,69 +1123,38 @@ describe('GET /contents — 보관 상태와 정렬 (LIB-1)', () => {
     expect(errorCode(response)).toBe('VALIDATION_FAILED')
   })
 
-  it.each(['?archiveState=all', '?archiveState=', '?sort=title'])(
-    '잘못된 쿼리 "%s" 는 400 VALIDATION_FAILED다',
-    async (query) => {
-      const app = newApp()
-      const user = await newUser()
+  // Inbox와 "보관됨"은 없어졌다 (library.md LIB-2 폐기). 예전 값은 모르는 값이다.
+  it.each([
+    '?archiveState=all',
+    '?archiveState=',
+    '?archiveState=inbox',
+    '?archiveState=archived',
+    '?sort=title',
+  ])('잘못된 쿼리 "%s" 는 400 VALIDATION_FAILED다', async (query) => {
+    const app = newApp()
+    const user = await newUser()
 
-      const response = await list(app, user.token, query)
+    const response = await list(app, user.token, query)
 
-      expect(response.statusCode).toBe(400)
-      expect(errorCode(response)).toBe('VALIDATION_FAILED')
-    },
-  )
+    expect(response.statusCode).toBe(400)
+    expect(errorCode(response)).toBe('VALIDATION_FAILED')
+  })
 })
 
-describe('POST /contents/:id/archive (LIB-3)', () => {
-  it('Inbox의 콘텐츠를 보관하면 보관됨이 되고 다른 축은 그대로다', async () => {
+describe('POST /contents/:id/archive — 없어진 경로', () => {
+  it('보관하기 동작은 없다 — 404이고 콘텐츠는 바뀌지 않는다', async () => {
     const app = newApp()
     const user = await newUser()
-    const id = await insertContent(user.id, 'arc-1', {
-      linkState: 'dead',
-      extractionLevel: 'full',
-      summaryStatus: 'done',
-      metadataStatus: 'done',
-      resurfacingIncluded: false,
-    })
-    const before = contentSchema.parse((await getOne(app, user.token, id)).json())
-
-    const after = await actOk(app, user.token, id, 'archive')
-
-    expect(after).toEqual({ ...before, archiveState: 'archived' })
-    expect(await rowOf(id)).toMatchObject({
-      archiveState: 'archived',
-      linkState: 'dead',
-      extractionLevel: 'full',
-      summaryStatus: 'done',
-      metadataStatus: 'done',
-      resurfacingIncluded: false,
-      trashedAt: null,
-      trashedFrom: null,
-    })
-  })
-
-  it('이미 보관됨이면 바꾸지 않고 200으로 답한다', async () => {
-    const app = newApp()
-    const user = await newUser()
-    const id = await insertContent(user.id, 'arc-2', { archiveState: 'archived' })
-
-    expect((await actOk(app, user.token, id, 'archive')).archiveState).toBe('archived')
-  })
-
-  it('휴지통의 콘텐츠는 409 INVALID_STATE_TRANSITION이고 바뀌지 않는다', async () => {
-    const app = newApp()
-    const user = await newUser()
-    const id = await insertContent(user.id, 'arc-3', {
-      archiveState: 'trashed',
-      trashedFrom: 'archived',
-    })
+    const id = await insertContent(user.id, 'arc-gone')
     const before = await rowOf(id)
 
-    const response = await act(app, user.token, id, 'archive')
+    const response = await app.inject({
+      method: 'POST',
+      url: `/contents/${id}/archive`,
+      headers: { authorization: `Bearer ${user.token}` },
+    })
 
-    expect(response.statusCode).toBe(409)
-    expect(errorCode(response)).toBe('INVALID_STATE_TRANSITION')
+    expect(response.statusCode).toBe(404)
     expect(await rowOf(id)).toEqual(before)
   })
 })
@@ -1209,17 +1174,18 @@ describe('POST /contents/:id/trash (LIB-4)', () => {
     expect((await getOne(app, user.token, id)).statusCode).toBe(404)
     expect(idsOf(await listOk(app, user.token, '?archiveState=trashed'))).toEqual([id])
     const row = await rowOf(id)
-    expect(row.trashedFrom).toBe('inbox')
     // DB 시계로 찍는다. 테스트를 돌리는 쪽 시계와 조금 어긋날 수 있다.
     expect(Math.abs(row.trashedAt!.getTime() - started)).toBeLessThan(60_000)
   })
 
-  it('보관됨에서 삭제하면 삭제 전 상태가 보관됨으로 남고 다른 축은 그대로다', async () => {
+  it('삭제해도 다른 축은 그대로다', async () => {
     const app = newApp()
     const user = await newUser()
     const id = await insertContent(user.id, 'tr-2', {
-      archiveState: 'archived',
       linkState: 'dead',
+      extractionLevel: 'full',
+      summaryStatus: 'done',
+      metadataStatus: 'done',
       resurfacingIncluded: false,
     })
 
@@ -1227,19 +1193,20 @@ describe('POST /contents/:id/trash (LIB-4)', () => {
 
     expect(await rowOf(id)).toMatchObject({
       archiveState: 'trashed',
-      trashedFrom: 'archived',
       linkState: 'dead',
+      extractionLevel: 'full',
+      summaryStatus: 'done',
+      metadataStatus: 'done',
       resurfacingIncluded: false,
     })
   })
 
-  it('이미 휴지통이면 바꾸지 않고 200으로 답한다 — 삭제 시각과 삭제 전 상태가 그대로다', async () => {
+  it('이미 휴지통이면 바꾸지 않고 200으로 답한다 — 삭제 시각이 그대로다', async () => {
     const app = newApp()
     const user = await newUser()
     const id = await insertContent(user.id, 'tr-3', {
       archiveState: 'trashed',
       trashedAt: new Date(Date.UTC(2026, 0, 1)),
-      trashedFrom: 'archived',
     })
     const before = await rowOf(id)
 
@@ -1262,41 +1229,27 @@ describe('POST /contents/:id/restore (LIB-4)', () => {
     expect((await listOk(app, user.token, '?archiveState=trashed')).items).toEqual([])
     expect(idsOf(await listOk(app, user.token))).toEqual([id])
     expect((await getOne(app, user.token, id)).statusCode).toBe(200)
-    expect(await rowOf(id)).toMatchObject({
-      archiveState: 'inbox',
-      trashedAt: null,
-      trashedFrom: null,
-    })
+    expect(await rowOf(id)).toMatchObject({ archiveState: 'saved', trashedAt: null })
   })
 
-  it('보관됨에서 삭제한 것은 보관됨으로 돌아간다', async () => {
+  it('휴지통이 아닌 콘텐츠는 바꾸지 않고 200으로 답한다', async () => {
     const app = newApp()
     const user = await newUser()
-    const id = await insertContent(user.id, 're-2', { archiveState: 'archived' })
-    await actOk(app, user.token, id, 'trash')
+    const id = await insertContent(user.id, 're-noop')
+    const before = await rowOf(id)
 
-    expect((await actOk(app, user.token, id, 'restore')).archiveState).toBe('archived')
+    expect((await actOk(app, user.token, id, 'restore')).archiveState).toBe('saved')
+    expect(await rowOf(id)).toEqual(before)
   })
-
-  it.each(['inbox', 'archived'] as const)(
-    '휴지통이 아닌 콘텐츠(%s)는 바꾸지 않고 200으로 답한다',
-    async (archiveState) => {
-      const app = newApp()
-      const user = await newUser()
-      const id = await insertContent(user.id, `re-noop-${archiveState}`, { archiveState })
-
-      expect((await actOk(app, user.token, id, 'restore')).archiveState).toBe(archiveState)
-    },
-  )
 })
 
-describe.each(['archive', 'trash', 'restore'] as const)('POST /contents/:id/%s — 공통', (action) => {
+describe.each(['trash', 'restore'] as const)('POST /contents/:id/%s — 공통', (action) => {
   it('다른 사용자의 콘텐츠는 404 NOT_FOUND이고 바뀌지 않는다', async () => {
     const app = newApp()
     const alice = await newUser()
     const bob = await newUser()
     const id = await insertContent(alice.id, `other-${action}`, {
-      archiveState: action === 'restore' ? 'trashed' : 'inbox',
+      archiveState: action === 'restore' ? 'trashed' : 'saved',
     })
     const before = await rowOf(id)
 
@@ -1340,7 +1293,6 @@ describe.each(['archive', 'trash', 'restore'] as const)('POST /contents/:id/%s �
 
     expect(response.statusCode).toBe(200)
     expect(raw).not.toHaveProperty('trashedAt')
-    expect(raw).not.toHaveProperty('trashedFrom')
     expect(raw).not.toHaveProperty('userId')
     expect(response.body).not.toContain(user.id)
   })

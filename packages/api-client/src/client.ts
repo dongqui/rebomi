@@ -102,13 +102,6 @@ export type ApiClient = {
    */
   getContent(id: string): Promise<Content>
   /**
-   * Inbox의 콘텐츠를 보관한다. 바뀐 콘텐츠를 돌려준다. 이미 보관됨이면 그대로 돌려준다.
-   *
-   * 휴지통의 콘텐츠면 `INVALID_STATE_TRANSITION`, 없거나 내 것이 아니면 `NOT_FOUND` 코드의
-   * `ApiError` 를 던진다.
-   */
-  archiveContent(id: string): Promise<Content>
-  /**
    * 콘텐츠를 휴지통으로 보낸다. 바뀐 콘텐츠를 돌려준다. 이미 휴지통이면 그대로 돌려준다.
    * 휴지통의 콘텐츠는 `listContents({ archiveState: 'trashed' })` 로만 다시 받는다.
    *
@@ -116,8 +109,8 @@ export type ApiClient = {
    */
   trashContent(id: string): Promise<Content>
   /**
-   * 휴지통의 콘텐츠를 삭제하기 직전 상태(Inbox 또는 보관됨)로 되돌린다. 바뀐 콘텐츠를
-   * 돌려준다. 휴지통이 아니면 그대로 돌려준다.
+   * 휴지통의 콘텐츠를 보관함으로 되돌린다. 바뀐 콘텐츠를 돌려준다. 휴지통이 아니면
+   * 그대로 돌려준다.
    *
    * 없거나 내 것이 아니면 `NOT_FOUND` 코드의 `ApiError` 를 던진다.
    */
@@ -360,7 +353,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   }
 
   /** 보관 상태를 바꾸는 동작. 본문이 없고 바뀐 콘텐츠가 온다. */
-  const contentAction = (id: string, action: 'archive' | 'trash' | 'restore'): Promise<Content> =>
+  const contentAction = (id: string, action: 'trash' | 'restore'): Promise<Content> =>
     request(`/contents/${encodeURIComponent(id)}/${action}`, contentSchema, {
       method: 'POST',
       authenticated: true,
@@ -395,7 +388,6 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     },
     getContent: (id) =>
       request(`/contents/${encodeURIComponent(id)}`, contentSchema, { authenticated: true }),
-    archiveContent: (id) => contentAction(id, 'archive'),
     trashContent: (id) => contentAction(id, 'trash'),
     restoreContent: (id) => contentAction(id, 'restore'),
     // 검색어는 주소가 아니라 본문으로 보낸다 — 주소는 서버 로그에 남는다.

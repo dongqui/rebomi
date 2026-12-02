@@ -17,10 +17,7 @@ import { useCopy } from '@/shell/locale-context'
 import { useToast } from '@/ui/toast'
 import { useSearchQuery } from './query'
 
-export type SearchClient = Pick<
-  ApiClient,
-  'searchContents' | 'archiveContent' | 'trashContent' | 'restoreContent'
->
+export type SearchClient = Pick<ApiClient, 'searchContents' | 'trashContent' | 'restoreContent'>
 
 /** 검색하지 못한 이유. `invalid` 는 서버가 검색어를 받지 않은 것이라 다시 보내도 같다. */
 export type SearchFailure = 'invalid' | 'unreachable'
@@ -45,7 +42,6 @@ type SearchContextValue = {
   moreError: string | null
   loadMore(): void
   retry(): void
-  archive(result: SearchResult): void
   /** 휴지통으로 보낸다. 확인은 부르는 쪽이 받는다. */
   trash(result: SearchResult): void
 }
@@ -78,7 +74,7 @@ const failureOf = (error: unknown): SearchFailure =>
     : 'unreachable'
 
 /**
- * 검색어, 그 결과, 결과에서의 보관·삭제 (search.md SRCH-4~6, library.md LIB-3~4).
+ * 검색어, 그 결과, 결과에서의 삭제 (search.md SRCH-4~6, library.md LIB-4).
  *
  * 화면(검색 화면)이 아니라 여기에 있는 이유: 검색창은 앱 틀에 있고 결과는 검색 화면에
  * 나타나야 한다.
@@ -171,21 +167,6 @@ export function SearchProvider({
     )
   }, [])
 
-  const archive = useCallback(
-    ({ content }: SearchResult) => {
-      client.archiveContent(content.id).then(
-        (archived) => {
-          putContent(archived)
-          library.replace(archived)
-          // 보관됨을 Inbox로 되돌리는 동작이 없어 되돌리기를 두지 않는다 (library.md §5).
-          toast.show(copy.search.archived)
-        },
-        () => toast.show(copy.search.archiveFailed),
-      )
-    },
-    [client, library, toast, copy, putContent],
-  )
-
   const trash = useCallback(
     ({ content }: SearchResult) => {
       const { id } = content
@@ -242,10 +223,9 @@ export function SearchProvider({
       moreError: currentMore?.error ?? null,
       loadMore,
       retry,
-      archive,
       trash,
     }),
-    [query, submit, view, nextCursor, loadingMore, currentMore, loadMore, retry, archive, trash],
+    [query, submit, view, nextCursor, loadingMore, currentMore, loadMore, retry, trash],
   )
 
   return <SearchContext.Provider value={value}>{children}</SearchContext.Provider>

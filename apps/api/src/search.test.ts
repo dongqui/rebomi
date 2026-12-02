@@ -86,9 +86,7 @@ async function insertContent(userId: string, fixture: Fixture = {}): Promise<str
       source: 'web',
       resurfacingIncluded: true,
       extractionLevel: body === undefined ? 'metadata_only' : 'full',
-      ...(values.archiveState === 'trashed'
-        ? { trashedAt: new Date(), trashedFrom: 'inbox' as const }
-        : {}),
+      ...(values.archiveState === 'trashed' ? { trashedAt: new Date() } : {}),
       ...values,
     })
     .returning()
@@ -440,13 +438,9 @@ describe('POST /search — 범위', () => {
     expect(idsOf(await searchOk(newApp(), me.token, { query: `내단어 ${word}` }))).toEqual([])
   })
 
-  it('휴지통의 콘텐츠는 나오지 않고, Inbox와 보관됨은 나온다', async () => {
+  it('휴지통의 콘텐츠는 나오지 않고, 보관함의 콘텐츠는 나온다', async () => {
     const user = await newUser()
-    const inbox = await insertContent(user.id, { title: '찾는말 인박스' })
-    const archived = await insertContent(user.id, {
-      title: '찾는말 보관',
-      archiveState: 'archived',
-    })
+    const saved = await insertContent(user.id, { title: '찾는말 보관함' })
     await insertContent(user.id, { title: '찾는말 휴지통', archiveState: 'trashed' })
     await insertContent(user.id, {
       title: '휴지통 본문',
@@ -456,7 +450,7 @@ describe('POST /search — 범위', () => {
 
     const found = await searchOk(newApp(), user.token, { query: '찾는말' })
 
-    expect(idsOf(found).sort()).toEqual([inbox, archived].sort())
+    expect(idsOf(found)).toEqual([saved])
   })
 
   it('인증 없는 요청은 401이다', async () => {

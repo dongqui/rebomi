@@ -38,7 +38,7 @@ function content(overrides: Partial<Content> = {}): Content {
     imageUrl: null,
     savedAt: '2026-11-13T06:00:00.000Z',
     source: 'web',
-    archiveState: 'inbox',
+    archiveState: 'saved',
     linkState: 'ok',
     extractionLevel: 'full',
     summaryStatus: 'pending',
@@ -88,7 +88,7 @@ async function setup(routes: Routes, options: Options = {}) {
     if (request.path === '/contents' && request.method === 'GET') {
       return routes.list ? routes.list() : { status: 200, body: { items: [], nextCursor: null } }
     }
-    const action = /^\/contents\/([^/]+)\/(archive|trash|restore)$/.exec(request.path)
+    const action = /^\/contents\/([^/]+)\/(trash|restore)$/.exec(request.path)
     if (action && request.method === 'POST') {
       return routes.action
         ? routes.action(action[1]!, action[2]!)
@@ -127,7 +127,7 @@ async function setup(routes: Routes, options: Options = {}) {
 
 const searches = (requests: FakeRequest[]) => requests.filter((r) => r.path === '/search')
 const actions = (requests: FakeRequest[]) =>
-  requests.filter((r) => /\/(archive|trash|restore)$/.test(r.path)).map((r) => r.path)
+  requests.filter((r) => /\/(trash|restore)$/.test(r.path)).map((r) => r.path)
 
 const box = () => screen.getByRole<HTMLInputElement>('searchbox', { name: PLACEHOLDER })
 const articles = () => screen.queryAllByRole('article')
@@ -457,45 +457,27 @@ describe('결과', () => {
   })
 })
 
-describe('보관', () => {
-  it('보관하면 보관됨이 되고 결과에 그대로 남는다. 되돌리기는 없다', async () => {
-    const item = result({ title: '보관할 글' })
-    const { requests } = await setup({
-      search: () => found([item]),
-      action: () => ({ status: 200, body: { ...item.content, archiveState: 'archived' } }),
-    })
-    await search('글')
-    const article = await screen.findByRole('article')
-
-    await userEvent.click(within(article).getByRole('button', { name: '보관하기' }))
-
-    expect(await screen.findByText('보관했어요')).toBeDefined()
-    expect(actions(requests)).toEqual([`/contents/${item.content.id}/archive`])
-    expect(articles()).toHaveLength(1)
-    expect(screen.queryByRole('button', { name: '되돌리기' })).toBeNull()
-    // 이미 보관됨이면 보관할 것이 없다.
-    expect(within(article).queryByRole('button', { name: '보관하기' })).toBeNull()
-  })
-
-  it('이미 보관됨인 결과에는 보관 버튼이 없다', async () => {
-    await setup({ search: () => found([result({ archiveState: 'archived' })]) })
+describe('보관하기는 없다', () => {
+  it('결과에는 원문 보기와 더 보기(삭제)만 있고 보관 버튼이 없다', async () => {
+    const { requests } = await setup({ search: () => found([result({ title: '찾은 글' })]) })
 
     await search('글')
 
     const article = within(await screen.findByRole('article'))
-    expect(article.queryByRole('button', { name: '보관하기' })).toBeNull()
+    expect(article.queryByRole('button', { name: /보관/ })).toBeNull()
+    expect(article.getByRole('link', { name: /원문/ })).toBeDefined()
     expect(article.getByRole('button', { name: '더 보기' })).toBeDefined()
+    expect(actions(requests)).toEqual([])
   })
 
-  it('보관하지 못하면 알리고 보관 버튼은 남는다', async () => {
-    await setup({ search: () => found([result()]), action: () => 'offline' })
-    await search('글')
+  it('영어 화면에도 Archive 버튼이 없다', async () => {
+    await setup(
+      { search: () => found([result({ title: 'Found' })]) },
+      { locale: 'en', at: '/app/search#q=Found' },
+    )
+
     const article = within(await screen.findByRole('article'))
-
-    await userEvent.click(article.getByRole('button', { name: '보관하기' }))
-
-    expect(await screen.findByText(/보관하지 못했어요/)).toBeDefined()
-    expect(article.getByRole('button', { name: '보관하기' })).toBeDefined()
+    expect(article.queryByRole('button', { name: /archive/i })).toBeNull()
   })
 })
 
@@ -538,7 +520,7 @@ describe('삭제', () => {
       search: () => found([first!, second!]),
       action: (_id, action) => ({
         status: 200,
-        body: { ...first!.content, archiveState: action === 'trash' ? 'trashed' : 'inbox' },
+        body: { ...first!.content, archiveState: action === 'trash' ? 'trashed' : 'saved' },
       }),
     })
     await search('글')
@@ -603,7 +585,7 @@ describe('삭제', () => {
           trashed = action === 'trash'
           return {
             status: 200,
-            body: { ...item.content, archiveState: trashed ? 'trashed' : 'inbox' },
+            body: { ...item.content, archiveState: trashed ? 'trashed' : 'saved' },
           }
         },
       },

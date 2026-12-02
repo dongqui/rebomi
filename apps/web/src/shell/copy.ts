@@ -61,18 +61,14 @@ export type AppCopy = {
     titleMatch: string
     titleWords: (words: string[]) => string
     urlMatch: string
-    archive: string
-    archiveLong: string
     /** 결과 하나의 더 보기 메뉴. */
     menu: string
     deleteLong: string
     deleteTitle: string
     deleteDesc: string
     cancel: string
-    archived: string
     trashed: string
     undo: string
-    archiveFailed: string
     deleteFailed: string
     undoFailed: string
   }
@@ -137,17 +133,13 @@ const ko: AppCopy = {
     titleMatch: '제목이 일치해요',
     titleWords: (words) => `${words.map((word) => `‘${word}’`).join(', ')} 단어가 제목에 있어요`,
     urlMatch: '주소가 일치해요',
-    archive: '보관',
-    archiveLong: '보관하기',
     menu: '더 보기',
     deleteLong: '삭제하기',
     deleteTitle: '이 콘텐츠를 삭제할까요?',
     deleteDesc: '휴지통으로 옮겨요. 30일 안에 복구할 수 있어요.',
     cancel: '취소',
-    archived: '보관했어요',
     trashed: '휴지통으로 옮겼어요',
     undo: '되돌리기',
-    archiveFailed: '보관하지 못했어요. 다시 시도해 주세요.',
     deleteFailed: '삭제하지 못했어요. 다시 시도해 주세요.',
     undoFailed: '되돌리지 못했어요. 다시 시도해 주세요.',
   },
@@ -211,17 +203,13 @@ const en: AppCopy = {
     titleMatch: 'Title match',
     titleWords: (words) => `${words.map((word) => `‘${word}’`).join(', ')} in the title`,
     urlMatch: 'URL match',
-    archive: 'Archive',
-    archiveLong: 'Archive',
     menu: 'More',
     deleteLong: 'Delete',
     deleteTitle: 'Delete this item?',
     deleteDesc: 'It moves to the trash. You can restore it within 30 days.',
     cancel: 'Cancel',
-    archived: 'Archived',
     trashed: 'Moved to trash',
     undo: 'Undo',
-    archiveFailed: 'We couldn’t archive that. Please try again.',
     deleteFailed: 'We couldn’t delete that. Please try again.',
     undoFailed: 'We couldn’t undo that. Please try again.',
   },

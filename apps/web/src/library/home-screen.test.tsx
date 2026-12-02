@@ -33,7 +33,7 @@ function content(overrides: Partial<Content> = {}): Content {
     imageUrl: null,
     savedAt: '2026-11-13T06:00:00.000Z',
     source: 'web',
-    archiveState: 'inbox',
+    archiveState: 'saved',
     linkState: 'ok',
     extractionLevel: 'metadata_only',
     summaryStatus: 'pending',

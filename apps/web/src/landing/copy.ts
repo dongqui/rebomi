@@ -78,7 +78,7 @@ export type LandingCopy = {
     open: string
     skip: string
     later: string
-    archive: string
+    delete: string
     tabs: { home: string; search: string; library: string }
   }
   dialog: {
@@ -207,7 +207,7 @@ const en: LandingCopy = {
     open: 'Open original',
     skip: 'Skip',
     later: 'Later',
-    archive: 'Archive',
+    delete: 'Delete',
     tabs: { home: 'Home', search: 'Search', library: 'Library' },
   },
   dialog: {
@@ -382,7 +382,7 @@ const ko: LandingCopy = {
     open: '원문 보기',
     skip: '넘기기',
     later: '나중에',
-    archive: '보관',
+    delete: '삭제',
     tabs: { home: '홈', search: '검색', library: '보관함' },
   },
   dialog: {

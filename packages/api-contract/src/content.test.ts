@@ -23,7 +23,7 @@ const content: Content = {
   imageUrl: null,
   savedAt: '2026-11-11T03:00:00.000Z',
   source: 'web',
-  archiveState: 'inbox',
+  archiveState: 'saved',
   linkState: 'ok',
   extractionLevel: 'metadata_only',
   summaryStatus: 'pending',
@@ -234,7 +234,7 @@ describe('listContentsQuerySchema — 보관 상태와 정렬 (LIB-1)', () => {
     expect(CONTENT_LIST_DEFAULT_SORT).toBe('recent')
   })
 
-  it.each(['inbox', 'archived', 'trashed'])('보관 상태 "%s" 를 받는다', (archiveState) => {
+  it.each(['saved', 'trashed'])('보관 상태 "%s" 를 받는다', (archiveState) => {
     expect(listContentsQuerySchema.parse({ archiveState })).toEqual({ limit: 50, archiveState })
   })
 
@@ -244,13 +244,16 @@ describe('listContentsQuerySchema — 보관 상태와 정렬 (LIB-1)', () => {
 
   it('모르는 보관 상태와 정렬을 거부한다', () => {
     expect(listContentsQuerySchema.safeParse({ archiveState: 'all' }).success).toBe(false)
+    // Inbox와 "보관됨"은 없어졌다 (library.md LIB-2 폐기).
+    expect(listContentsQuerySchema.safeParse({ archiveState: 'inbox' }).success).toBe(false)
+    expect(listContentsQuerySchema.safeParse({ archiveState: 'archived' }).success).toBe(false)
     expect(listContentsQuerySchema.safeParse({ archiveState: '' }).success).toBe(false)
     expect(listContentsQuerySchema.safeParse({ sort: 'title' }).success).toBe(false)
   })
 })
 
 describe('에러 코드', () => {
-  it('허용하지 않는 상태 전이의 코드가 있다', () => {
-    expect(ERROR_CODES.INVALID_STATE_TRANSITION).toBe('INVALID_STATE_TRANSITION')
+  it('상태 전이 에러 코드는 없다 — 보관함과 휴지통 사이에는 막을 전이가 없다', () => {
+    expect(ERROR_CODES).not.toHaveProperty('INVALID_STATE_TRANSITION')
   })
 })

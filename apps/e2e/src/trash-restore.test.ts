@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { buildApp, signAccessToken, startJobQueue, type StartedJobQueue } from '@rebomi/api'
-import { ApiError, createApiClient, type ApiClient } from '@rebomi/api-client'
+import { createApiClient, type ApiClient } from '@rebomi/api-client'
 import { createDb, eq, schema, type Db } from '@rebomi/db'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 
 /*
- * 저장 → 보관 → 삭제 → 휴지통 목록 → 복구의 연결 검증 (library.md LIB-3·LIB-4,
+ * 저장 → 삭제 → 휴지통 목록 → 복구의 연결 검증 (library.md LIB-4,
  * architecture.md §4 전이 규칙).
  *
  * 실제 Postgres 위에 api를 띄우고 클라이언트가 쓰는 경로(`@rebomi/api-client` → HTTP)
@@ -72,36 +72,28 @@ afterAll(async () => {
 
 const ids = (page: { items: { id: string }[] }): string[] => page.items.map((item) => item.id)
 
-it('저장한 콘텐츠를 보관하고, 삭제하면 휴지통 목록으로 가고, 복구하면 보관됨으로 돌아온다', async () => {
+it('저장한 콘텐츠를 삭제하면 휴지통 목록으로 가고, 복구하면 보관함으로 돌아온다', async () => {
   const kept = await client.saveContent({ url: 'https://example.com/e2e/kept', source: 'web' })
   const saved = await client.saveContent({ url: 'https://example.com/e2e/moved', source: 'web' })
   const id = saved.content.id
-  expect(saved.content.archiveState).toBe('inbox')
-
-  // 보관: 보관 상태만 바뀐다.
-  const archived = await client.archiveContent(id)
-  expect(archived).toEqual({ ...saved.content, archiveState: 'archived' })
-  expect(ids(await client.listContents({ archiveState: 'archived' }))).toEqual([id])
-  expect(ids(await client.listContents({ archiveState: 'inbox' }))).toEqual([kept.content.id])
+  // 저장한 콘텐츠는 곧바로 보관함에 있다. 따로 보관하는 단계가 없다.
+  expect(saved.content.archiveState).toBe('saved')
+  expect(ids(await client.listContents({ archiveState: 'saved' })).sort()).toEqual(
+    [id, kept.content.id].sort(),
+  )
 
   // 삭제: 기본 목록과 단건 조회에서 빠지고 휴지통 목록에 나온다.
   const trashed = await client.trashContent(id)
-  expect(trashed.archiveState).toBe('trashed')
+  expect(trashed).toEqual({ ...saved.content, archiveState: 'trashed' })
   expect(ids(await client.listContents())).toEqual([kept.content.id])
   expect(ids(await client.listContents({ archiveState: 'trashed' }))).toEqual([id])
   await expect(client.getContent(id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
 
-  // 휴지통의 콘텐츠는 보관할 수 없고, 거부된 뒤에도 휴지통에 그대로 있다.
-  const rejected = await client.archiveContent(id).catch((error: unknown) => error)
-  expect(rejected).toBeInstanceOf(ApiError)
-  expect(rejected).toMatchObject({ code: 'INVALID_STATE_TRANSITION', status: 409 })
-  expect(ids(await client.listContents({ archiveState: 'trashed' }))).toEqual([id])
-
-  // 복구: 삭제하기 직전 상태(보관됨)로 돌아가고 휴지통 목록에서 사라진다.
+  // 복구: 보관함으로 돌아가고 휴지통 목록에서 사라진다.
   const restored = await client.restoreContent(id)
-  expect(restored).toEqual(archived)
+  expect(restored).toEqual(saved.content)
   expect(ids(await client.listContents({ archiveState: 'trashed' }))).toEqual([])
-  expect(await client.getContent(id)).toEqual(archived)
+  expect(await client.getContent(id)).toEqual(saved.content)
 
   // 기본 목록에 다시 나오고, 정렬을 뒤집으면 순서가 뒤집힌다.
   const recent = ids(await client.listContents())

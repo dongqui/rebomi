@@ -75,7 +75,7 @@ function Screen({ copy }: { copy: LandingCopy['phone'] }) {
           <div className="flex size-12 flex-none items-center justify-center text-icon opacity-30">
             <Icon size={22} d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
           </div>
-          {[copy.skip, copy.later, copy.archive].map((label) => (
+          {[copy.skip, copy.later, copy.delete].map((label) => (
             <FakeButton key={label} variant="weak">
               {label}
             </FakeButton>
