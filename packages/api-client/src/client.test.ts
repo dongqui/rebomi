@@ -935,3 +935,41 @@ describe('saveNote() · deleteNote()', () => {
     expect(spy.mock.calls[0]?.[1]?.method).toBe('DELETE')
   })
 })
+
+describe('getAccount() · updateAccountName()', () => {
+  const ACCOUNT = {
+    id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',
+    email: 'me@example.com',
+    name: null,
+    plan: 'free',
+  }
+
+  it('/me 를 토큰과 함께 GET하고 계정 정보를 돌려준다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json(ACCOUNT)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.getAccount()).toEqual(ACCOUNT)
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/me')
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('/me/name 으로 PUT하고 바뀐 계정 정보를 돌려준다', async () => {
+    const changed = { ...ACCOUNT, name: '동진' }
+    const spy = stubFetch(() => Promise.resolve(json(changed)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.updateAccountName('동진')).toEqual(changed)
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/me/name')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('PUT')
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ name: '동진' })
+  })
+
+  it('계약에 없는 요금제 이름은 MALFORMED_RESPONSE', async () => {
+    stubFetch(() => Promise.resolve(json({ ...ACCOUNT, plan: 'pro' })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await expect(client.getAccount()).rejects.toMatchObject({ code: 'MALFORMED_RESPONSE' })
+  })
+})

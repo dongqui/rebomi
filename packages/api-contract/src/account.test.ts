@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ACCOUNT_NAME_MAX_LENGTH,
+  accountSchema,
+  updateAccountNameRequestSchema,
+} from './account.js'
+
+const account = {
+  id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',
+  email: 'me@example.com',
+  name: null,
+  plan: 'free',
+}
+
+describe('accountSchema', () => {
+  it('이름이 없는 계정을 받는다', () => {
+    expect(accountSchema.parse(account)).toEqual(account)
+  })
+
+  it('요금제 이름은 무료·체험·유료뿐이다', () => {
+    for (const plan of ['free', 'trial', 'paid']) {
+      expect(accountSchema.safeParse({ ...account, plan }).success).toBe(true)
+    }
+    expect(accountSchema.safeParse({ ...account, plan: 'pro' }).success).toBe(false)
+  })
+
+  it('name 은 빠질 수 없다', () => {
+    const without: Record<string, unknown> = { ...account }
+    delete without.name
+    expect(accountSchema.safeParse(without).success).toBe(false)
+  })
+})
+
+describe('updateAccountNameRequestSchema', () => {
+  it('앞뒤 공백을 뗀다', () => {
+    expect(updateAccountNameRequestSchema.parse({ name: '  동진  ' })).toEqual({ name: '동진' })
+  })
+
+  it('빈 이름과 공백뿐인 이름은 too_small 로 거부한다', () => {
+    for (const name of ['', '   ']) {
+      const result = updateAccountNameRequestSchema.safeParse({ name })
+      expect(result.success).toBe(false)
+      expect(result.error?.issues[0]?.code).toBe('too_small')
+    }
+  })
+
+  it('50자까지 받고 51자는 too_big 으로 거부한다', () => {
+    const max = '가'.repeat(ACCOUNT_NAME_MAX_LENGTH)
+    expect(updateAccountNameRequestSchema.safeParse({ name: max }).success).toBe(true)
+
+    const result = updateAccountNameRequestSchema.safeParse({ name: `${max}가` })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.code).toBe('too_big')
+  })
+
+  it('길이는 공백을 뗀 뒤에 잰다', () => {
+    const name = ` ${'a'.repeat(ACCOUNT_NAME_MAX_LENGTH)} `
+    expect(updateAccountNameRequestSchema.safeParse({ name }).success).toBe(true)
+  })
+})

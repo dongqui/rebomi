@@ -5,6 +5,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { createRequireAuth, type AuthDeps } from './auth.js'
 import { registerErrorHandler } from './errors.js'
 import type { JobQueue } from './jobs.js'
+import { registerAccountRoutes } from './routes/account.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerContentRoutes } from './routes/contents.js'
 import { registerHealthRoute } from './routes/health.js'
@@ -45,6 +46,7 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
   registerErrorHandler(app)
   registerHealthRoute(app, deps.db)
   registerAuthRoutes(app, { db: deps.db, auth: deps.auth, allowedOrigins: deps.corsOrigins })
+  registerAccountRoutes(app, { db: deps.db })
   registerContentRoutes(app, { db: deps.db, jobs: deps.jobs })
   registerSearchRoutes(app, { db: deps.db })
   registerWaitlistRoutes(app, { db: deps.db })
