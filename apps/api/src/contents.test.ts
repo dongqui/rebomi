@@ -3,6 +3,7 @@ import {
   CONTENT_SAVE_LIMITS,
   contentSchema,
   createContentResponseSchema,
+  emptyTrashResponseSchema,
   listContentsResponseSchema,
   type Content,
 } from '@rebomi/api-contract'
@@ -1444,5 +1445,197 @@ describe.each(['trash', 'restore'] as const)('POST /contents/:id/%s — 공통',
     expect(raw).not.toHaveProperty('trashedAt')
     expect(raw).not.toHaveProperty('userId')
     expect(response.body).not.toContain(user.id)
+  })
+})
+
+const destroy = (app: FastifyInstance, token: string | null, id: string) =>
+  app.inject({
+    method: 'DELETE',
+    url: `/contents/${id}`,
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  })
+
+const emptyTrash = (app: FastifyInstance, token: string | null) =>
+  app.inject({
+    method: 'DELETE',
+    url: '/contents/trash',
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  })
+
+async function exists(id: string): Promise<boolean> {
+  const rows = await db.drizzle.select().from(schema.contents).where(eq(schema.contents.id, id))
+  return rows.length === 1
+}
+
+async function insertBody(contentId: string, text = '본문'): Promise<void> {
+  await db.drizzle.insert(schema.contentBodies).values({ contentId, text })
+}
+
+describe('DELETE /contents/:id — 완전히 지우기 (LIB-9)', () => {
+  it('휴지통의 콘텐츠를 지우면 204이고 콘텐츠와 본문이 DB에 남지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const kept = await insertContent(user.id, 'del-kept')
+    const id = await insertContent(user.id, 'del-1', {
+      archiveState: 'trashed',
+      extractionLevel: 'full',
+    })
+    await insertBody(id)
+
+    const response = await destroy(app, user.token, id)
+
+    expect(response.statusCode).toBe(204)
+    expect(response.body).toBe('')
+    expect(await exists(id)).toBe(false)
+    expect(await bodyOf(id)).toBeNull()
+    expect(await bodyCount(user.id)).toBe(0)
+    expect((await listOk(app, user.token, '?archiveState=trashed')).items).toEqual([])
+    expect(await exists(kept)).toBe(true)
+  })
+
+  it('휴지통에 있지 않은 콘텐츠는 409 NOT_IN_TRASH이고 지워지지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'del-saved')
+    await insertBody(id)
+
+    const response = await destroy(app, user.token, id)
+
+    expect(response.statusCode).toBe(409)
+    expect(errorCode(response)).toBe('NOT_IN_TRASH')
+    expect(await exists(id)).toBe(true)
+    expect(await bodyOf(id)).toBe('본문')
+  })
+
+  it('다른 사용자의 휴지통 콘텐츠는 404 NOT_FOUND이고 지워지지 않는다', async () => {
+    const app = newApp()
+    const alice = await newUser()
+    const bob = await newUser()
+    const id = await insertContent(alice.id, 'del-other', { archiveState: 'trashed' })
+
+    const response = await destroy(app, bob.token, id)
+
+    expect(response.statusCode).toBe(404)
+    expect(errorCode(response)).toBe('NOT_FOUND')
+    expect(await exists(id)).toBe(true)
+  })
+
+  it.each([randomUUID(), 'not-a-uuid'])('없는 ID "%s" 는 404 NOT_FOUND다', async (id) => {
+    const app = newApp()
+    const user = await newUser()
+
+    const response = await destroy(app, user.token, id)
+
+    expect(response.statusCode).toBe(404)
+    expect(errorCode(response)).toBe('NOT_FOUND')
+  })
+
+  it('이미 지운 것을 다시 지우면 404다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'del-twice', { archiveState: 'trashed' })
+    await destroy(app, user.token, id)
+
+    expect((await destroy(app, user.token, id)).statusCode).toBe(404)
+  })
+
+  it('인증 없는 요청은 401이고 지워지지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'del-anon', { archiveState: 'trashed' })
+
+    const response = await destroy(app, null, id)
+
+    expect(response.statusCode).toBe(401)
+    expect(await exists(id)).toBe(true)
+  })
+
+  it('완전히 지운 URL을 다시 저장하면 새 콘텐츠로 저장된다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const first = await saveOk(app, user.token, 'https://example.com/del-resave')
+    await actOk(app, user.token, first.content.id, 'trash')
+    await destroy(app, user.token, first.content.id)
+
+    const response = await save(app, user.token, {
+      url: 'https://example.com/del-resave',
+      source: 'web',
+    })
+
+    expect(response.statusCode).toBe(201)
+    const body = createContentResponseSchema.parse(response.json())
+    expect(body.status).toBe('created')
+    expect(body.content.id).not.toBe(first.content.id)
+    expect(body.content.archiveState).toBe('saved')
+    const row = await rowOf(body.content.id)
+    expect(row.firstSavedAt).toEqual(row.savedAt)
+  })
+})
+
+describe('DELETE /contents/trash — 휴지통 비우기 (LIB-9)', () => {
+  it('내 휴지통 전부를 지우고 지운 개수를 답한다. 보관함과 남의 휴지통은 그대로다', async () => {
+    const app = newApp()
+    const alice = await newUser()
+    const bob = await newUser()
+    const kept = await insertContent(alice.id, 'empty-kept')
+    await insertBody(kept, '남는 본문')
+    const gone1 = await insertContent(alice.id, 'empty-1', { archiveState: 'trashed' })
+    const gone2 = await insertContent(alice.id, 'empty-2', { archiveState: 'trashed' })
+    await insertBody(gone1)
+    const bobs = await insertContent(bob.id, 'empty-bob', { archiveState: 'trashed' })
+
+    const response = await emptyTrash(app, alice.token)
+
+    expect(response.statusCode).toBe(200)
+    expect(emptyTrashResponseSchema.parse(response.json())).toEqual({ deleted: 2 })
+    expect(await exists(gone1)).toBe(false)
+    expect(await exists(gone2)).toBe(false)
+    expect(await bodyOf(gone1)).toBeNull()
+    expect(await exists(kept)).toBe(true)
+    expect(await bodyOf(kept)).toBe('남는 본문')
+    expect(await exists(bobs)).toBe(true)
+    expect(idsOf(await listOk(app, alice.token))).toEqual([kept])
+  })
+
+  it('휴지통이 비어 있으면 0을 답한다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    await insertContent(user.id, 'empty-none')
+
+    const response = await emptyTrash(app, user.token)
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ deleted: 0 })
+    expect(await contentCount(user.id)).toBe(1)
+  })
+
+  it('인증 없는 요청은 401이다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'empty-anon', { archiveState: 'trashed' })
+
+    const response = await emptyTrash(app, null)
+
+    expect(response.statusCode).toBe(401)
+    expect(await exists(id)).toBe(true)
+  })
+})
+
+describe('CORS', () => {
+  it('허용된 오리진의 브라우저가 DELETE를 보낼 수 있다고 사전 요청에 답한다', async () => {
+    const app = newApp()
+
+    const response = await app.inject({
+      method: 'OPTIONS',
+      url: `/contents/${randomUUID()}`,
+      headers: {
+        origin: 'http://localhost:3000',
+        'access-control-request-method': 'DELETE',
+        'access-control-request-headers': 'authorization',
+      },
+    })
+
+    expect(response.statusCode).toBe(204)
+    expect(String(response.headers['access-control-allow-methods'])).toContain('DELETE')
   })
 })

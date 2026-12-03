@@ -852,3 +852,45 @@ describe('saveWaitlistResponse()', () => {
     expect(error.code).toBe('NETWORK')
   })
 })
+
+describe('deleteContent()', () => {
+  it('그 콘텐츠 경로로 DELETE하고 본문 없는 204를 받는다', async () => {
+    const spy = stubFetch(() => Promise.resolve(new Response(null, { status: 204 })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await expect(client.deleteContent('a/b')).resolves.toBeUndefined()
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/contents/a%2Fb')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('DELETE')
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('휴지통에 있지 않으면(409) NOT_IN_TRASH 코드의 ApiError로 던진다', async () => {
+    stubFetch(() => Promise.resolve(json({ error: { code: 'NOT_IN_TRASH', message: 'x' } }, 409)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    const error = await caught(client.deleteContent(CONTENT.id))
+
+    expect(error.code).toBe('NOT_IN_TRASH')
+    expect(error.status).toBe(409)
+  })
+})
+
+describe('emptyTrash()', () => {
+  it('휴지통 경로로 DELETE하고 지운 개수를 돌려준다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json({ deleted: 3 })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.emptyTrash()).toEqual({ deleted: 3 })
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/contents/trash')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('DELETE')
+  })
+
+  it('계약에 맞지 않는 응답은 MALFORMED_RESPONSE로 던진다', async () => {
+    stubFetch(() => Promise.resolve(json({ deleted: -1 })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect((await caught(client.emptyTrash())).code).toBe('MALFORMED_RESPONSE')
+  })
+})
