@@ -106,7 +106,7 @@ beforeAll(async () => {
 
   const [user] = await db.drizzle
     .insert(schema.users)
-    .values({ email: `e2e-${randomUUID()}@example.com` })
+    .values({ email: `e2e-${randomUUID()}@example.com`, paidSince: new Date() })
     .returning()
   userId = user!.id
   const accessToken = await signAccessToken(JWT_SECRET, userId, new Date())

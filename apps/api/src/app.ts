@@ -55,7 +55,7 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
   registerContentRoutes(app, { db: deps.db, jobs: deps.jobs })
   registerSearchRoutes(app, { db: deps.db })
   registerEventRoutes(app, { db: deps.db })
-  registerImportRoutes(app, { db: deps.db, jobs: deps.jobs })
+  registerImportRoutes(app, { db: deps.db, jobs: deps.jobs, now: deps.now })
   registerResurfacingRoutes(app, { db: deps.db, now: deps.now })
   registerWaitlistRoutes(app, { db: deps.db })
 

@@ -19,6 +19,8 @@ export const EVENT_TYPES = {
   CONTENT_DELETED: 'content_deleted',
   /** 북마크 가져오기를 실행했다. 파일의 북마크 수와 등록한 수가 함께 남는다. */
   IMPORT_EXECUTED: 'import_executed',
+  /** 무료·체험 사용자가 북마크 가져오기를 시도해 거부됐다. 그때의 요금제가 함께 남는다. */
+  IMPORT_BLOCKED: 'import_blocked',
   /** 재노출 카드에서 원문을 열었다. 기록은 재노출 피드 작업이 한다. */
   RESURFACING_ORIGINAL_OPENED: 'resurfacing_original_opened',
   /** 재노출 카드에서 "나중에 다시 보기"를 눌렀다. 기록은 재노출 피드 작업이 한다. */
