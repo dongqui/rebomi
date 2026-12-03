@@ -127,13 +127,13 @@ describe('마이그레이션 적용', () => {
       try {
         await client.query('set enable_seqscan = off')
         const byTitle = await client.query(
-          `select id from contents where array[title, description, url, domain, note] &@ '엔진'`,
+          `select id from contents where array[title, description, url, domain, note, summary, (summary_points)::text] &@ '엔진'`,
         )
         const byBody = await client.query(
           `select content_id from content_bodies where text &@ 'engin'`,
         )
         const plan = await client.query<{ 'QUERY PLAN': string }>(
-          `explain select id from contents where array[title, description, url, domain, note] &@ '엔진'`,
+          `explain select id from contents where array[title, description, url, domain, note, summary, (summary_points)::text] &@ '엔진'`,
         )
         expect(byTitle.rows).toEqual([{ id: content.rows[0]!.id }])
         expect(byBody.rows).toEqual([{ content_id: content.rows[0]!.id }])

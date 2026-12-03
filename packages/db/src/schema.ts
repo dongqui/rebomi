@@ -158,7 +158,8 @@ const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
  * 본문은 `content_bodies` 에 따로 둔다. 요약·임베딩 컬럼은 각 기능의 Issue에서 추가한다.
  *
  * 키워드 검색 인덱스(`contents_search_idx`, `content_bodies_search_idx`)는 PGroonga
- * 인덱스라 여기 적을 수 없다. 마이그레이션 `0007_search_indexes` 와 `0012_content_note`(메모를 넣어 다시 만듦)에 직접 쓴
+ * 인덱스라 여기 적을 수 없다. 마이그레이션 `0007_search_indexes`, `0012_content_note`(메모를 넣어 다시 만듦),
+ * `0021_summary_search`(요약을 넣어 다시 만듦)에 직접 쓴
  * SQL로 있다.
  */
 export const contents = pgTable(

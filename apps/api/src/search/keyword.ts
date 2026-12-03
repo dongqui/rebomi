@@ -31,8 +31,11 @@ export type KeywordSearchResult = {
   hasMore: boolean
 }
 
-/** 제목·설명·주소·도메인·메모. 인덱스 `contents_search_idx` 의 식과 같아야 인덱스를 쓴다. */
-const metaText = sql`array[${contents.title}, ${contents.description}, ${contents.url}, ${contents.domain}, ${contents.note}]`
+/**
+ * 제목·설명·주소·도메인·메모·요약. 인덱스 `contents_search_idx` 의 식과 같아야 인덱스를 쓴다.
+ * 핵심 포인트는 JSON 배열이라 글로 바꿔 넣는다.
+ */
+const metaText = sql`array[${contents.title}, ${contents.description}, ${contents.url}, ${contents.domain}, ${contents.note}, ${contents.summary}, (${contents.summaryPoints})::text]`
 
 const textArray = (values: string[]): SQL =>
   sql`array[${sql.join(
@@ -42,7 +45,7 @@ const textArray = (values: string[]): SQL =>
 
 /**
  * 그 사용자의 콘텐츠 가운데 모든 단어가 들어 있는 것을 관련도순으로 준다. 단어마다 제목·
- * 설명·주소·도메인·메모·본문 어디에 있어도 된다. 휴지통은 빠진다.
+ * 설명·주소·도메인·메모·요약·본문 어디에 있어도 된다. 휴지통은 빠진다.
  *
  * 단어는 글자 그대로 찾는다(`&@`). 검색 문법으로 해석하는 `&@~` 를 쓰지 않으므로 사용자가
  * 넣은 기호가 문법 오류가 되지 않는다.
@@ -107,6 +110,11 @@ export async function keywordSearch(
       url: sql<string>`pgroonga_highlight_html(${contents.url}, ${termArray})`,
       domain: sql<string>`pgroonga_highlight_html(${contents.domain}, ${termArray})`,
       note: sql<string | null>`pgroonga_highlight_html(${contents.note}, ${termArray})`,
+      summary: sql<string | null>`pgroonga_highlight_html(${contents.summary}, ${termArray})`,
+      summaryPoints: sql<string[]>`array(
+        select pgroonga_highlight_html(point, ${termArray})
+        from jsonb_array_elements_text(coalesce(${contents.summaryPoints}, '[]'::jsonb)) as point
+      )`,
       body: sql<
         string[] | null
       >`pgroonga_snippet_html(${contentBodies.text}, ${termArray}, ${BODY_SNIPPET_BYTES}::int)`,
@@ -133,6 +141,8 @@ type Highlighted = {
   url: string
   domain: string
   note: string | null
+  summary: string | null
+  summaryPoints: string[]
   body: string[] | null
 }
 
@@ -153,6 +163,10 @@ function matchesOf(found: Highlighted): SearchMatch[] {
   // 메모는 사용자가 직접 쓴 말이라 페이지의 설명보다 앞에 둔다.
   add('note', found.note)
   add('description', found.description)
+  // 한 줄 요약에서 못 찾았을 때만 핵심 포인트를 본다. 일치한 포인트 하나면 근거로 충분하다.
+  if (!add('summary', found.summary)) {
+    for (const point of found.summaryPoints) if (add('summary', point)) break
+  }
   for (const snippet of (found.body ?? []).slice(0, BODY_SNIPPET_MAX)) add('body', snippet)
 
   // 인덱스의 정규화와 강조의 정규화가 어긋나면 일치 위치를 못 찾을 수 있다. 그래도 결과에는

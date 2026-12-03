@@ -63,6 +63,7 @@ export type AppCopy = {
     titleWords: (words: string[]) => string
     urlMatch: string
     noteMatch: string
+    summaryMatch: string
     /** 결과 하나의 더 보기 메뉴. */
     menu: string
     deleteLong: string
@@ -137,6 +138,7 @@ const ko: AppCopy = {
     titleWords: (words) => `${words.map((word) => `‘${word}’`).join(', ')} 단어가 제목에 있어요`,
     urlMatch: '주소가 일치해요',
     noteMatch: '메모가 일치해요',
+    summaryMatch: 'AI 요약이 일치해요',
     menu: '더 보기',
     deleteLong: '삭제하기',
     deleteTitle: '이 콘텐츠를 삭제할까요?',
@@ -209,6 +211,7 @@ const en: AppCopy = {
     titleWords: (words) => `${words.map((word) => `‘${word}’`).join(', ')} in the title`,
     urlMatch: 'URL match',
     noteMatch: 'Note match',
+    summaryMatch: 'AI summary match',
     menu: 'More',
     deleteLong: 'Delete',
     deleteTitle: 'Delete this item?',
