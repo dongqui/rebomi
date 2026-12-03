@@ -15,6 +15,19 @@ export {
   type ContentProcessPayload,
   type QueueName,
 } from './jobs.js'
+export {
+  AI_LIMITS,
+  PLAN_NAMES,
+  TRIAL_DAYS,
+  TRIAL_USAGE_PERIOD,
+  aiUsagePeriod,
+  nextAiLimitResetAt,
+  planAt,
+  trialDaysLeft,
+  trialEndsAt,
+  type PlanName,
+  type PlanState,
+} from './plan.js'
 export { domainOf, normalizeUrl } from './url.js'
 export {
   RESURFACING_CONFIRM_QUIET_DAYS,

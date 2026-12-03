@@ -127,6 +127,13 @@
       "when": 1796265276376,
       "tag": "0017_resurfacing_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796272774780,
+      "tag": "0018_plan_usage",
+      "breakpoints": true
     }
   ]
 }

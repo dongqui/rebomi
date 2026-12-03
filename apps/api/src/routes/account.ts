@@ -1,28 +1,33 @@
 import {
   ERROR_CODES,
   accountJsonSchema,
+  planStatusJsonSchema,
   updateAccountNameRequestSchema,
   type Account,
-  type PlanName,
+  type PlanStatus,
 } from '@rebomi/api-contract'
-import { eq, schema, type Db } from '@rebomi/db'
+import {
+  AI_LIMITS,
+  aiUsagePeriod,
+  nextAiLimitResetAt,
+  planAt,
+  trialDaysLeft,
+  trialEndsAt,
+} from '@rebomi/core'
+import { and, eq, schema, type Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 
 type UserRow = typeof schema.users.$inferSelect
 
-/**
- * 요금제 상태는 아직 저장하지 않는다 — billing의 요금제 상태 작업(Issue #96)이 만든다.
- * 그 전에는 모두 무료로 돌려준다.
- */
-const PLAN_UNTIL_BILLING: PlanName = 'free'
-
-function toAccount(row: UserRow): Account {
-  return { id: row.id, email: row.email, name: row.name, plan: PLAN_UNTIL_BILLING }
+function toAccount(row: UserRow, now: Date): Account {
+  return { id: row.id, email: row.email, name: row.name, plan: planAt(row, now) }
 }
 
 export type AccountRouteDeps = {
   db: Db
+  /** 지금 시각. 테스트가 체험 만료와 달의 경계를 넘길 수 있게 주입받는다. */
+  now?: () => Date
 }
 
 /**
@@ -31,6 +36,7 @@ export type AccountRouteDeps = {
  */
 export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDeps): void {
   const { db } = deps
+  const now = deps.now ?? (() => new Date())
   const response = { 200: accountJsonSchema } as Record<number, unknown>
 
   /** 토큰은 유효한데 계정이 없다 — 그 사이에 계정이 삭제됐다. */
@@ -43,8 +49,62 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       .from(schema.users)
       .where(eq(schema.users.id, request.userId))
     if (!row) return reply.status(401).send(gone())
-    return reply.status(200).send(toAccount(row))
+    return reply.status(200).send(toAccount(row, now()))
   })
+
+  /**
+   * `GET /me/plan` — 요금제, 체험의 남은 날, AI 처리 수와 한도 (billing.md §6).
+   *
+   * 요금제는 저장된 사실(체험 시작, 유료가 된 시각)과 지금 시각으로 정한다 — 체험이
+   * 끝났다고 행을 고치는 잡이 없다. AI 처리 수는 지금의 집계 기간 것만 본다: 체험은
+   * 기간 전체, 유료는 이번 달(UTC). 달이 바뀌면 기간이 바뀌어 0부터 센다.
+   */
+  app.get(
+    '/me/plan',
+    {
+      preHandler: app.requireAuth,
+      schema: { response: { 200: planStatusJsonSchema } as Record<number, unknown> },
+    },
+    async (request, reply) => {
+      const [row] = await db.drizzle
+        .select()
+        .from(schema.users)
+        .where(eq(schema.users.id, request.userId))
+      if (!row) return reply.status(401).send(gone())
+
+      const at = now()
+      const plan = planAt(row, at)
+      const period = aiUsagePeriod(plan, at)
+      let used = 0
+      if (period) {
+        const [usage] = await db.drizzle
+          .select({ count: schema.aiUsage.count })
+          .from(schema.aiUsage)
+          .where(and(eq(schema.aiUsage.userId, request.userId), eq(schema.aiUsage.period, period)))
+        used = usage?.count ?? 0
+      }
+
+      const status: PlanStatus = {
+        plan,
+        trial:
+          plan === 'trial'
+            ? {
+                endsAt: trialEndsAt(row.trialStartedAt).toISOString(),
+                daysLeft: trialDaysLeft(row.trialStartedAt, at),
+              }
+            : null,
+        ai:
+          plan === 'free'
+            ? null
+            : {
+                used,
+                limit: AI_LIMITS[plan],
+                resetsAt: plan === 'paid' ? nextAiLimitResetAt(at).toISOString() : null,
+              },
+      }
+      return reply.status(200).send(status)
+    },
+  )
 
   /**
    * `PUT /me/name` — 이름을 고친다. 앞뒤 공백을 떼고 1~50자다. 바뀐 계정 정보를 돌려준다.
@@ -63,7 +123,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
         .where(eq(schema.users.id, request.userId))
         .returning()
       if (!row) return reply.status(401).send(gone())
-      return reply.status(200).send(toAccount(row))
+      return reply.status(200).send(toAccount(row, now()))
     },
   )
 }

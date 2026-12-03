@@ -3,6 +3,7 @@ import {
   HEALTH_ACCEPTED_STATUSES,
   apiErrorBodySchema,
   accountSchema,
+  planStatusSchema,
   importSchema,
   listImportedFoldersResponseSchema,
   contentSchema,
@@ -19,6 +20,7 @@ import {
   type AuthProvider,
   type AuthUser,
   type Account,
+  type PlanStatus,
   type Import,
   type ListImportedFoldersResponse,
   type RecordEventRequest,
@@ -159,6 +161,11 @@ export type ApiClient = {
   recordEvent(event: RecordEventRequest): Promise<void>
   /** 내 계정 정보: 이름(없으면 null), 이메일, 요금제 이름. */
   getAccount(): Promise<Account>
+  /**
+   * 내 요금제, 체험의 남은 날, AI 처리 수와 한도. `trial` 은 체험 중일 때만, `ai` 는
+   * 체험·유료일 때만 있다(무료는 null). 한도는 서버가 집행하고 이 값은 표시용이다.
+   */
+  getPlanStatus(): Promise<PlanStatus>
   /**
    * 내 이름을 고친다 (앞뒤 공백을 떼고 1~50자). 바뀐 계정 정보를 돌려준다.
    *
@@ -507,6 +514,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     recordEvent: (event) =>
       request('/events', null, { method: 'POST', body: event, authenticated: true }),
     getAccount: () => request('/me', accountSchema, { authenticated: true }),
+    getPlanStatus: () => request('/me/plan', planStatusSchema, { authenticated: true }),
     updateAccountName: (name) =>
       request('/me/name', accountSchema, { method: 'PUT', body: { name }, authenticated: true }),
     saveNote: (id, note) =>

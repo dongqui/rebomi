@@ -966,6 +966,21 @@ describe('getAccount() · updateAccountName()', () => {
     expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ name: '동진' })
   })
 
+  it('/me/plan 을 토큰과 함께 GET하고 요금제 상태를 돌려준다', async () => {
+    const status = {
+      plan: 'trial',
+      trial: { endsAt: '2026-12-15T09:00:00.000Z', daysLeft: 12 },
+      ai: { used: 12, limit: 300, resetsAt: null },
+    }
+    const spy = stubFetch(() => Promise.resolve(json(status)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.getPlanStatus()).toEqual(status)
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/me/plan')
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
   it('계약에 없는 요금제 이름은 MALFORMED_RESPONSE', async () => {
     stubFetch(() => Promise.resolve(json({ ...ACCOUNT, plan: 'pro' })))
     const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })

@@ -25,6 +25,8 @@ export type BuildAppDeps = {
   /** 워커에게 넘길 잡을 큐에 넣는다. 실제 pg-boss는 server.ts 만 띄운다. */
   jobs: JobQueue
   logger?: FastifyServerOptions['logger']
+  /** 지금 시각. 테스트가 시간을 넘길 수 있게 주입받는다. 없으면 실제 시각. */
+  now?: () => Date
   /**
    * 프록시가 넘겨 준 `X-Forwarded-For` 를 요청자의 주소로 믿는다. 프록시 뒤에 배포할 때만
    * 켠다 — 직접 노출된 서버에서 켜면 요청자가 주소를 속여 요청 제한을 피할 수 있다.
@@ -49,12 +51,12 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
   registerErrorHandler(app)
   registerHealthRoute(app, deps.db)
   registerAuthRoutes(app, { db: deps.db, auth: deps.auth, allowedOrigins: deps.corsOrigins })
-  registerAccountRoutes(app, { db: deps.db })
+  registerAccountRoutes(app, { db: deps.db, now: deps.now })
   registerContentRoutes(app, { db: deps.db, jobs: deps.jobs })
   registerSearchRoutes(app, { db: deps.db })
   registerEventRoutes(app, { db: deps.db })
   registerImportRoutes(app, { db: deps.db, jobs: deps.jobs })
-  registerResurfacingRoutes(app, { db: deps.db })
+  registerResurfacingRoutes(app, { db: deps.db, now: deps.now })
   registerWaitlistRoutes(app, { db: deps.db })
 
   return app

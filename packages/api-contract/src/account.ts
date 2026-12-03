@@ -34,3 +34,33 @@ export const updateAccountNameRequestSchema = z.object({
 export type UpdateAccountNameRequest = z.infer<typeof updateAccountNameRequestSchema>
 
 export const accountJsonSchema = toResponseJsonSchema(accountSchema)
+
+/**
+ * 내 요금제와 AI 처리 수 (`GET /me/plan`, billing.md §6).
+ *
+ * - `trial`: 체험 중일 때만 있다. `daysLeft` 는 올림한 남은 날(1~14)이다.
+ * - `ai`: AI 처리(요약·임베딩) 수와 한도. 무료는 AI 처리를 하지 않으므로 null이다.
+ *   체험은 기간 전체의 수이고 `resetsAt` 이 null이다. 유료는 이번 달(UTC)의 수이고
+ *   `resetsAt` 은 한도가 돌아오는 다음 달 1일이다.
+ *
+ * 한도는 서버가 집행한다. 클라이언트는 이 값을 보여 주기만 한다.
+ */
+export const planStatusSchema = z.object({
+  plan: planNameSchema,
+  trial: z
+    .object({
+      endsAt: z.iso.datetime(),
+      daysLeft: z.number().int().positive(),
+    })
+    .nullable(),
+  ai: z
+    .object({
+      used: z.number().int().nonnegative(),
+      limit: z.number().int().positive(),
+      resetsAt: z.iso.datetime().nullable(),
+    })
+    .nullable(),
+})
+export type PlanStatus = z.infer<typeof planStatusSchema>
+
+export const planStatusJsonSchema = toResponseJsonSchema(planStatusSchema)
