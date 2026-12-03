@@ -9,6 +9,11 @@ export const QUEUES = {
   CONTENT_PROCESS: 'content-process',
   /** 글이 있는 콘텐츠의 요약 (summary.md SUM-1, SUM-7). 콘텐츠 처리가 끝나면 워커가 넣는다. */
   CONTENT_SUMMARIZE: 'content-summarize',
+  /**
+   * AI 처리를 기다리는 콘텐츠("유료 기능", "한도 초과로 대기")를 다시 보는 주기 실행
+   * (billing.md §5). 유료가 됐거나 한도가 돌아온 사용자의 것을 요약 큐로 보낸다.
+   */
+  AI_BACKLOG: 'ai-backlog',
   /** 재노출 회차를 만드는 주기 실행 (resurfacing.md RES-1). */
   RESURFACING_ROUNDS: 'resurfacing-rounds',
 } as const

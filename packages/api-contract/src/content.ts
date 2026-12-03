@@ -15,7 +15,21 @@ export const linkStateSchema = z.enum(['ok', 'dead'])
 /** 추출 수준: 본문 / 일부 / 메타데이터만. */
 export const extractionLevelSchema = z.enum(['full', 'partial', 'metadata_only'])
 /** AI 처리 상태(요약): 생성 중 / 완료 / 실패 / 본문 없음. */
-export const summaryStatusSchema = z.enum(['pending', 'done', 'failed', 'no_content'])
+/**
+ * AI 처리(요약) 상태.
+ *
+ * - `pending` 생성 중 · `done` 완료 · `failed` 실패 · `no_content` 본문 없음
+ * - `plan_required` 무료 요금제라 만들지 않았다 — "유료 기능"이라고 안내한다 (billing.md §5)
+ * - `limit_waiting` AI 한도를 넘어 기다린다 — "한도 초과로 대기". 한도가 돌아오면 만들어진다
+ */
+export const summaryStatusSchema = z.enum([
+  'pending',
+  'done',
+  'failed',
+  'no_content',
+  'plan_required',
+  'limit_waiting',
+])
 /** 서버 측 메타데이터 수집의 처리 상태: 처리 중 / 완료 / 실패. */
 export const metadataStatusSchema = z.enum(['pending', 'done', 'failed'])
 

@@ -4,6 +4,7 @@ import { throttleByDomain } from './domain-throttle.js'
 import { loadEnv } from './env.js'
 import { fetchPage } from './fetch-page.js'
 import { startWorker } from './index.js'
+import { createAiBacklogHandler } from './jobs/ai-backlog.js'
 import { createContentProcessHandler } from './jobs/content-process.js'
 import { createContentSummarizeHandler } from './jobs/content-summarize.js'
 import { createGeminiSummarizer } from './summarizer/gemini.js'
@@ -46,6 +47,15 @@ const worker = await startWorker({
           log,
         })
       : undefined,
+  },
+  aiBacklog: {
+    handler: createAiBacklogHandler({
+      db,
+      enqueueSummary: async (contentId) => {
+        await worker.sendContentSummarize({ contentId })
+      },
+      log,
+    }),
   },
   resurfacingRounds: { handler: createResurfacingRoundsHandler({ db, log }) },
 })

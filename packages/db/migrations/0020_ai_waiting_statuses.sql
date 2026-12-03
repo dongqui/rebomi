@@ -1,0 +1,2 @@
+ALTER TABLE "contents" DROP CONSTRAINT "contents_summary_status_check";--> statement-breakpoint
+ALTER TABLE "contents" ADD CONSTRAINT "contents_summary_status_check" CHECK ("contents"."summary_status" in ('pending', 'done', 'failed', 'no_content', 'plan_required', 'limit_waiting'));
