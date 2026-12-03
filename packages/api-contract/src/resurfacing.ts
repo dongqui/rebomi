@@ -1,0 +1,85 @@
+import { z } from 'zod'
+import { IMPORTED_FOLDER_MAX_LENGTH } from './content.js'
+import { toResponseJsonSchema } from './json-schema.js'
+
+/**
+ * 재노출 빈도 (resurfacing.md RES-6): 끄기 / 주 1회(월) / 주 3회(월·수·금, 기본) / 매일.
+ */
+export const resurfacingFrequencySchema = z.enum(['off', 'weekly', 'thrice_weekly', 'daily'])
+export type ResurfacingFrequency = z.infer<typeof resurfacingFrequencySchema>
+
+/** 재노출에 포함시킬 수 있는 가져온 폴더의 최대 개수. */
+export const RESURFACING_INCLUDED_FOLDERS_MAX = 500
+
+/** 시간대 이름의 최대 길이. */
+export const TIMEZONE_MAX_LENGTH = 64
+
+const isTimezone = (value: string): boolean => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** IANA 시간대 이름 (`Asia/Seoul`). 기기의 `Intl.DateTimeFormat().resolvedOptions().timeZone`. */
+export const timezoneSchema = z
+  .string()
+  .min(1)
+  .max(TIMEZONE_MAX_LENGTH)
+  .refine(isTimezone, { message: '알 수 없는 시간대입니다' })
+
+/**
+ * 재노출 설정 (`GET /resurfacing/settings`).
+ *
+ * - `frequency` 는 정한 적이 없으면 `thrice_weekly` 다.
+ * - `includedFolders` 는 재노출에 포함시킨 가져온 폴더의 `path` 들이다(글자순). 가져온 콘텐츠는
+ *   폴더를 포함시키기 전까지 재노출되지 않는다.
+ * - `timezone` 은 기기가 알려 준 시간대다. 회차는 그 시간대의 오전 8시에 만들어진다. 아직
+ *   알려 준 적이 없으면 null이고, 그동안 서버는 한국 시간으로 본다.
+ */
+export const resurfacingSettingsSchema = z.object({
+  frequency: resurfacingFrequencySchema,
+  includedFolders: z.array(z.string()),
+  timezone: z.string().nullable(),
+})
+export type ResurfacingSettings = z.infer<typeof resurfacingSettingsSchema>
+
+/**
+ * `PUT /resurfacing/settings` 요청. 보낸 항목만 바꾼다 — 적어도 하나는 보내야 한다.
+ *
+ * `includedFolders` 는 통째로 바꾼다: 보낸 목록이 새 목록이다. 빈 배열이면 포함한 폴더가
+ * 없어진다.
+ */
+export const updateResurfacingSettingsRequestSchema = z
+  .object({
+    frequency: resurfacingFrequencySchema.optional(),
+    includedFolders: z
+      .array(z.string().min(1).max(IMPORTED_FOLDER_MAX_LENGTH))
+      .max(RESURFACING_INCLUDED_FOLDERS_MAX)
+      .optional(),
+    timezone: timezoneSchema.optional(),
+  })
+  .refine(
+    (value) =>
+      value.frequency !== undefined ||
+      value.includedFolders !== undefined ||
+      value.timezone !== undefined,
+    { message: '바꿀 항목이 없습니다' },
+  )
+export type UpdateResurfacingSettingsRequest = z.infer<
+  typeof updateResurfacingSettingsRequestSchema
+>
+
+/**
+ * `PUT /contents/:id/resurfacing` 요청 — 콘텐츠 하나의 재노출을 중단하거나 포함시킨다
+ * (resurfacing.md RES-3). `false` 가 "재노출 중단"이다. 폴더 설정과 출처 기본값보다 이것이
+ * 먼저다.
+ */
+export const setContentResurfacingRequestSchema = z.object({
+  included: z.boolean(),
+})
+export type SetContentResurfacingRequest = z.infer<typeof setContentResurfacingRequestSchema>
+
+export const resurfacingSettingsJsonSchema = toResponseJsonSchema(resurfacingSettingsSchema)

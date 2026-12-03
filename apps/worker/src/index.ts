@@ -3,6 +3,7 @@ import { CONTENT_PROCESS_RETRY, QUEUES, type ContentProcessPayload } from '@rebo
 import { PgBoss, type JobWithMetadata } from 'pg-boss'
 import type { ContentProcessHandler } from './jobs/content-process.js'
 import { createNoopHandler, type NoopPayload } from './jobs/noop.js'
+import type { ResurfacingRoundsHandler } from './jobs/resurfacing-rounds.js'
 
 export { QUEUES, type NoopPayload } from './jobs/noop.js'
 export {
@@ -12,6 +13,12 @@ export {
   type ContentProcessHandler,
 } from './jobs/content-process.js'
 export { fetchPage, FetchPageError, type FetchedPage } from './fetch-page.js'
+export {
+  createResurfacingRoundsHandler,
+  type ResurfacingRoundsDeps,
+  type ResurfacingRoundsHandler,
+  type ResurfacingRoundsResult,
+} from './jobs/resurfacing-rounds.js'
 export { throttleByDomain, type DomainThrottleOptions } from './domain-throttle.js'
 
 export type JobLogger = (message: string, context?: unknown) => void
@@ -40,8 +47,24 @@ export type StartWorkerOptions = {
     /** 기본은 `QUEUES.CONTENT_PROCESS`. */
     queue?: string
   }
+  /**
+   * 재노출 회차를 만드는 주기 실행. 넘기지 않으면 돌지 않는다 — 운영(`main.ts`)은 항상 넘긴다.
+   */
+  resurfacingRounds?: {
+    handler: ResurfacingRoundsHandler
+    /** 기본은 `QUEUES.RESURFACING_ROUNDS`. */
+    queue?: string
+    /** 15분 주기 스케줄 등록 여부. 기본 true. 테스트는 끄고 `sendResurfacingRounds` 로 직접 부른다. */
+    schedule?: boolean
+  }
   log?: JobLogger
 }
+
+/**
+ * 재노출 회차 잡의 주기. 회차는 사용자 시간대의 오전 8시에 만드는데, 시간대의 차이는 15분
+ * 단위까지 있다(네팔 +5:45 등).
+ */
+const RESURFACING_ROUNDS_CRON = '*/15 * * * *'
 
 export type Worker = {
   readonly queue: string
@@ -53,6 +76,8 @@ export type Worker = {
    * 이것은 테스트와 수동 재처리를 위한 것이다.
    */
   sendContentProcess(payload: ContentProcessPayload, retry?: RetryOptions): Promise<string | null>
+  /** 재노출 회차 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
+  sendResurfacingRounds(): Promise<string | null>
   stop(): Promise<void>
   /** 큐까지 지우고 멈춘다. 테스트가 쓴다 — 큐를 남기면 pg-boss 유지보수가 계속 훑는다. */
   destroy(): Promise<void>
@@ -126,6 +151,36 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     )
   }
 
+  const resurfacingRoundsQueue = options.resurfacingRounds
+    ? (options.resurfacingRounds.queue ?? QUEUES.RESURFACING_ROUNDS)
+    : null
+  if (options.resurfacingRounds && resurfacingRoundsQueue) {
+    const handleRounds = options.resurfacingRounds.handler
+
+    await boss.createQueue(resurfacingRoundsQueue)
+    await boss.work(
+      resurfacingRoundsQueue,
+      { pollingIntervalSeconds: 1, batchSize: 1 },
+      async (jobs) => {
+        // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다.
+        if (jobs.length === 0) return
+        try {
+          await handleRounds()
+        } catch (error) {
+          log('worker: job failed', {
+            queue: resurfacingRoundsQueue,
+            error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+          })
+          throw error
+        }
+      },
+    )
+
+    if (options.resurfacingRounds.schedule ?? true) {
+      await boss.schedule(resurfacingRoundsQueue, RESURFACING_ROUNDS_CRON, {})
+    }
+  }
+
   if (options.schedule ?? true) {
     // 데이터를 함께 보낸다. 스케줄된 잡에 data가 없으면 job.data가 undefined로
     // 도착해 핸들러의 payload 타입이 거짓이 된다.
@@ -144,11 +199,19 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (!contentProcessQueue) throw new Error('콘텐츠 처리 큐를 소비하지 않는 워커입니다')
       return boss.send(contentProcessQueue, payload, { ...CONTENT_PROCESS_RETRY, ...retry })
     },
+    sendResurfacingRounds: () => {
+      if (!resurfacingRoundsQueue) throw new Error('재노출 회차 큐를 소비하지 않는 워커입니다')
+      return boss.send(resurfacingRoundsQueue, {})
+    },
     stop: () => boss.stop({ graceful: true }),
     destroy: async () => {
       // 큐를 먼저 지운다 — stop() 이후에는 DB 연결이 닫혀 deleteQueue가 실패한다.
       await boss.deleteQueue(queue)
       if (contentProcessQueue) await boss.deleteQueue(contentProcessQueue)
+      if (resurfacingRoundsQueue) {
+        await boss.unschedule(resurfacingRoundsQueue).catch(() => {})
+        await boss.deleteQueue(resurfacingRoundsQueue)
+      }
       await boss.stop({ graceful: true })
     },
   }

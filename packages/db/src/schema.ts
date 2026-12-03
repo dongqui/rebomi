@@ -2,10 +2,12 @@ import { sql, type SQL } from 'drizzle-orm'
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -14,15 +16,41 @@ import {
 } from 'drizzle-orm/pg-core'
 
 /**
+ * 재노출 빈도 (resurfacing.md RES-6): 끄기 / 주 1회 / 주 3회 / 매일. 같은 목록이
+ * `@rebomi/core` 의 `RESURFACING_FREQUENCIES` 에 있다 — 어긋나면 apps 의 타입체크가 잡는다.
+ */
+export const RESURFACING_FREQUENCIES = ['off', 'weekly', 'thrice_weekly', 'daily'] as const
+/** 콘텐츠별로 사용자가 직접 정한 재노출 여부: 포함 / 중단. */
+export const RESURFACING_CHOICES = ['included', 'stopped'] as const
+
+/**
  * 계정. 이메일은 제공자가 검증한 것만, 소문자로 넣는다.
  */
-export const users = pgTable('users', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  email: text('email').notNull().unique(),
-  /** 사용자가 보는 자기 이름 (mypage.md MY-2~3). 없으면 null이다. 다른 사용자에게 보이지 않는다. */
-  name: text('name'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-})
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull().unique(),
+    /** 사용자가 보는 자기 이름 (mypage.md MY-2~3). 없으면 null이다. 다른 사용자에게 보이지 않는다. */
+    name: text('name'),
+    /**
+     * 기기가 알려 준 IANA 시간대 (`Asia/Seoul`). 재노출 회차를 그 시간대의 오전 8시에 만든다.
+     * 아직 받지 못했으면 null이고 기본 시간대로 본다.
+     */
+    timezone: text('timezone'),
+    /** 재노출 빈도 (resurfacing.md RES-6). 기본은 주 3회다. */
+    resurfacingFrequency: text('resurfacing_frequency', { enum: RESURFACING_FREQUENCIES })
+      .notNull()
+      .default('thrice_weekly'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      'users_resurfacing_frequency_check',
+      sql`${table.resurfacingFrequency} in ('off', 'weekly', 'thrice_weekly', 'daily')`,
+    ),
+  ],
+)
 
 /** 로그인 수단 (account.md §4). */
 export const AUTH_PROVIDERS = ['google', 'apple'] as const
@@ -96,6 +124,14 @@ export const contents = pgTable(
       .default('pending'),
     /** 기본값이 출처에 따라 달라(resurfacing.md §5) DB 기본값을 두지 않는다. 넣는 쪽이 정한다. */
     resurfacingIncluded: boolean('resurfacing_included').notNull(),
+    /**
+     * 콘텐츠별로 사용자가 직접 정한 것 (resurfacing.md RES-3): 포함 / 중단. 정한 적이 없으면
+     * null이고 폴더 포함 설정과 출처 기본값을 따른다. `resurfacing_included` 는 이 값과 폴더
+     * 설정을 반영한 결과이고, 둘을 바꾸는 쪽(api)이 함께 맞춘다.
+     */
+    resurfacingChoice: text('resurfacing_choice', { enum: RESURFACING_CHOICES }),
+    /** 마지막으로 재노출 회차에 들어간 시각. 한 번도 없으면 null. 회차를 저장할 때 함께 적는다. */
+    lastResurfacedAt: timestamp('last_resurfaced_at', { withTimezone: true }),
     /** 저장일. 같은 URL을 다시 저장하면 지금으로 바뀐다 (capture.md §5). 목록의 정렬 기준이다. */
     savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
     /** 처음 저장한 날. 다시 저장해도 바뀌지 않는다. */
@@ -127,6 +163,10 @@ export const contents = pgTable(
     check('contents_extraction_level_check', oneOf(table.extractionLevel, EXTRACTION_LEVELS)),
     check('contents_summary_status_check', oneOf(table.summaryStatus, SUMMARY_STATUSES)),
     check('contents_metadata_status_check', oneOf(table.metadataStatus, METADATA_STATUSES)),
+    check(
+      'contents_resurfacing_choice_check',
+      sql`${table.resurfacingChoice} is null or ${oneOf(table.resurfacingChoice, RESURFACING_CHOICES)}`,
+    ),
   ],
 )
 
@@ -336,4 +376,62 @@ export const imports = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('imports_user_id_created_at_idx').on(table.userId, table.createdAt)],
+)
+
+/**
+ * 사용자가 재노출에 포함시킨 가져온 폴더 (resurfacing.md RES-3). `folder` 는
+ * `contents.imported_folder` 와 같은 경로 문자열이다. 그 경로의 콘텐츠가 지금 없어도 둔다.
+ */
+export const resurfacingFolders = pgTable(
+  'resurfacing_folders',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    folder: text('folder').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.folder] })],
+)
+
+/**
+ * 재노출 회차 (resurfacing.md RES-1). 사용자·날짜마다 많아야 하나다 — 날짜는 그 사용자의
+ * 시간대로 본 날이다. 후보가 없던 날은 행이 없다.
+ */
+export const resurfacingRounds = pgTable(
+  'resurfacing_rounds',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 회차의 날짜 (`YYYY-MM-DD`, 사용자의 시간대). */
+    roundDate: date('round_date').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // 같은 회차가 두 번 만들어지지 않게 하는 장치다. 가장 최근 회차를 찾는 데도 쓴다.
+    unique('resurfacing_rounds_user_id_round_date_unique').on(table.userId, table.roundDate),
+  ],
+)
+
+/**
+ * 회차에 들어간 콘텐츠 — 노출 기록이다. 콘텐츠를 완전히 지우면 함께 지워진다.
+ */
+export const resurfacingRoundItems = pgTable(
+  'resurfacing_round_items',
+  {
+    roundId: uuid('round_id')
+      .notNull()
+      .references(() => resurfacingRounds.id, { onDelete: 'cascade' }),
+    contentId: uuid('content_id')
+      .notNull()
+      .references(() => contents.id, { onDelete: 'cascade' }),
+    /** 회차 안의 순서. 0부터. */
+    position: integer('position').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.roundId, table.contentId] }),
+    index('resurfacing_round_items_content_id_idx').on(table.contentId),
+  ],
 )

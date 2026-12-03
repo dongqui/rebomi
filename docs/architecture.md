@@ -11,8 +11,8 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 
 | 경로 | 역할 | 기술 | 현재 상태 |
 | --- | --- | --- | --- |
-| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 내 계정 정보 조회·이름 수정(`GET /me`·`PUT /me/name`), 행동 이벤트 기록(`POST /events` — §6), 북마크 가져오기와 진행 상태(`POST /imports`·`GET /imports/:id` — §5), 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 가져온 폴더 목록(`GET /contents/folders` — §5), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 한 줄 메모(`PUT`·`DELETE /contents/:id/note`), 일괄 삭제(`POST /contents/bulk-trash`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
-| `apps/worker` | 잡 컨슈머 + 스케줄러 | pg-boss 12, @mozilla/readability, linkedom | **구현됨(범위 작음).** `content-process` 큐를 소비해 페이지를 가져오고 제목·설명·이미지·본문을 채운다(§5). `noop` 큐와 1분 주기 스케줄. 요약·임베딩·링크 생존 확인·재노출 잡은 없음 |
+| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 내 계정 정보 조회·이름 수정(`GET /me`·`PUT /me/name`), 행동 이벤트 기록(`POST /events` — §6), 북마크 가져오기와 진행 상태(`POST /imports`·`GET /imports/:id` — §5), 재노출 설정과 콘텐츠별 중단·포함(`GET`·`PUT /resurfacing/settings`, `PUT /contents/:id/resurfacing` — §6), 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 가져온 폴더 목록(`GET /contents/folders` — §5), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 한 줄 메모(`PUT`·`DELETE /contents/:id/note`), 일괄 삭제(`POST /contents/bulk-trash`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
+| `apps/worker` | 잡 컨슈머 + 스케줄러 | pg-boss 12, @mozilla/readability, linkedom | **구현됨(범위 작음).** `content-process` 큐를 소비해 페이지를 가져오고 제목·설명·이미지·본문을 채운다(§5). `resurfacing-rounds` 큐와 15분 주기 스케줄로 재노출 회차를 만든다(§6). `noop` 큐와 1분 주기 스케줄. 요약·임베딩·링크 생존 확인·푸시·이메일 잡은 없음 |
 | `apps/web` | 웹 앱 | Next.js 16 (App Router), React 19 | **구현됨(범위 작음).** `/`는 누구에게나 보이는 대기 명단 랜딩이다(§8). 랜딩의 설문 응답을 받는 서버 경로 `/api/waitlist/responses/:id`가 있다(§8). 로그인 화면(`/login`, Google·Apple)과 세션 유지·로그아웃(§3). 모바일 앱의 로그인을 중계하는 경로 `/login/app/start`·`/login/app/return`이 있다(§3). 로그인해야 보이는 `/app`은 디자인(RebomiWeb)의 틀을 갖는다: 넓은 화면은 사이드바, 860px 이하는 상단 바, 상단의 검색창과 "링크 저장"(대화상자), 설정 자리의 메뉴(테마·로그아웃). 홈은 최근 저장 목록과 첫 사용 안내다(§5). 검색 화면(`/app/search`)은 키워드 검색 결과와 결과에서의 삭제·삭제 되돌리기다(§5). 재노출 카드, 보관함·정리·휴지통·설정 화면, 자세히 보기, 정렬, 요약 표시는 없음. 스타일은 Tailwind CSS 4이고 랜딩과 `/app`에 적용돼 있다 — 로그인 화면은 토큰의 배경·글꼴만 따른다. 화면 언어(ko/en)는 `/app`·`/login`에서 요청의 `Accept-Language`로 정하고(랜딩은 영어 고정), 테마는 `/app`에서 고른 값(기기 설정·라이트·다크)을 브라우저에 저장해 `<html data-theme>`로 적용한다(랜딩은 늘 기기 설정). 토큰은 `light-dark()`로 한 번만 정의한다(`apps/web/src/app/globals.css`) |
 | `apps/extension` | Chrome 확장 | Vite 8 + @crxjs/vite-plugin, MV3, React 19 | **원클릭 저장.** 팝업을 열면 웹 로그인을 재사용해(§3) 지금 탭의 제목·설명·대표 이미지·본문을 뽑아 저장하고 결과와 추출 수준을 보인다(§5). 권한은 `activeTab`·`scripting`과 API 오리진. background·상시 content script·단축키·우클릭 메뉴 없음 |
 | `apps/mobile` | iOS·Android | Expo SDK 58, React Native 0.88, expo-router | **로그인만.** 로그인 화면(디자인 RebomiLogin, Google·Apple — 시스템 브라우저 창에서 웹을 거친다), 세션 유지·로그아웃(§3). 로그인한 뒤에는 자리만 있는 화면 하나다. 화면은 `app/`(expo-router), 로직은 `src/`. 밝은/어두운 화면과 한국어/영어는 기기 설정을 따른다. 네이티브 프로젝트(`android/`·`ios/`)는 저장소에 두지 않고 `expo prebuild`로 만든다 — 앱 식별자 `app.rebomi`, 딥링크 scheme `rebomi`. Expo Go가 아니라 개발 빌드(`expo-dev-client`)로 띄운다. 홈·탭, 공유 수신(Share Extension·Share Intent), 푸시 없음. Android 에뮬레이터에서만 확인했다 — iOS는 빌드해 보지 않았다 |
@@ -20,7 +20,7 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 | `packages/api-contract` | 요청·응답 Zod 스키마 | Zod 4 | **구현됨(범위 작음).** health 응답, 공통 에러 코드·에러 바디, 로그인·갱신·로그아웃 계약, 콘텐츠·저장 요청/응답·목록 쿼리/응답 스키마, 검색 요청/응답(매칭 근거 포함) 스키마, 대기 명단 설문 응답 저장 요청과 답의 고정 키 |
 | `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `getAccount()`·`updateAccountName()`, `recordEvent()`, `createImport()`·`getImport()`, `saveContent()`, `listContents()`, `getContent()`, `trashContent()`·`restoreContent()`, `saveNote()`·`deleteNote()`, `trashContents()`, `deleteContent()`·`emptyTrash()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
 | `packages/core` | 순수 도메인 로직 | — | **구현됨(범위 작음).** `normalizeUrl`(트래킹 파라미터 제거·정규화), `domainOf`, 큐 이름(`QUEUES`)·잡 페이로드 타입·재시도 정책(`CONTENT_PROCESS_RETRY`), 북마크 HTML 파서(`parseBookmarksHtml` — §5), 행동 이벤트의 종류(`EVENT_TYPES`·`REUSE_EVENT_TYPES` — §6), 재노출 선정 규칙(`selectResurfacingRound` — §6) |
-| `packages/db` | Drizzle 스키마·마이그레이션 | Drizzle 0.45, pg | **골격만.** `users(id, email, name, created_at)`, `auth_identities`·`refresh_tokens`(§3), `contents`·`content_bodies`(§4), `imports`(§5), `events`(§6), `waitlist_responses`(§8) 테이블, 키워드 검색용 PGroonga 인덱스 2개(§5), PGroonga·pgvector 확장 활성화 |
+| `packages/db` | Drizzle 스키마·마이그레이션 | Drizzle 0.45, pg | **골격만.** `users(id, email, name, timezone, resurfacing_frequency, created_at)`, `auth_identities`·`refresh_tokens`(§3), `contents`·`content_bodies`(§4), `imports`(§5), `events`(§6), `resurfacing_folders`·`resurfacing_rounds`·`resurfacing_round_items`(§6), `waitlist_responses`(§8) 테이블, 키워드 검색용 PGroonga 인덱스 2개(§5), PGroonga·pgvector 확장 활성화 |
 | `packages/config` | tsconfig·eslint·prettier 공유 | — | 구현됨 |
 | `docker/` | Postgres 이미지(PGroonga + pgvector) | compose | 구현됨 |
 
@@ -141,7 +141,7 @@ mobile ────┘                                  │ └→ core
 | **링크 상태** | `link_state` | 정상 `ok` / 링크 소멸 `dead`. 기본 `ok` | [원문 4.5] 링크 소멸은 "어느 상태에나 겹쳐 붙는 플래그". 판정 규칙은 import §5(2026-11-30 결정): 404·410·도메인 없음이 세 번(하루·3일·7일 간격) 이어져야 소멸이고, 그 밖의 실패는 소멸이 아니다. 확인 중·확인하지 못함을 담는 값은 링크 생존 확인 Issue의 설계에서 더한다 |
 | **추출 수준** | `extraction_level` | 본문 `full` / 일부 `partial` / 메타데이터만 `metadata_only`. 기본 `metadata_only` (본문을 확보하면 올린다) | [원문 4.1] 콘텐츠마다 저장하고 화면에 표시 |
 | **AI 처리 상태** | `summary_status` | 요약: 생성 중 `pending` / 완료 `done` / 실패 `failed` / 본문 없음 `no_content`. 기본 `pending` | [원문 4.2] **[제안]** 임베딩 처리 상태는 원문에 없다. 사용자에게 보이지 않는 내부 상태로 따로 둔다(컬럼은 임베딩 Issue에서 추가) |
-| **재노출 포함 여부** | `resurfacing_included` | 포함 `true` / 제외 `false`. DB 기본값 없음 — 넣는 쪽이 정한다 | [원문 4.4] "보관 상태와 별도로 관리". 기본값은 출처에 따라 다르다 → [resurfacing](features/resurfacing.md) |
+| **재노출 포함 여부** | `resurfacing_included` | 포함 `true` / 제외 `false`. DB 기본값 없음 — 넣는 쪽이 정한다. 콘텐츠별로 직접 정한 것(`resurfacing_choice`: `included`/`stopped`/null)과 폴더 포함 설정을 반영한 결과이고, 그 둘을 바꾸는 API가 함께 맞춘다(§6) | [원문 4.4] "보관 상태와 별도로 관리". 기본값은 출처에 따라 다르다 → [resurfacing](features/resurfacing.md) |
 | **메타데이터 처리 상태** | `metadata_status` | 처리 중 `pending` / 완료 `done` / 실패 `failed`. 기본 `pending` | 원문에 없는 축 — 서버 측 메타데이터 수집·보조 추출 잡의 진행을 담는다(Issue #1에서 추가). 추출 수준(결과)과 다르다: 처리가 `done`이어도 추출 수준은 `metadata_only`일 수 있다 |
 
 값은 text 컬럼 + check 제약으로 저장한다(pg enum이 아니다 — 값 추가가 제약 교체로 끝난다). 값 목록은 `packages/db`의 스키마와 `packages/api-contract`에 각각 있고, 두 패키지는 서로 의존하지 않는다(§2). 어긋남은 DB 행을 계약 타입으로 옮기는 `apps/api`의 타입체크가 잡는다.
@@ -252,7 +252,9 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 | 책임 | 위치 |
 | --- | --- |
 | 선정 규칙(순수 함수: 후보와 설정을 받아 회차를 돌려준다) | `packages/core`의 `selectResurfacingRound` (구현됨) |
-| 주기 실행, 회차 저장 | `apps/worker` 스케줄러 |
+| 주기 실행, 회차 저장 | `apps/worker`의 `resurfacing-rounds` 잡 (구현됨) |
+| 회차를 만들 때인지 판정(빈도의 요일, 사용자 시간대의 오전 8시) | `packages/core`의 `resurfacingRoundDateFor` (구현됨) |
+| 재노출 설정, 콘텐츠별 중단·포함 | `apps/api` (구현됨) |
 | 홈 피드 조회, 카드 액션 반영 | `apps/api` |
 | 피드 표시와 액션 UI | `apps/web`, `apps/mobile` |
 | 푸시 발송 | `apps/worker` → 푸시 서비스(미정) → `apps/mobile` |
@@ -261,12 +263,39 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 
 선정은 규칙 기반이다(P0). 규칙은 [resurfacing](features/resurfacing.md)에 있다.
 
-**선정 함수 (`packages/core/src/resurfacing.ts`, 구현됨):** `selectResurfacingRound(candidates, { now, includedFolders, size })`는 DB도 시계도 모른다. 부르는 쪽(워커)이 콘텐츠마다 선정에 필요한 사실을 채워 넘긴다 — 도메인, 가져온 것인지와 폴더, 콘텐츠별로 정한 것(`included`/`stopped`/없음), 휴지통·링크 소멸 여부, 저장일, 마지막 재노출·확인·"나중에 다시 보기" 시각. 이 값들을 어디에 저장할지는 회차 저장 작업(Issue #92)이 정한다.
+**선정 함수 (`packages/core/src/resurfacing.ts`, 구현됨):** `selectResurfacingRound(candidates, { now, includedFolders, size })`는 DB도 시계도 모른다. 부르는 쪽(워커)이 콘텐츠마다 선정에 필요한 사실을 채워 넘긴다 — 도메인, 가져온 것인지와 폴더, 콘텐츠별로 정한 것(`included`/`stopped`/없음), 휴지통·링크 소멸 여부, 저장일, 마지막 재노출·확인·"나중에 다시 보기" 시각. 저장 위치는 아래 "회차와 설정"에 있다.
 
 - 대상 풀(`isInResurfacingPool`)과 때(`isDueForResurfacing`)를 따로 판정한다. 날짜 기준의 "N일"은 24시간 × N이고, 꼭 N일째부터 만족한다.
 - "나중에 다시 보기"는 마지막 재노출 뒤에 누른 것만 유효하다. 그 뒤 다시 재노출되면 14일 기준으로 돌아간다.
 - 고르는 순서는 재노출된 적 없는 것 → 오래전에 재노출된 것 → 오래전에 저장한 것이다(같으면 ID순 — 같은 입력이면 같은 회차). 문서에 순서 규칙이 없어 구현에서 정했다.
 - 같은 도메인이 2개를 채우면 그 도메인의 나머지는 건너뛰고 다음 후보로 자리를 채운다. 회차는 최대 5개(`RESURFACING_ROUND_SIZE`)이고 후보가 없으면 빈 배열이다.
+
+### 회차와 설정 (구현됨, Issue #92)
+
+- **저장 위치:**
+
+  | 무엇 | 어디 |
+  | --- | --- |
+  | 빈도 | `users.resurfacing_frequency` — `off`/`weekly`/`thrice_weekly`(기본)/`daily` |
+  | 시간대 | `users.timezone` — 기기가 알려 준 IANA 이름. 받기 전에는 null이고 `Asia/Seoul`(`core`의 `DEFAULT_TIMEZONE`)로 본다 |
+  | 재노출에 포함한 가져온 폴더 | `resurfacing_folders(user_id, folder)` — `folder`는 `contents.imported_folder`와 같은 경로 문자열 |
+  | 콘텐츠별로 직접 정한 것 | `contents.resurfacing_choice` — `included`/`stopped`/null |
+  | 회차 | `resurfacing_rounds(id, user_id, round_date, created_at)` — `(user_id, round_date)` 유일. `round_date`는 사용자 시간대의 날짜다 |
+  | 노출 기록 | `resurfacing_round_items(round_id, content_id, position)` — 콘텐츠를 완전히 지우면 함께 지워진다 |
+  | 마지막 재노출 시각 | `contents.last_resurfaced_at` — 회차를 저장할 때 같은 트랜잭션에서 적는다 |
+
+  확인(`lastConfirmedAt`)과 "나중에 다시 보기"(`snoozedAt`)는 아직 저장하지 않는다 — 카드 액션을 만드는 작업이 더한다. 그때까지 워커는 둘 다 없는 것으로 넘긴다.
+
+- **주기 실행:** 워커가 `resurfacing-rounds` 큐를 15분마다(`*/15 * * * *`) 돌린다. 시간대의 차이가 15분 단위까지 있어서다. 한 번 돌 때마다 재노출을 켠 사용자를 모두 훑어, `resurfacingRoundDateFor(빈도, 시간대, 지금)`가 날짜를 주고 그 날짜의 회차가 아직 없으면 만든다.
+  - 회차를 만드는 요일: 주 1회는 월, 주 3회는 월·수·금, 매일. 요일과 시각은 사용자의 시간대로 본다.
+  - 오전 8시부터 그날 자정 전까지가 만들 때다. 워커가 8시에 돌지 못했어도 같은 날 안에는 만들고, 날이 바뀌면 그 회차는 건너뛴다.
+  - 후보가 없으면 회차를 만들지 않는다(행이 없다). 같은 날 뒤의 실행에서 다시 본다.
+  - 회차·노출 기록·`last_resurfaced_at`이 한 트랜잭션이고, 유일 제약이 같은 회차가 두 번 만들어지는 것을 막는다 — 워커가 여럿이어도 같다.
+  - 한 사용자에서 실패해도 다른 사용자는 계속한다. 로그에 무엇을 골랐는지는 남기지 않는다.
+- **설정 API (`GET`·`PUT /resurfacing/settings`):** 응답은 `{ frequency, includedFolders, timezone }`. `PUT`은 보낸 항목만 바꾸고(하나도 없으면 400) 바뀐 설정 전체를 준다. `includedFolders`는 통째로 바꾼다(500개까지, 경로는 `GET /contents/folders`의 `path`). `timezone`은 IANA 이름만 받는다 — 클라이언트가 앱을 열 때 기기의 시간대를 보낸다. 바꾼 것은 다음 회차부터 반영되고, 끄면(`off`) 회차가 더 만들어지지 않는다.
+- **콘텐츠별 중단·포함 (`PUT /contents/:id/resurfacing`, 본문 `{ included }`):** `false`가 "재노출 중단"이다. `resurfacing_choice`와 `resurfacing_included`를 함께 바꾸고 바뀐 콘텐츠를 준다. 같은 요청의 반복은 오류가 아니다. 휴지통·남의 것·없는 것은 404. 직접 정한 것을 "정한 적 없음"으로 되돌리는 요청은 없다.
+- **`resurfacing_included`를 맞추는 곳:** ① 콘텐츠별 중단·포함 ② 폴더 설정 변경 — 직접 정한 적 없는(`resurfacing_choice`가 null) 가져온 콘텐츠를 폴더 포함 여부로 맞춘다 ③ 가져오기 — 이미 포함시킨 폴더로 들어오는 콘텐츠는 포함으로 시작한다. 선정의 판정은 이 값이 아니라 `core.isInResurfacingPool`이 원래 사실(직접 정한 것, 폴더, 출처, 링크 상태)로 한다 — 이 값은 클라이언트에 보여 주는 결과다. 링크 소멸은 이 값에 반영하지 않는다.
+- **계측:** 빈도가 실제로 바뀌면 `resurfacing_frequency_changed`(`from`, `to`), 재노출을 중단하면 `resurfacing_stopped`(그 콘텐츠)가 남는다. 회차의 노출은 `resurfacing_round_items`가 기록이다.
 
 ### 행동 이벤트 기록 (구현됨, Issue #71)
 
@@ -283,6 +312,8 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   | `search_executed` | 검색을 실행했을 때(다음 쪽 포함) | 없음 | `resultCount`(그 쪽의 개수), `hasMore`, `offset`(0이면 새 검색), `termCount`, `queryLength` |
   | `search_result_opened` | 검색 결과에서 원문을 열었을 때 — 클라이언트가 `POST /events`로 알린다 | 그 콘텐츠 | `position`(보이는 목록에서의 순위, 1부터) |
   | `import_executed` | 북마크 가져오기를 실행했을 때 | 없음 | `total`, `registered`, `duplicates`, `skipped` |
+  | `resurfacing_stopped` | 콘텐츠의 재노출을 중단했을 때(이미 중단한 것이면 남기지 않는다) | 그 콘텐츠 | 없음 |
+  | `resurfacing_frequency_changed` | 재노출 빈도가 바뀌었을 때 | 없음 | `from`, `to` |
   | `content_trashed` | 실제로 휴지통으로 갔을 때(이미 휴지통이면 남기지 않는다) | 그 콘텐츠 | `bulk`(일괄 삭제인지) |
   | `content_deleted` | 완전히 지웠을 때. 휴지통 비우기는 콘텐츠마다 | 그 콘텐츠 | `emptiedTrash` |
 
