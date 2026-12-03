@@ -1,6 +1,7 @@
 import {
   CONTENT_SAVE_LIMITS,
   ERROR_CODES,
+  IMPORTED_FOLDER_MAX_LENGTH,
   createImportRequestSchema,
   importJsonSchema,
   type Import,
@@ -84,7 +85,7 @@ function toRows(
       savedAt,
       firstSavedAt: savedAt,
       importId: base.importId,
-      importedFolder: bookmark.folder,
+      importedFolder: bookmark.folder?.slice(0, IMPORTED_FOLDER_MAX_LENGTH) ?? null,
     })
   }
 

@@ -5,6 +5,8 @@ import {
   CONTENT_LIST_DEFAULT_SORT,
   CONTENT_SAVE_LIMITS,
   ERROR_CODES,
+  IMPORTED_FOLDER_MAX_LENGTH,
+  listImportedFoldersResponseSchema,
   bulkTrashRequestSchema,
   bulkTrashResponseSchema,
   contentJsonSchema,
@@ -354,5 +356,30 @@ describe('createContentRequestSchema — 공유 텍스트 (CAP-3, CAP-4)', () =>
     expect(createContentRequestSchema.safeParse({ ...base, sharedText: `${max}a` }).success).toBe(
       false,
     )
+  })
+})
+
+describe('가져온 폴더 (LIB-6)', () => {
+  it('목록 질의가 folder 를 받는다', () => {
+    expect(listContentsQuerySchema.parse({ folder: 'Bookmarks bar / 개발' }).folder).toBe(
+      'Bookmarks bar / 개발',
+    )
+    expect(listContentsQuerySchema.parse({}).folder).toBeUndefined()
+  })
+
+  it('빈 folder 와 너무 긴 folder 는 거부한다', () => {
+    expect(listContentsQuerySchema.safeParse({ folder: '' }).success).toBe(false)
+    expect(
+      listContentsQuerySchema.safeParse({ folder: 'a'.repeat(IMPORTED_FOLDER_MAX_LENGTH + 1) })
+        .success,
+    ).toBe(false)
+  })
+
+  it('폴더 목록 응답은 경로와 개수다', () => {
+    const response = { folders: [{ path: 'Bookmarks bar', count: 3 }] }
+    expect(listImportedFoldersResponseSchema.parse(response)).toEqual(response)
+    expect(
+      listImportedFoldersResponseSchema.safeParse({ folders: [{ path: 'x', count: 0 }] }).success,
+    ).toBe(false)
   })
 })
