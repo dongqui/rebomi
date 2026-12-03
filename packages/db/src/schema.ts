@@ -90,7 +90,10 @@ export const contents = pgTable(
       .default('pending'),
     /** 기본값이 출처에 따라 달라(resurfacing.md §5) DB 기본값을 두지 않는다. 넣는 쪽이 정한다. */
     resurfacingIncluded: boolean('resurfacing_included').notNull(),
+    /** 저장일. 같은 URL을 다시 저장하면 지금으로 바뀐다 (capture.md §5). 목록의 정렬 기준이다. */
     savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+    /** 처음 저장한 날. 다시 저장해도 바뀌지 않는다. */
+    firstSavedAt: timestamp('first_saved_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     unique('contents_user_id_normalized_url_unique').on(table.userId, table.normalizedUrl),

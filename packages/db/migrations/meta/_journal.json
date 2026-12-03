@@ -78,6 +78,13 @@
       "when": 1796254831367,
       "tag": "0010_remove_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796258038402,
+      "tag": "0011_first_saved_at",
+      "breakpoints": true
     }
   ]
 }

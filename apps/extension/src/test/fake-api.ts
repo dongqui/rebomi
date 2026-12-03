@@ -65,7 +65,7 @@ export const accessExpired: FakeResponse = {
 
 /** 저장 응답. 새로 저장했으면 201, 이미 있으면 200이다. */
 export const saved = (
-  status: 'created' | 'duplicate',
+  status: 'created' | 'duplicate' | 'restored',
   content: { title?: string | null; extractionLevel?: 'full' | 'partial' | 'metadata_only' } = {},
 ): FakeResponse => ({
   status: status === 'created' ? 201 : 200,

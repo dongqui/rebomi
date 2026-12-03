@@ -146,6 +146,41 @@ describe('마이그레이션 적용', () => {
     })
   }, 60_000)
 
+  it('Inbox 제거까지 있는 기존 DB에 적용하면 처음 저장한 날이 그때의 저장일로 채워진다', async () => {
+    await withScratchDatabase(async (pool) => {
+      await migrate(drizzle(pool), { migrationsFolder: migrationsUpTo('0010_remove_inbox') })
+      const user = await pool.query<{ id: string }>(
+        `insert into users (email) values ('existing@example.com') returning id`,
+      )
+      await pool.query(
+        `insert into contents (user_id, url, normalized_url, domain, source, resurfacing_included, saved_at)
+         values ($1, 'https://example.com/old', 'https://example.com/old', 'example.com', 'web', true, '2026-10-01T09:00:00Z')`,
+        [user.rows[0]!.id],
+      )
+
+      await migrate(drizzle(pool), { migrationsFolder })
+
+      const old = await pool.query<{ saved_at: Date; first_saved_at: Date }>(
+        `select saved_at, first_saved_at from contents`,
+      )
+      expect(old.rows).toEqual([
+        {
+          saved_at: new Date('2026-10-01T09:00:00Z'),
+          first_saved_at: new Date('2026-10-01T09:00:00Z'),
+        },
+      ])
+
+      // 새로 저장하는 콘텐츠는 두 날짜가 같은 시각으로 시작한다.
+      const fresh = await pool.query<{ same: boolean }>(
+        `insert into contents (user_id, url, normalized_url, domain, source, resurfacing_included)
+         values ($1, 'https://example.com/new', 'https://example.com/new', 'example.com', 'web', true)
+         returning saved_at = first_saved_at as same`,
+        [user.rows[0]!.id],
+      )
+      expect(fresh.rows).toEqual([{ same: true }])
+    })
+  }, 60_000)
+
   it('설문 개편까지 있는 기존 DB에 적용하면 Inbox와 보관됨은 보관함이 되고 휴지통은 그대로다', async () => {
     await withScratchDatabase(async (pool) => {
       await migrate(drizzle(pool), {

@@ -275,22 +275,44 @@ describe('저장', () => {
     expect(lists(requests)).toHaveLength(1)
   })
 
-  it('중복이면 중복이라고 알리고 기존 항목을 보여주며 목록은 늘지 않는다', async () => {
+  it('중복이면 중복이라고 알리고 기존 항목을 맨 위로 올리며 목록은 늘지 않는다', async () => {
     const existing = content({ title: '이미 있는 글', extractionLevel: 'full' })
     await setup({
       list: () => page([content({ title: '다른 글' }), existing]),
-      save: () => ({ status: 200, body: { status: 'duplicate', content: existing } }),
+      save: () => ({
+        status: 200,
+        body: { status: 'duplicate', content: { ...existing, savedAt: NOW.toISOString() } },
+      }),
     })
     await screen.findByText('다른 글')
 
     await save('https://example.com/dup?utm_source=x')
 
     const notice = within(await within(screen.getByRole('dialog')).findByRole('status'))
-    expect(notice.getByText(/이미 저장한 링크예요/)).toBeDefined()
+    expect(notice.getByText('이미 저장한 링크예요. 맨 위로 올렸어요.')).toBeDefined()
     expect(notice.getByText('이미 있는 글')).toBeDefined()
     expect(rows()).toHaveLength(2)
-    // 순서도 그대로다 (product.md D-15).
-    expect(rows()[0]!.textContent).toContain('다른 글')
+    // 다시 저장하면 저장일이 지금이 되어 맨 위로 온다 (capture.md §5).
+    expect(rows()[0]!.textContent).toContain('이미 있는 글')
+    expect(rows()[1]!.textContent).toContain('다른 글')
+  })
+
+  it('휴지통에 있던 링크면 되살렸다고 알리고 목록 맨 위에 넣는다', async () => {
+    const revived = content({ title: '지웠던 글', extractionLevel: 'full' })
+    await setup({
+      list: () => page([content({ title: '다른 글' })]),
+      save: () => ({ status: 200, body: { status: 'restored', content: revived } }),
+    })
+    await screen.findByText('다른 글')
+
+    await save('https://example.com/revived')
+
+    const notice = within(await within(screen.getByRole('dialog')).findByRole('status'))
+    expect(notice.getByText('휴지통에 있던 링크를 되살렸어요.')).toBeDefined()
+    expect(notice.queryByText(/이미 저장한/)).toBeNull()
+    expect(notice.getByText('지웠던 글')).toBeDefined()
+    expect(rows()).toHaveLength(2)
+    expect(rows()[0]!.textContent).toContain('지웠던 글')
   })
 
   it('빈 입력은 이유를 알리고 서버에 보내지 않는다', async () => {

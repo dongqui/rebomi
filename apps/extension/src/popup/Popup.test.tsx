@@ -157,8 +157,17 @@ describe('확장 팝업의 저장', () => {
   it('이미 저장한 페이지면 중복이라고 알린다', async () => {
     setup(signedIn(saved('duplicate', { extractionLevel: 'full' })))
 
-    expect(await screen.findByText('이미 저장한 페이지입니다')).toBeTruthy()
+    expect(await screen.findByText('이미 저장한 페이지예요. 맨 위로 올렸어요.')).toBeTruthy()
     expect(screen.queryByText('저장했습니다')).toBeNull()
+    expect(screen.getByText('추출 수준: 본문')).toBeTruthy()
+  })
+
+  it('휴지통에 있던 페이지면 되살렸다고 알린다', async () => {
+    setup(signedIn(saved('restored', { extractionLevel: 'full' })))
+
+    expect(await screen.findByText('휴지통에 있던 페이지를 되살렸어요.')).toBeTruthy()
+    expect(screen.queryByText('저장했습니다')).toBeNull()
+    expect(screen.queryByText(/이미 저장한/)).toBeNull()
     expect(screen.getByText('추출 수준: 본문')).toBeTruthy()
   })
 

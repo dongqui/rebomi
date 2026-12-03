@@ -6,8 +6,8 @@ import { createDb, eq, schema, type Db } from '@rebomi/db'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 
 /*
- * 저장 → 삭제 → 휴지통 목록 → 복구의 연결 검증 (library.md LIB-4,
- * architecture.md §4 전이 규칙).
+ * 저장 → 삭제 → 휴지통 목록 → 복구, 그리고 다시 저장의 연결 검증 (library.md LIB-4,
+ * capture.md §5, architecture.md §4 전이 규칙).
  *
  * 실제 Postgres 위에 api를 띄우고 클라이언트가 쓰는 경로(`@rebomi/api-client` → HTTP)
  * 그대로 부른다. 전이 하나하나의 세부는 api의 테스트가 본다 — 여기서는 계약·서버·
@@ -99,4 +99,29 @@ it('저장한 콘텐츠를 삭제하면 휴지통 목록으로 가고, 복구하
   const recent = ids(await client.listContents())
   expect(recent).toEqual([id, kept.content.id])
   expect(ids(await client.listContents({ sort: 'oldest' }))).toEqual([kept.content.id, id])
+})
+
+it('다시 저장하면 맨 위로 올라오고, 휴지통에 있던 URL이면 되살아난다 (capture.md §5)', async () => {
+  const first = await client.saveContent({ url: 'https://example.com/e2e/first', source: 'web' })
+  const second = await client.saveContent({ url: 'https://example.com/e2e/second', source: 'web' })
+  const top = async () => ids(await client.listContents()).slice(0, 2)
+  expect(await top()).toEqual([second.content.id, first.content.id])
+
+  // 이미 저장한 URL: 새로 만들지 않고 저장일만 지금이 된다.
+  const again = await client.saveContent({
+    url: 'https://example.com/e2e/first?utm_source=x',
+    source: 'extension',
+  })
+  expect(again.status).toBe('duplicate')
+  expect(again.content).toEqual({ ...first.content, savedAt: again.content.savedAt })
+  expect(Date.parse(again.content.savedAt)).toBeGreaterThan(Date.parse(first.content.savedAt))
+  expect(await top()).toEqual([first.content.id, second.content.id])
+
+  // 휴지통의 URL: 보관함으로 돌아온다.
+  await client.trashContent(second.content.id)
+  const revived = await client.saveContent({ url: 'https://example.com/e2e/second', source: 'web' })
+  expect(revived.status).toBe('restored')
+  expect(revived.content).toMatchObject({ id: second.content.id, archiveState: 'saved' })
+  expect(await top()).toEqual([second.content.id, first.content.id])
+  expect(ids(await client.listContents({ archiveState: 'trashed' }))).toEqual([])
 })

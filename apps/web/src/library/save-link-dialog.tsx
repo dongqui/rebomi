@@ -7,7 +7,9 @@ import { Button, IconButton } from '@/ui/buttons'
 import { ContentMeta } from './content-meta'
 import { saveErrorMessage } from './labels'
 
-type Notice = { kind: 'duplicate'; content: Content } | { kind: 'error'; message: string }
+type Notice =
+  | { kind: 'duplicate' | 'restored'; content: Content }
+  | { kind: 'error'; message: string }
 
 type Props = {
   onSave: (url: string) => Promise<CreateContentResponse>
@@ -63,7 +65,7 @@ export function SaveLinkDialog({ onSave, onClose, onCreated }: Props) {
         onCreated()
         return
       }
-      setNotice({ kind: 'duplicate', content: result.content })
+      setNotice({ kind: result.status, content: result.content })
       setUrl('')
     } catch (error) {
       // 고쳐서 다시 보낼 수 있게 입력은 남긴다.
@@ -148,9 +150,9 @@ export function SaveLinkDialog({ onSave, onClose, onCreated }: Props) {
                   {notice.message}
                 </p>
               )}
-              {notice?.kind === 'duplicate' && (
+              {(notice?.kind === 'duplicate' || notice?.kind === 'restored') && (
                 <div role="status">
-                  <p className="text-sub">{copy.saveDialog.duplicate}</p>
+                  <p className="text-sub">{copy.saveDialog[notice.kind]}</p>
                   <div className="mt-2 rounded-xl bg-fill px-3.5 py-2.5 text-[15px]">
                     <ContentMeta content={notice.content} now={now} />
                   </div>

@@ -198,11 +198,23 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
 
       const mine = and(eq(contents.userId, userId), eq(contents.normalizedUrl, normalizedUrl))
 
-      // 이미 저장한 URL에 본문이 왔고 기존에 본문이 없으면 그 본문을 받는다. 본문이 이미
-      // 있으면 아무것도 바꾸지 않는다. 저장일은 어느 쪽이든 그대로다 (product.md D-15).
+      // 이미 저장한 URL이다. 새로 만들지 않고 저장일을 지금으로 바꿔 목록 맨 위로 올린다.
+      // 휴지통에 있었으면 보관함으로 되살린다. 처음 저장한 날과 요약을 비롯한 다른 축은
+      // 그대로다 (capture.md §5, 2026-11-30 결정).
       const sentBody = sent.body
-      if (sentBody !== null) {
-        await db.transaction(async (tx) => {
+      const again = await db.transaction(async (tx) => {
+        // 행을 잠그고 읽는다 — 되살렸는지는 바꾸기 전의 보관 상태로만 알 수 있고, 그 사이
+        // 다른 요청이 상태를 바꾸면 안 된다.
+        const [before] = await tx.drizzle
+          .select({ id: contents.id, archiveState: contents.archiveState })
+          .from(contents)
+          .where(mine)
+          .for('update')
+        if (!before) throw new Error('중복으로 판정된 콘텐츠를 찾을 수 없습니다')
+
+        // 본문이 왔고 기존에 본문이 없으면 그 본문을 받는다. 본문이 이미 있으면 본문과
+        // 제목·설명·이미지는 바꾸지 않는다.
+        if (sentBody !== null) {
           // 조건을 UPDATE에 둔다 — 먼저 읽고 판단하면 그 사이 워커가 본문을 넣을 수 있다.
           const [upgraded] = await tx.drizzle
             .update(contents)
@@ -217,19 +229,26 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
             })
             .where(and(mine, eq(contents.extractionLevel, 'metadata_only')))
             .returning({ id: contents.id })
-          if (!upgraded) return
+          if (upgraded) {
+            await tx.drizzle
+              .insert(contentBodies)
+              .values({ contentId: upgraded.id, text: sentBody })
+              .onConflictDoNothing({ target: contentBodies.contentId })
+          }
+        }
 
-          await tx.drizzle
-            .insert(contentBodies)
-            .values({ contentId: upgraded.id, text: sentBody })
-            .onConflictDoNothing({ target: contentBodies.contentId })
-        })
+        const [row] = await tx.drizzle
+          .update(contents)
+          .set({ savedAt: sql`now()`, archiveState: 'saved', trashedAt: null })
+          .where(mine)
+          .returning()
+        return { row: row!, restored: before.archiveState === 'trashed' }
+      })
+
+      const response: CreateContentResponse = {
+        status: again.restored ? 'restored' : 'duplicate',
+        content: toContent(again.row),
       }
-
-      const [existing] = await db.drizzle.select().from(contents).where(mine)
-      if (!existing) throw new Error('중복으로 판정된 콘텐츠를 찾을 수 없습니다')
-
-      const response: CreateContentResponse = { status: 'duplicate', content: toContent(existing) }
       return reply.status(200).send(response)
     },
   )
