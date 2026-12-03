@@ -1,0 +1,9 @@
+app.rebomi.shareintent.share-intent-pngs-0 C:\Users\kimwi\OneDrive\Desktop\dev\rebomi\apps\mobile\modules\share-intent\android\build\generated\res\pngs\release
+app.rebomi.shareintent.share-intent-updated_navigation_xml-1 C:\Users\kimwi\OneDrive\Desktop\dev\rebomi\apps\mobile\modules\share-intent\android\build\generated\updated_navigation_xml\release
+app.rebomi.shareintent.share-intent-mergeReleaseResources-2 C:\Users\kimwi\OneDrive\Desktop\dev\rebomi\apps\mobile\modules\share-intent\android\build\intermediates\incremental\release\mergeReleaseResources\merged.dir
+app.rebomi.shareintent.share-intent-mergeReleaseResources-3 C:\Users\kimwi\OneDrive\Desktop\dev\rebomi\apps\mobile\modules\share-intent\android\build\intermediates\incremental\release\mergeReleaseResources\stripped.dir
+app.rebomi.shareintent.share-intent-release-4 C:\Users\kimwi\OneDrive\Desktop\dev\rebomi\apps\mobile\modules\share-intent\android\build\intermediates\merged_res\release\mergeReleaseResources
+app.rebomi.shareintent.share-intent-release-5 C:\Users\kimwi\OneDrive\Desktop\dev\rebomi\apps\mobile\modules\share-intent\android\build\intermediates\packaged_res\release\packageReleaseResources
+app.rebomi.shareintent.share-intent-main-6 C:\Users\kimwi\OneDrive\Desktop\dev\rebomi\apps\mobile\modules\share-intent\android\src\main\res
+app.rebomi.shareintent.share-intent-release-7 C:\Users\kimwi\OneDrive\Desktop\dev\rebomi\apps\mobile\modules\share-intent\android\src\release\res
+gradleHome-0 C:\Users\kimwi\.gradle
