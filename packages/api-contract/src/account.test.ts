@@ -11,6 +11,7 @@ const account = {
   email: 'me@example.com',
   name: null,
   plan: 'free',
+  locale: null,
 }
 
 describe('accountSchema', () => {

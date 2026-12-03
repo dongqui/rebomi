@@ -1,7 +1,14 @@
-import { CONTENT_PROCESS_RETRY, QUEUES, type ContentProcessPayload } from '@rebomi/core'
+import {
+  CONTENT_PROCESS_RETRY,
+  CONTENT_SUMMARIZE_RETRY,
+  QUEUES,
+  type ContentProcessPayload,
+  type ContentSummarizePayload,
+} from '@rebomi/core'
 // pg-boss 12는 순수 ESM이고 default export가 없다.
 import { PgBoss, type JobWithMetadata } from 'pg-boss'
 import type { ContentProcessHandler } from './jobs/content-process.js'
+import type { ContentSummarizeHandler } from './jobs/content-summarize.js'
 import { createNoopHandler, type NoopPayload } from './jobs/noop.js'
 import type { ResurfacingRoundsHandler } from './jobs/resurfacing-rounds.js'
 
@@ -12,6 +19,18 @@ export {
   type ContentProcessDeps,
   type ContentProcessHandler,
 } from './jobs/content-process.js'
+export {
+  createContentSummarizeHandler,
+  type ContentSummarizeDeps,
+  type ContentSummarizeHandler,
+} from './jobs/content-summarize.js'
+export {
+  SummarizerError,
+  type SummarizeInput,
+  type SummarizeResult,
+  type Summarizer,
+} from './summarizer/types.js'
+export { createGeminiSummarizer, DEFAULT_GEMINI_MODEL } from './summarizer/gemini.js'
 export { fetchPage, FetchPageError, type FetchedPage } from './fetch-page.js'
 export {
   createResurfacingRoundsHandler,
@@ -48,6 +67,15 @@ export type StartWorkerOptions = {
     queue?: string
   }
   /**
+   * 요약 큐. `handler` 가 없으면 큐만 만들고 소비하지 않는다 — LLM 키가 없는 환경에서
+   * 요약 잡이 쌓여 있다가 키가 생기면 처리된다. 통째로 넘기지 않으면 큐도 만들지 않는다.
+   */
+  contentSummarize?: {
+    handler?: ContentSummarizeHandler
+    /** 기본은 `QUEUES.CONTENT_SUMMARIZE`. */
+    queue?: string
+  }
+  /**
    * 재노출 회차를 만드는 주기 실행. 넘기지 않으면 돌지 않는다 — 운영(`main.ts`)은 항상 넘긴다.
    */
   resurfacingRounds?: {
@@ -76,6 +104,11 @@ export type Worker = {
    * 이것은 테스트와 수동 재처리를 위한 것이다.
    */
   sendContentProcess(payload: ContentProcessPayload, retry?: RetryOptions): Promise<string | null>
+  /** 요약 잡을 넣는다. 콘텐츠 처리 잡이 끝날 때 이것으로 넣는다. */
+  sendContentSummarize(
+    payload: ContentSummarizePayload,
+    retry?: RetryOptions,
+  ): Promise<string | null>
   /** 재노출 회차 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
   sendResurfacingRounds(): Promise<string | null>
   stop(): Promise<void>
@@ -151,6 +184,39 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     )
   }
 
+  const contentSummarizeQueue = options.contentSummarize
+    ? (options.contentSummarize.queue ?? QUEUES.CONTENT_SUMMARIZE)
+    : null
+  if (options.contentSummarize && contentSummarizeQueue) {
+    await boss.createQueue(contentSummarizeQueue)
+
+    const handleSummary = options.contentSummarize.handler
+    if (handleSummary) {
+      await boss.work(
+        contentSummarizeQueue,
+        { pollingIntervalSeconds: 1, batchSize: 1, includeMetadata: true },
+        async (jobs: JobWithMetadata<ContentSummarizePayload>[]) => {
+          for (const job of jobs) {
+            try {
+              await handleSummary(job.data, {
+                retryCount: job.retryCount,
+                isLast: job.retryCount >= job.retryLimit,
+              })
+            } catch (error) {
+              log('worker: job failed', {
+                queue: contentSummarizeQueue,
+                jobId: job.id,
+                // 오류 객체를 통째로 적지 않는다 — 요청(키, 글)이 딸려 나올 수 있다.
+                error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+              })
+              throw error
+            }
+          }
+        },
+      )
+    }
+  }
+
   const resurfacingRoundsQueue = options.resurfacingRounds
     ? (options.resurfacingRounds.queue ?? QUEUES.RESURFACING_ROUNDS)
     : null
@@ -199,6 +265,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (!contentProcessQueue) throw new Error('콘텐츠 처리 큐를 소비하지 않는 워커입니다')
       return boss.send(contentProcessQueue, payload, { ...CONTENT_PROCESS_RETRY, ...retry })
     },
+    sendContentSummarize: (payload, retry) => {
+      if (!contentSummarizeQueue) throw new Error('요약 큐가 없는 워커입니다')
+      return boss.send(contentSummarizeQueue, payload, { ...CONTENT_SUMMARIZE_RETRY, ...retry })
+    },
     sendResurfacingRounds: () => {
       if (!resurfacingRoundsQueue) throw new Error('재노출 회차 큐를 소비하지 않는 워커입니다')
       return boss.send(resurfacingRoundsQueue, {})
@@ -208,6 +278,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       // 큐를 먼저 지운다 — stop() 이후에는 DB 연결이 닫혀 deleteQueue가 실패한다.
       await boss.deleteQueue(queue)
       if (contentProcessQueue) await boss.deleteQueue(contentProcessQueue)
+      if (contentSummarizeQueue) await boss.deleteQueue(contentSummarizeQueue)
       if (resurfacingRoundsQueue) {
         await boss.unschedule(resurfacingRoundsQueue).catch(() => {})
         await boss.deleteQueue(resurfacingRoundsQueue)

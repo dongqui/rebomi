@@ -16,6 +16,11 @@ export type Attempt = {
 export type ContentProcessDeps = {
   db: Db
   fetchPage: (url: string) => Promise<FetchedPage>
+  /**
+   * 글이 있는 콘텐츠의 요약 잡을 넣는다 (summary.md). 없으면 넣지 않는다 — 요약 없이 처리
+   * 경로만 보는 테스트를 위한 것이고, 운영(`main.ts`)은 항상 넘긴다.
+   */
+  enqueueSummary?: (contentId: string) => Promise<void>
   log: (message: string, context?: unknown) => void
 }
 
@@ -40,9 +45,13 @@ export type ContentProcessHandler = (
  *
  * 일시 오류는 던져서 pg-boss가 다시 시도하게 한다. 마지막 시도에서는 던지지 않고
  * 실패를 기록한다 — 콘텐츠는 지우지 않는다.
+ *
+ * 처리가 끝났을 때 글(본문·공유 텍스트)이 있으면 요약 잡을 넣는다. 처리는 끝났는데 요약
+ * 잡을 넣지 못한 경우(다시 온 잡)에도 넣는다 — 요약 잡은 이미 끝난 요약을 건너뛴다.
  */
 export function createContentProcessHandler(deps: ContentProcessDeps): ContentProcessHandler {
   const { db, fetchPage, log } = deps
+  const enqueueSummary = deps.enqueueSummary ?? (() => Promise.resolve())
 
   /** 처리 중인 행만 고친다. 이미 끝난 행을 늦게 온 잡이 덮어쓰지 않게 한다. */
   const pending = (contentId: string) =>
@@ -133,12 +142,22 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
         url: contents.url,
         metadataStatus: contents.metadataStatus,
         extractionLevel: contents.extractionLevel,
+        summaryStatus: contents.summaryStatus,
       })
       .from(contents)
       .where(eq(contents.id, contentId))
 
     // 처리 전에 지워졌거나(휴지통 영구 삭제, 탈퇴) 이미 끝난 잡이다. 할 일이 없다.
     if (!content || content.metadataStatus !== 'pending') {
+      // 처리는 끝났는데 요약이 아직이면, 지난 시도가 요약 잡을 넣지 못했을 수 있다.
+      if (
+        content &&
+        content.metadataStatus === 'done' &&
+        content.summaryStatus === 'pending' &&
+        content.extractionLevel !== 'metadata_only'
+      ) {
+        await enqueueSummary(contentId)
+      }
       log('worker: content-process skipped', { contentId, found: Boolean(content) })
       return
     }
@@ -147,6 +166,7 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
     // 나올 수 있으므로 요청하지 않는다 — 제목·설명·이미지가 비어 있어도 그대로 둔다.
     if (content.extractionLevel === 'full') {
       await markCaptured(contentId)
+      await enqueueSummary(contentId)
       log('worker: content-process done', { contentId, hasBody: true, fetched: false })
       return
     }
@@ -177,9 +197,8 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
 
     const extracted = extractPage(page.html, page.url)
     await markDone(contentId, extracted, keepText)
-    log('worker: content-process done', {
-      contentId,
-      hasBody: keepText || extracted.bodyText !== null,
-    })
+    const hasBody = keepText || extracted.bodyText !== null
+    if (hasBody) await enqueueSummary(contentId)
+    log('worker: content-process done', { contentId, hasBody })
   }
 }

@@ -2,13 +2,17 @@ export {
   ACCOUNT_NAME_MAX_LENGTH,
   accountJsonSchema,
   accountSchema,
+  localeSchema,
   planNameSchema,
   planStatusJsonSchema,
   planStatusSchema,
+  updateAccountLocaleRequestSchema,
   updateAccountNameRequestSchema,
   type Account,
+  type Locale,
   type PlanName,
   type PlanStatus,
+  type UpdateAccountLocaleRequest,
   type UpdateAccountNameRequest,
 } from './account.js'
 export {

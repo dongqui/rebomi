@@ -7,6 +7,8 @@ export const QUEUES = {
   NOOP: 'noop',
   /** 저장된 콘텐츠의 서버 측 처리(메타데이터 수집·보조 추출). */
   CONTENT_PROCESS: 'content-process',
+  /** 글이 있는 콘텐츠의 요약 (summary.md SUM-1, SUM-7). 콘텐츠 처리가 끝나면 워커가 넣는다. */
+  CONTENT_SUMMARIZE: 'content-summarize',
   /** 재노출 회차를 만드는 주기 실행 (resurfacing.md RES-1). */
   RESURFACING_ROUNDS: 'resurfacing-rounds',
 } as const
@@ -31,6 +33,21 @@ export type ContentProcessPayload = {
 export const CONTENT_PROCESS_RETRY = {
   retryLimit: 3,
   retryDelay: 30,
+  retryBackoff: true,
+} as const
+
+/** `QUEUES.CONTENT_SUMMARIZE` 의 페이로드. 콘텐츠 처리와 같은 이유로 ID만 싣는다. */
+export type ContentSummarizePayload = {
+  contentId: string
+}
+
+/**
+ * `QUEUES.CONTENT_SUMMARIZE` 잡의 재시도 정책. 일시적 LLM 오류(요청 제한, 과부하)에 최대
+ * 3번 더 한다. 간격은 1분에서 시작해 두 배씩 는다.
+ */
+export const CONTENT_SUMMARIZE_RETRY = {
+  retryLimit: 3,
+  retryDelay: 60,
   retryBackoff: true,
 } as const
 

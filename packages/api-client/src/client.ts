@@ -20,6 +20,7 @@ import {
   type AuthProvider,
   type AuthUser,
   type Account,
+  type Locale,
   type PlanStatus,
   type Import,
   type ListImportedFoldersResponse,
@@ -173,6 +174,11 @@ export type ApiClient = {
    * 빈 이름은 `too_small`, 긴 이름은 `too_big` 이다.
    */
   updateAccountName(name: string): Promise<Account>
+  /**
+   * 지금 보여 주는 화면 언어를 서버에 알린다 (`ko` / `en`). 이후에 만드는 요약부터 이
+   * 언어다. 앱을 열 때마다 불러도 된다. 바뀐 계정 정보를 돌려준다.
+   */
+  updateAccountLocale(locale: Locale): Promise<Account>
   /** 콘텐츠의 메모를 지운다. 바뀐 콘텐츠를 돌려준다. 메모가 없어도 오류가 아니다. */
   deleteNote(id: string): Promise<Content>
   /**
@@ -517,6 +523,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     getPlanStatus: () => request('/me/plan', planStatusSchema, { authenticated: true }),
     updateAccountName: (name) =>
       request('/me/name', accountSchema, { method: 'PUT', body: { name }, authenticated: true }),
+    updateAccountLocale: (locale) =>
+      request('/me/locale', accountSchema, {
+        method: 'PUT',
+        body: { locale },
+        authenticated: true,
+      }),
     saveNote: (id, note) =>
       request(`/contents/${encodeURIComponent(id)}/note`, contentSchema, {
         method: 'PUT',

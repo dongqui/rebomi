@@ -42,6 +42,8 @@ function content(overrides: Partial<Content> = {}): Content {
     linkState: 'ok',
     extractionLevel: 'full',
     summaryStatus: 'pending',
+    summary: null,
+    summaryPoints: [],
     metadataStatus: 'done',
     resurfacingIncluded: true,
     note: null,

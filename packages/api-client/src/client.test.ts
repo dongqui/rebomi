@@ -495,6 +495,8 @@ const CONTENT = {
   linkState: 'ok',
   extractionLevel: 'metadata_only',
   summaryStatus: 'pending',
+  summary: null,
+  summaryPoints: [],
   metadataStatus: 'pending',
   resurfacingIncluded: true,
   note: null,
@@ -942,6 +944,7 @@ describe('getAccount() · updateAccountName()', () => {
     email: 'me@example.com',
     name: null,
     plan: 'free',
+    locale: null,
   }
 
   it('/me 를 토큰과 함께 GET하고 계정 정보를 돌려준다', async () => {

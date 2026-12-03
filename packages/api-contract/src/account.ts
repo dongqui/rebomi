@@ -14,11 +14,17 @@ export type PlanName = z.infer<typeof planNameSchema>
  * `name` 은 사용자가 정한 적이 없으면 null이다 — 무엇을 대신 보여줄지는 화면이 정한다.
  * 이메일은 고칠 수 없다.
  */
+/** 화면 언어. 요약을 이 언어로 만든다 (summary.md SUM-2). */
+export const localeSchema = z.enum(['ko', 'en'])
+export type Locale = z.infer<typeof localeSchema>
+
 export const accountSchema = z.object({
   id: z.uuid(),
   email: z.string(),
   name: z.string().nullable(),
   plan: planNameSchema,
+  /** 클라이언트가 알려 준 화면 언어. 아직 알려 준 적이 없으면 null이고 서버는 한국어로 본다. */
+  locale: localeSchema.nullable(),
 })
 export type Account = z.infer<typeof accountSchema>
 
@@ -32,6 +38,13 @@ export const updateAccountNameRequestSchema = z.object({
   name: z.string().trim().min(1).max(ACCOUNT_NAME_MAX_LENGTH),
 })
 export type UpdateAccountNameRequest = z.infer<typeof updateAccountNameRequestSchema>
+
+/**
+ * `PUT /me/locale` 요청. 클라이언트가 지금 보여 주는 화면 언어를 알린다. 앱을 열 때마다
+ * 보내도 된다. 이후에 만드는 요약부터 이 언어다 — 이미 만든 요약은 바뀌지 않는다.
+ */
+export const updateAccountLocaleRequestSchema = z.object({ locale: localeSchema })
+export type UpdateAccountLocaleRequest = z.infer<typeof updateAccountLocaleRequestSchema>
 
 export const accountJsonSchema = toResponseJsonSchema(accountSchema)
 

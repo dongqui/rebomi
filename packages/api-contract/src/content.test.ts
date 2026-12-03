@@ -35,6 +35,8 @@ const content: Content = {
   linkState: 'ok',
   extractionLevel: 'metadata_only',
   summaryStatus: 'pending',
+  summary: null,
+  summaryPoints: [],
   metadataStatus: 'pending',
   resurfacingIncluded: true,
   note: null,

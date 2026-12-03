@@ -70,6 +70,8 @@ export function toContent(row: ContentRow): Content {
     linkState: row.linkState,
     extractionLevel: row.extractionLevel,
     summaryStatus: row.summaryStatus,
+    summary: row.summary,
+    summaryPoints: row.summaryPoints ?? [],
     metadataStatus: row.metadataStatus,
     resurfacingIncluded: row.resurfacingIncluded,
     note: row.note,

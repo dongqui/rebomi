@@ -134,6 +134,13 @@
       "when": 1796272774780,
       "tag": "0018_plan_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796281869964,
+      "tag": "0019_summary",
+      "breakpoints": true
     }
   ]
 }
