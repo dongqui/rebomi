@@ -185,6 +185,17 @@ export const contents = pgTable(
     /** 휴지통으로 보낸 시각. 휴지통에 있을 때만 값이 있다. 30일 뒤 영구 삭제의 기준이다. */
     trashedAt: timestamp('trashed_at', { withTimezone: true }),
     linkState: text('link_state', { enum: LINK_STATES }).notNull().default('ok'),
+    /**
+     * 링크 생존 확인 (import.md IMP-5). 처음 사라진 것(404·410·도메인 없음)을 본 시각. 소멸
+     * 후보가 아니면 null이다. 판정은 `core.nextLinkWatch` 가 한다.
+     */
+    linkGoneSince: timestamp('link_gone_since', { withTimezone: true }),
+    /** 그 뒤로 사라져 있음을 확인한 횟수 (0~3). 세 번째에 링크 소멸이 된다. */
+    linkGoneChecks: integer('link_gone_checks').notNull().default(0),
+    /** 다음에 생존을 확인할 시각. 확인할 것이 없으면 null. 워커의 주기 실행이 이 값으로 고른다. */
+    linkNextCheckAt: timestamp('link_next_check_at', { withTimezone: true }),
+    /** 마지막으로 생존을 확인한 시각. */
+    linkCheckedAt: timestamp('link_checked_at', { withTimezone: true }),
     extractionLevel: text('extraction_level', { enum: EXTRACTION_LEVELS })
       .notNull()
       .default('metadata_only'),
@@ -238,6 +249,10 @@ export const contents = pgTable(
     index('contents_user_id_saved_at_idx').on(table.userId, table.savedAt.desc()),
     // 가져오기의 진행 상태(처리 끝난 수)를 센다.
     index('contents_import_id_idx').on(table.importId),
+    // 확인할 때가 된 링크를 고른다. 대부분의 행은 null이라 그 행들은 인덱스에 넣지 않는다.
+    index('contents_link_next_check_at_idx')
+      .on(table.linkNextCheckAt)
+      .where(sql`${table.linkNextCheckAt} is not null`),
     check('contents_source_check', oneOf(table.source, CONTENT_SOURCES)),
     check('contents_archive_state_check', oneOf(table.archiveState, ARCHIVE_STATES)),
     // 삭제 시각은 휴지통에 있을 때만, 그리고 그때는 반드시 있다.

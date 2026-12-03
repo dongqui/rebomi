@@ -1,7 +1,8 @@
-import type { ContentProcessPayload } from '@rebomi/core'
-import { and, eq, schema, sql, type Db } from '@rebomi/db'
+import { nextLinkWatch, type ContentProcessPayload } from '@rebomi/core'
+import { and, eq, isNull, schema, sql, type Db } from '@rebomi/db'
 import { extractPage, type ExtractedPage } from '../extract.js'
 import { FetchPageError, type FetchedPage } from '../fetch-page.js'
+import { probeResultOfFailure } from '../link-probe.js'
 
 const { contents, contentBodies } = schema
 
@@ -21,6 +22,8 @@ export type ContentProcessDeps = {
    * 경로만 보는 테스트를 위한 것이고, 운영(`main.ts`)은 항상 넘긴다.
    */
   enqueueSummary?: (contentId: string) => Promise<void>
+  /** 지금 시각. 링크 생존 확인의 첫 관찰 시각으로 쓴다. */
+  now?: () => Date
   log: (message: string, context?: unknown) => void
 }
 
@@ -46,12 +49,16 @@ export type ContentProcessHandler = (
  * 일시 오류는 던져서 pg-boss가 다시 시도하게 한다. 마지막 시도에서는 던지지 않고
  * 실패를 기록한다 — 콘텐츠는 지우지 않는다.
  *
+ * 페이지가 사라졌으면(404·410·도메인 없음) 링크 생존 확인을 시작한다 — 하루 뒤부터 세 번
+ * 다시 확인하는 것은 `link-check` 잡이 한다 (import.md IMP-5).
+ *
  * 처리가 끝났을 때 글(본문·공유 텍스트)이 있으면 요약 잡을 넣는다. 처리는 끝났는데 요약
  * 잡을 넣지 못한 경우(다시 온 잡)에도 넣는다 — 요약 잡은 이미 끝난 요약을 건너뛴다.
  */
 export function createContentProcessHandler(deps: ContentProcessDeps): ContentProcessHandler {
   const { db, fetchPage, log } = deps
   const enqueueSummary = deps.enqueueSummary ?? (() => Promise.resolve())
+  const now = deps.now ?? (() => new Date())
 
   /** 처리 중인 행만 고친다. 이미 끝난 행을 늦게 온 잡이 덮어쓰지 않게 한다. */
   const pending = (contentId: string) =>
@@ -71,6 +78,34 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
         summaryStatus: noContentUnlessText,
       })
       .where(pending(contentId))
+  }
+
+  /**
+   * 사라진 것을 처음 봤다. 소멸 후보로 두고 다음 확인을 잡는다. 이미 후보이거나 소멸인
+   * 콘텐츠는 건드리지 않는다.
+   */
+  async function startLinkWatch(contentId: string): Promise<void> {
+    const at = now()
+    const watch = nextLinkWatch(
+      { linkState: 'ok', goneSince: null, goneChecks: 0, nextCheckAt: null },
+      'gone',
+      at,
+    )
+    await db.drizzle
+      .update(contents)
+      .set({
+        linkGoneSince: watch.goneSince,
+        linkGoneChecks: watch.goneChecks,
+        linkNextCheckAt: watch.nextCheckAt,
+        linkCheckedAt: at,
+      })
+      .where(
+        and(
+          eq(contents.id, contentId),
+          eq(contents.linkState, 'ok'),
+          isNull(contents.linkGoneSince),
+        ),
+      )
   }
 
   /** 본문이 이미 있는 콘텐츠: 처리 상태만 완료로 바꾼다. 다른 값은 건드리지 않는다. */
@@ -191,6 +226,7 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
       }
 
       await markFailed(contentId)
+      if (probeResultOfFailure(error) === 'gone') await startLinkWatch(contentId)
       log('worker: content-process failed', context)
       return
     }

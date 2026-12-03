@@ -37,14 +37,21 @@ export type FetchFailureReason =
   | 'too_large'
 
 export class FetchPageError extends Error {
+  /** `http_status` 일 때의 응답 코드. */
+  readonly status: number | undefined
+  /** 도메인이 없다고 DNS가 답했다 (`network` 일 때만). 일시적인 DNS 실패는 해당하지 않는다. */
+  readonly domainNotFound: boolean
+
   constructor(
     readonly kind: FetchFailureKind,
     readonly reason: FetchFailureReason,
     message: string,
-    options?: { cause?: unknown },
+    options?: { cause?: unknown; status?: number; domainNotFound?: boolean },
   ) {
     super(message, options)
     this.name = 'FetchPageError'
+    this.status = options?.status
+    this.domainNotFound = options?.domainNotFound ?? false
   }
 }
 
@@ -248,6 +255,8 @@ function decode(body: Buffer, charset: string | undefined): string {
   return new TextDecoder('utf-8').decode(body)
 }
 
+const errorCodeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code
+
 function toFetchPageError(error: unknown, signal: AbortSignal): FetchPageError {
   if (error instanceof FetchPageError) return error
   // lookup이 던진 차단 오류는 소켓 오류로 감싸여 올 수 있다.
@@ -261,6 +270,8 @@ function toFetchPageError(error: unknown, signal: AbortSignal): FetchPageError {
   }
   return new FetchPageError('transient', 'network', '페이지에 연결하지 못했습니다', {
     cause: error,
+    // ENOTFOUND 는 그런 도메인이 없다는 답이다. 잠깐 답을 못 받은 것(EAI_AGAIN)과 다르다.
+    domainNotFound: errorCodeOf(error) === 'ENOTFOUND' || errorCodeOf(cause) === 'ENOTFOUND',
   })
 }
 
@@ -322,6 +333,7 @@ export async function fetchPage(
         transient ? 'transient' : 'permanent',
         'http_status',
         `페이지가 ${response.status} 로 응답했습니다`,
+        { status: response.status },
       )
     }
 

@@ -170,7 +170,7 @@ async function insertContent(
   return row!.id
 }
 
-type ContentAction = 'trash' | 'restore'
+type ContentAction = 'trash' | 'restore' | 'link-check'
 
 const act = (app: FastifyInstance, token: string | null, id: string, action: ContentAction) =>
   app.inject({
@@ -1536,60 +1536,128 @@ describe('POST /contents/:id/restore (LIB-4)', () => {
   })
 })
 
-describe.each(['trash', 'restore'] as const)('POST /contents/:id/%s — 공통', (action) => {
-  it('다른 사용자의 콘텐츠는 404 NOT_FOUND이고 바뀌지 않는다', async () => {
+describe('POST /contents/:id/link-check — 링크 소멸의 재확인 요청 (IMP-5)', () => {
+  it('링크 소멸인 콘텐츠는 확인할 때가 지금으로 잡힌다. 링크 상태는 워커가 확인할 때까지 그대로다', async () => {
     const app = newApp()
-    const alice = await newUser()
-    const bob = await newUser()
-    const id = await insertContent(alice.id, `other-${action}`, {
-      archiveState: action === 'restore' ? 'trashed' : 'saved',
+    const user = await newUser()
+    const id = await insertContent(user.id, 'dead-recheck', { linkState: 'dead' })
+
+    const content = await actOk(app, user.token, id, 'link-check')
+
+    expect(content.linkState).toBe('dead')
+    const row = await rowOf(id)
+    expect(row!.linkNextCheckAt).not.toBeNull()
+    expect(Math.abs(row!.linkNextCheckAt!.getTime() - Date.now())).toBeLessThan(60_000)
+  })
+
+  it('링크 소멸이 아닌 콘텐츠는 아무것도 바뀌지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'alive-recheck')
+    const before = await rowOf(id)
+
+    await actOk(app, user.token, id, 'link-check')
+
+    expect(await rowOf(id)).toEqual(before)
+  })
+
+  it('방금 확인한 콘텐츠는 다시 잡지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'dead-just-checked', {
+      linkState: 'dead',
+      linkCheckedAt: new Date(Date.now() - 60_000),
     })
-    const before = await rowOf(id)
 
-    const response = await act(app, bob.token, id, action)
+    await actOk(app, user.token, id, 'link-check')
 
-    expect(response.statusCode).toBe(404)
-    expect(errorCode(response)).toBe('NOT_FOUND')
-    expect(await rowOf(id)).toEqual(before)
+    expect((await rowOf(id))!.linkNextCheckAt).toBeNull()
   })
 
-  it.each([randomUUID(), 'not-a-uuid'])('없는 ID "%s" 는 404 NOT_FOUND다', async (id) => {
+  it('확인한 지 10분이 넘었으면 다시 잡는다', async () => {
     const app = newApp()
     const user = await newUser()
+    const id = await insertContent(user.id, 'dead-checked-earlier', {
+      linkState: 'dead',
+      linkCheckedAt: new Date(Date.now() - 11 * 60_000),
+    })
 
-    const response = await act(app, user.token, id, action)
+    await actOk(app, user.token, id, 'link-check')
 
-    expect(response.statusCode).toBe(404)
-    expect(errorCode(response)).toBe('NOT_FOUND')
+    expect((await rowOf(id))!.linkNextCheckAt).not.toBeNull()
   })
 
-  it('인증 없는 요청은 401 UNAUTHORIZED이고 바뀌지 않는다', async () => {
+  it('휴지통의 콘텐츠는 잡지 않는다', async () => {
     const app = newApp()
     const user = await newUser()
-    const id = await insertContent(user.id, `anon-${action}`)
-    const before = await rowOf(id)
+    const id = await insertContent(user.id, 'dead-trashed', {
+      linkState: 'dead',
+      archiveState: 'trashed',
+    })
 
-    const response = await act(app, null, id, action)
+    await actOk(app, user.token, id, 'link-check')
 
-    expect(response.statusCode).toBe(401)
-    expect(errorCode(response)).toBe('UNAUTHORIZED')
-    expect(await rowOf(id)).toEqual(before)
-  })
-
-  it('응답에 계약에 없는 필드가 없다', async () => {
-    const app = newApp()
-    const user = await newUser()
-    const id = await insertContent(user.id, `raw-${action}`)
-
-    const response = await act(app, user.token, id, action)
-    const raw = JSON.parse(response.body) as Record<string, unknown>
-
-    expect(response.statusCode).toBe(200)
-    expect(raw).not.toHaveProperty('trashedAt')
-    expect(raw).not.toHaveProperty('userId')
-    expect(response.body).not.toContain(user.id)
+    expect((await rowOf(id))!.linkNextCheckAt).toBeNull()
   })
 })
+
+describe.each(['trash', 'restore', 'link-check'] as const)(
+  'POST /contents/:id/%s — 공통',
+  (action) => {
+    it('다른 사용자의 콘텐츠는 404 NOT_FOUND이고 바뀌지 않는다', async () => {
+      const app = newApp()
+      const alice = await newUser()
+      const bob = await newUser()
+      const id = await insertContent(alice.id, `other-${action}`, {
+        archiveState: action === 'restore' ? 'trashed' : 'saved',
+      })
+      const before = await rowOf(id)
+
+      const response = await act(app, bob.token, id, action)
+
+      expect(response.statusCode).toBe(404)
+      expect(errorCode(response)).toBe('NOT_FOUND')
+      expect(await rowOf(id)).toEqual(before)
+    })
+
+    it.each([randomUUID(), 'not-a-uuid'])('없는 ID "%s" 는 404 NOT_FOUND다', async (id) => {
+      const app = newApp()
+      const user = await newUser()
+
+      const response = await act(app, user.token, id, action)
+
+      expect(response.statusCode).toBe(404)
+      expect(errorCode(response)).toBe('NOT_FOUND')
+    })
+
+    it('인증 없는 요청은 401 UNAUTHORIZED이고 바뀌지 않는다', async () => {
+      const app = newApp()
+      const user = await newUser()
+      const id = await insertContent(user.id, `anon-${action}`)
+      const before = await rowOf(id)
+
+      const response = await act(app, null, id, action)
+
+      expect(response.statusCode).toBe(401)
+      expect(errorCode(response)).toBe('UNAUTHORIZED')
+      expect(await rowOf(id)).toEqual(before)
+    })
+
+    it('응답에 계약에 없는 필드가 없다', async () => {
+      const app = newApp()
+      const user = await newUser()
+      const id = await insertContent(user.id, `raw-${action}`)
+
+      const response = await act(app, user.token, id, action)
+      const raw = JSON.parse(response.body) as Record<string, unknown>
+
+      expect(response.statusCode).toBe(200)
+      expect(raw).not.toHaveProperty('trashedAt')
+      expect(raw).not.toHaveProperty('userId')
+      expect(response.body).not.toContain(user.id)
+    })
+  },
+)
 
 const destroy = (app: FastifyInstance, token: string | null, id: string) =>
   app.inject({

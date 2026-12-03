@@ -141,6 +141,15 @@ export type ApiClient = {
    */
   restoreContent(id: string): Promise<Content>
   /**
+   * 링크 소멸(`linkState: 'dead'`)인 콘텐츠의 생존을 다시 확인해 달라고 청한다. 사용자가 그
+   * 콘텐츠의 원문을 열었을 때 부른다. 확인은 서버가 나중에 하고(10분 안팎), 살아 있으면
+   * 링크 상태가 `ok` 로 돌아온다 — 응답은 요청한 때의 콘텐츠다. 링크 소멸이 아니면 아무
+   * 일도 일어나지 않는다.
+   *
+   * 없거나 내 것이 아니면 `NOT_FOUND` 코드의 `ApiError` 를 던진다.
+   */
+  requestLinkCheck(id: string): Promise<Content>
+  /**
    * 콘텐츠에 한 줄 메모를 달거나 고친다 (1~200자, 줄바꿈 없음). 바뀐 콘텐츠를 돌려준다.
    * 메모는 검색 대상이다. 없거나 내 것이 아니거나 휴지통에 있으면 `NOT_FOUND` 를 던진다.
    */
@@ -470,7 +479,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   }
 
   /** 보관 상태를 바꾸는 동작. 본문이 없고 바뀐 콘텐츠가 온다. */
-  const contentAction = (id: string, action: 'trash' | 'restore'): Promise<Content> =>
+  const contentAction = (
+    id: string,
+    action: 'trash' | 'restore' | 'link-check',
+  ): Promise<Content> =>
     request(`/contents/${encodeURIComponent(id)}/${action}`, contentSchema, {
       method: 'POST',
       authenticated: true,
@@ -510,6 +522,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       request(`/contents/${encodeURIComponent(id)}`, contentSchema, { authenticated: true }),
     trashContent: (id) => contentAction(id, 'trash'),
     restoreContent: (id) => contentAction(id, 'restore'),
+    requestLinkCheck: (id) => contentAction(id, 'link-check'),
     // 검색어는 주소가 아니라 본문으로 보낸다 — 주소는 서버 로그에 남는다.
     searchContents: (body) =>
       request('/search', searchResponseSchema, { method: 'POST', body, authenticated: true }),

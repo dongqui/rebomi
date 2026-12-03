@@ -7,6 +7,7 @@ import { startWorker } from './index.js'
 import { createAiBacklogHandler } from './jobs/ai-backlog.js'
 import { createContentProcessHandler } from './jobs/content-process.js'
 import { createContentSummarizeHandler } from './jobs/content-summarize.js'
+import { createLinkCheckHandler } from './jobs/link-check.js'
 import { createGeminiSummarizer } from './summarizer/gemini.js'
 import { createResurfacingRoundsHandler } from './jobs/resurfacing-rounds.js'
 
@@ -19,17 +20,19 @@ if (!geminiApiKey) {
   log('worker: GEMINI_API_KEY가 없어 요약을 만들지 않는다. 요약 잡은 큐에 쌓인다.')
 }
 
+// 주소 차단을 푸는 옵션은 넘기지 않는다 — 내부망으로는 나가지 않는다.
+// 같은 도메인으로는 간격을 두고 요청한다 (대량 가져오기 — import.md IMP-6).
+const fetchPublicPage = throttleByDomain((url: string) => fetchPage(url), {
+  minIntervalMs: DOMAIN_FETCH_INTERVAL_MS,
+})
+
 const worker = await startWorker({
   connectionString: env.DATABASE_URL,
   log,
   contentProcess: {
     handler: createContentProcessHandler({
       db,
-      // 주소 차단을 푸는 옵션은 넘기지 않는다 — 내부망으로는 나가지 않는다.
-      // 같은 도메인으로는 간격을 두고 요청한다 (대량 가져오기 — import.md IMP-6).
-      fetchPage: throttleByDomain((url) => fetchPage(url), {
-        minIntervalMs: DOMAIN_FETCH_INTERVAL_MS,
-      }),
+      fetchPage: fetchPublicPage,
       enqueueSummary: async (contentId) => {
         await worker.sendContentSummarize({ contentId })
       },
@@ -51,6 +54,19 @@ const worker = await startWorker({
   aiBacklog: {
     handler: createAiBacklogHandler({
       db,
+      enqueueSummary: async (contentId) => {
+        await worker.sendContentSummarize({ contentId })
+      },
+      log,
+    }),
+  },
+  linkCheck: {
+    handler: createLinkCheckHandler({
+      db,
+      fetchPage: fetchPublicPage,
+      enqueueProcess: async (contentId) => {
+        await worker.sendContentProcess({ contentId })
+      },
       enqueueSummary: async (contentId) => {
         await worker.sendContentSummarize({ contentId })
       },
