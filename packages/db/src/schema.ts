@@ -44,6 +44,13 @@ export const users = pgTable(
     resurfacingFrequency: text('resurfacing_frequency', { enum: RESURFACING_FREQUENCIES })
       .notNull()
       .default('thrice_weekly'),
+    /**
+     * 체험이 시작된 시각 (billing.md BILL-5). 가입할 때 정해지고 14일 뒤에 체험이 끝난다.
+     * 체험이 생기기 전에 가입한 계정은 이 컬럼이 생긴 시각부터 센다.
+     */
+    trialStartedAt: timestamp('trial_started_at', { withTimezone: true }).notNull().defaultNow(),
+    /** 유료가 된 시각. 유료가 아니면 null이다. 결제가 넣고 구독이 끝나면 비운다. */
+    paidSince: timestamp('paid_since', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -51,6 +58,26 @@ export const users = pgTable(
       'users_resurfacing_frequency_check',
       sql`${table.resurfacingFrequency} in ('off', 'weekly', 'thrice_weekly', 'daily')`,
     ),
+  ],
+)
+
+/**
+ * AI 처리(요약·임베딩) 수의 집계 (billing.md BILL-3). 사용자와 집계 기간마다 한 행이다.
+ * 기간은 체험이면 `trial`, 유료면 UTC 기준의 달(`2026-12`)이다 — 달이 바뀌면 새 행이
+ * 0부터 시작하므로 초기화하는 잡이 없다.
+ */
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    period: text('period').notNull(),
+    count: integer('count').notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.period] }),
+    check('ai_usage_count_check', sql`${table.count} >= 0`),
   ],
 )
 

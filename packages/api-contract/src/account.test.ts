@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ACCOUNT_NAME_MAX_LENGTH,
   accountSchema,
+  planStatusSchema,
   updateAccountNameRequestSchema,
 } from './account.js'
 
@@ -56,5 +57,38 @@ describe('updateAccountNameRequestSchema', () => {
   it('길이는 공백을 뗀 뒤에 잰다', () => {
     const name = ` ${'a'.repeat(ACCOUNT_NAME_MAX_LENGTH)} `
     expect(updateAccountNameRequestSchema.safeParse({ name }).success).toBe(true)
+  })
+})
+
+describe('planStatusSchema', () => {
+  const trial = {
+    plan: 'trial',
+    trial: { endsAt: '2026-12-15T09:00:00.000Z', daysLeft: 12 },
+    ai: { used: 12, limit: 300, resetsAt: null },
+  }
+
+  it('체험·유료·무료의 모양을 받는다', () => {
+    expect(planStatusSchema.parse(trial)).toEqual(trial)
+    const paid = {
+      plan: 'paid',
+      trial: null,
+      ai: { used: 0, limit: 3000, resetsAt: '2027-01-01T00:00:00.000Z' },
+    }
+    expect(planStatusSchema.parse(paid)).toEqual(paid)
+    const free = { plan: 'free', trial: null, ai: null }
+    expect(planStatusSchema.parse(free)).toEqual(free)
+  })
+
+  it('남은 날 0과 음수 처리 수는 거부한다', () => {
+    expect(
+      planStatusSchema.safeParse({ ...trial, trial: { ...trial.trial, daysLeft: 0 } }).success,
+    ).toBe(false)
+    expect(planStatusSchema.safeParse({ ...trial, ai: { ...trial.ai, used: -1 } }).success).toBe(
+      false,
+    )
+  })
+
+  it('trial 과 ai 는 빠질 수 없다', () => {
+    expect(planStatusSchema.safeParse({ plan: 'free' }).success).toBe(false)
   })
 })

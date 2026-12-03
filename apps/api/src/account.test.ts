@@ -79,7 +79,7 @@ describe('GET /me — 내 계정 정보 (MY-2, MY-4, MY-5)', () => {
     expect(res.statusCode).toBe(200)
     const body = res.json<Account>()
     expect(accountSchema.parse(body)).toEqual(body)
-    expect(body).toEqual({ id: user.id, email: user.email, name: null, plan: 'free' })
+    expect(body).toEqual({ id: user.id, email: user.email, name: null, plan: 'trial' })
   })
 
   it('저장된 이름을 돌려준다', async () => {
@@ -120,7 +120,7 @@ describe('PUT /me/name — 이름 수정 (MY-3)', () => {
       id: user.id,
       email: user.email,
       name: '새 이름',
-      plan: 'free',
+      plan: 'trial',
     })
     expect((await getMe(app, user.token)).json<Account>().name).toBe('새 이름')
   })
