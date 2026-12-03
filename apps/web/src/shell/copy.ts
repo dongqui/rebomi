@@ -40,6 +40,15 @@ export type AppCopy = {
     failed: string
   }
   errors: { unreachable: string; list: string }
+  /** 요약 자리에 보이는 말. 요약이 없을 때 그 이유를 서로 다르게 알린다. */
+  summary: {
+    pageDescription: string
+    pending: string
+    failed: string
+    no_content: string
+    plan_required: string
+    limit_waiting: string
+  }
   search: {
     /** 검색창의 자리표시이자 이름, 그리고 입력 전 화면의 제목. */
     placeholder: string
@@ -116,6 +125,15 @@ const ko: AppCopy = {
     unreachable: '서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.',
     list: '목록을 불러오지 못했어요. 다시 시도해 주세요.',
   },
+  summary: {
+    pageDescription: '페이지 설명',
+    pending: '요약을 준비하고 있어요',
+    failed: '요약을 만들지 못했어요. 주소로는 찾을 수 있어요.',
+    no_content: '본문을 읽지 못했어요. 제목과 주소만 저장돼 있어요.',
+    // 아래 둘은 디자인에 아직 없는 상태다 (summary.md §5).
+    plan_required: '요약은 유료 기능이에요',
+    limit_waiting: 'AI 한도를 넘어서 요약을 기다리고 있어요',
+  },
   search: {
     placeholder: '어떤 내용을 찾고 있나요?',
     clear: '검색어 지우기',
@@ -189,6 +207,14 @@ const en: AppCopy = {
   errors: {
     unreachable: 'Can’t reach the server. Please try again in a moment.',
     list: 'We couldn’t load your list. Please try again.',
+  },
+  summary: {
+    pageDescription: 'Page description',
+    pending: 'Preparing the summary',
+    failed: 'Couldn’t create a summary. You can still find it by URL.',
+    no_content: 'We couldn’t read the page. Only the title and URL are saved.',
+    plan_required: 'Summaries are a paid feature',
+    limit_waiting: 'Over the AI limit. The summary is waiting.',
   },
   search: {
     placeholder: 'What are you looking for?',
