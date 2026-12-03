@@ -1,3 +1,9 @@
+export {
+  BOOKMARK_FOLDER_SEPARATOR,
+  NotBookmarksFileError,
+  parseBookmarksHtml,
+  type ParsedBookmark,
+} from './bookmarks.js'
 export { InvalidUrlError } from './errors.js'
 export { EVENT_RETENTION_DAYS, EVENT_TYPES, REUSE_EVENT_TYPES, type EventType } from './events.js'
 export {

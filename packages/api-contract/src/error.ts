@@ -27,6 +27,10 @@ export const ERROR_CODES = {
   NOT_FOUND: 'NOT_FOUND',
   /** 휴지통에 있지 않은 콘텐츠를 완전히 지우려 함. 서버가 409로 낸다. 먼저 삭제해야 한다. */
   NOT_IN_TRASH: 'NOT_IN_TRASH',
+  /** 올린 파일이 북마크 파일 형식이 아님. 서버가 400으로 낸다. */
+  NOT_BOOKMARKS_FILE: 'NOT_BOOKMARKS_FILE',
+  /** 북마크 파일은 맞는데 가져올 수 있는 http(s) 주소가 하나도 없음. 서버가 400으로 낸다. */
+  NO_BOOKMARKS_FOUND: 'NO_BOOKMARKS_FOUND',
   /** 짧은 시간에 너무 많이 요청함. 서버가 429로 낸다. 잠시 뒤 다시 보내면 된다. */
   RATE_LIMITED: 'RATE_LIMITED',
   /** 그 밖의 클라이언트 잘못(415 등). 서버가 해당 4xx로 낸다. */

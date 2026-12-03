@@ -17,6 +17,8 @@ export const EVENT_TYPES = {
   CONTENT_TRASHED: 'content_trashed',
   /** 휴지통의 콘텐츠를 완전히 지웠다. */
   CONTENT_DELETED: 'content_deleted',
+  /** 북마크 가져오기를 실행했다. 파일의 북마크 수와 등록한 수가 함께 남는다. */
+  IMPORT_EXECUTED: 'import_executed',
   /** 재노출 카드에서 원문을 열었다. 기록은 재노출 피드 작업이 한다. */
   RESURFACING_ORIGINAL_OPENED: 'resurfacing_original_opened',
   /** 재노출 카드에서 "나중에 다시 보기"를 눌렀다. 기록은 재노출 피드 작업이 한다. */
