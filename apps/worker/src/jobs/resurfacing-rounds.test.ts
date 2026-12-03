@@ -344,6 +344,85 @@ describe('가져온 폴더 (RES-3)', () => {
   })
 })
 
+describe('카드 액션이 남긴 값과 다음 선정 (RES-5)', () => {
+  const daysAfter = (days: number) => new Date(MONDAY_9AM.getTime() + days * DAY_MS)
+
+  /** 매일 회차를 만드는 사용자와, 월요일 회차에 들어간 콘텐츠 하나. */
+  async function resurfacedOnce() {
+    const userId = await newUser({ frequency: 'daily' })
+    const contentId = await newContent(userId)
+    await run([userId], MONDAY_9AM)
+    expect(await roundsOf(userId)).toHaveLength(1)
+    return { userId, contentId }
+  }
+
+  const update = (contentId: string, values: Partial<typeof contents.$inferInsert>) =>
+    db.drizzle.update(contents).set(values).where(eq(contents.id, contentId))
+
+  it('"나중에 다시 보기"한 콘텐츠는 7일이 지나기 전에는 고르지 않고, 지나면 다시 고른다', async () => {
+    const { userId, contentId } = await resurfacedOnce()
+    // 회차가 만들어진 날 저녁에 눌렀다.
+    const snoozedAt = seoul('2026-12-07T20:00:00')
+    await update(contentId, { resurfacingSnoozedAt: snoozedAt, resurfacingConfirmedAt: snoozedAt })
+
+    // 6일 뒤 오전 — 아직이다.
+    expect((await run([userId], daysAfter(6))).created).toBe(0)
+    // 7일 뒤 오전 9시 — 누른 지 6일 13시간이라 아직이다.
+    expect((await run([userId], daysAfter(7))).created).toBe(0)
+    // 누른 지 꼭 7일이 지난 뒤 — 14일을 기다리지 않고 다시 후보다.
+    expect((await run([userId], seoul('2026-12-14T20:00:00'))).created).toBe(1)
+
+    const rounds = await roundsOf(userId)
+    expect(rounds.map((round) => round.roundDate)).toEqual(['2026-12-07', '2026-12-14'])
+    expect(await itemsOf(rounds[1]!.id)).toEqual([contentId])
+  })
+
+  it('"재노출 중단"한 콘텐츠는 아무리 지나도 다시 고르지 않는다', async () => {
+    const { userId, contentId } = await resurfacedOnce()
+    await update(contentId, {
+      resurfacingChoice: 'stopped',
+      resurfacingIncluded: false,
+      resurfacingConfirmedAt: MONDAY_9AM,
+    })
+
+    for (const days of [7, 14, 30, 365]) {
+      expect((await run([userId], daysAfter(days))).created).toBe(0)
+    }
+    expect(await roundsOf(userId)).toHaveLength(1)
+  })
+
+  it('원문을 연 콘텐츠는 풀에 남는다 — 14일 뒤 다시 고른다', async () => {
+    const { userId, contentId } = await resurfacedOnce()
+    await update(contentId, { resurfacingConfirmedAt: seoul('2026-12-07T20:00:00') })
+
+    expect((await run([userId], daysAfter(13))).created).toBe(0)
+    expect((await run([userId], daysAfter(14))).created).toBe(1)
+
+    const rounds = await roundsOf(userId)
+    expect(await itemsOf(rounds[1]!.id)).toEqual([contentId])
+  })
+
+  it('최근 7일 안에 확인한 콘텐츠는 고르지 않는다', async () => {
+    const userId = await newUser({ frequency: 'daily' })
+    const contentId = await newContent(userId)
+    // 재노출된 지는 오래됐지만 어제 확인했다.
+    await update(contentId, {
+      lastResurfacedAt: new Date(MONDAY_9AM.getTime() - 30 * DAY_MS),
+      resurfacingConfirmedAt: new Date(MONDAY_9AM.getTime() - DAY_MS),
+    })
+
+    expect((await run([userId], MONDAY_9AM)).created).toBe(0)
+    expect((await run([userId], daysAfter(6))).created).toBe(1)
+  })
+
+  it('삭제한 콘텐츠는 다시 고르지 않는다', async () => {
+    const { userId, contentId } = await resurfacedOnce()
+    await update(contentId, { archiveState: 'trashed', trashedAt: MONDAY_9AM })
+
+    expect((await run([userId], daysAfter(30))).created).toBe(0)
+  })
+})
+
 describe('주기 실행', () => {
   it('큐에 잡이 오면 워커가 회차를 만든다', async () => {
     const userId = await newUser()

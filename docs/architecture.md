@@ -11,7 +11,7 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 
 | 경로 | 역할 | 기술 | 현재 상태 |
 | --- | --- | --- | --- |
-| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 내 계정 정보 조회·이름 수정(`GET /me`·`PUT /me/name`), 행동 이벤트 기록(`POST /events` — §6), 북마크 가져오기와 진행 상태(`POST /imports`·`GET /imports/:id` — §5), 재노출 설정과 콘텐츠별 중단·포함(`GET`·`PUT /resurfacing/settings`, `PUT /contents/:id/resurfacing` — §6), 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 가져온 폴더 목록(`GET /contents/folders` — §5), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 한 줄 메모(`PUT`·`DELETE /contents/:id/note`), 일괄 삭제(`POST /contents/bulk-trash`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
+| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 내 계정 정보 조회·이름 수정(`GET /me`·`PUT /me/name`), 행동 이벤트 기록(`POST /events` — §6), 북마크 가져오기와 진행 상태(`POST /imports`·`GET /imports/:id` — §5), 재노출 설정과 콘텐츠별 중단·포함(`GET`·`PUT /resurfacing/settings`, `PUT /contents/:id/resurfacing` — §6), 홈 재노출 피드와 카드 액션(`GET /resurfacing/feed`, `POST /resurfacing/cards/:contentId/:action` — §6), 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 가져온 폴더 목록(`GET /contents/folders` — §5), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 한 줄 메모(`PUT`·`DELETE /contents/:id/note`), 일괄 삭제(`POST /contents/bulk-trash`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
 | `apps/worker` | 잡 컨슈머 + 스케줄러 | pg-boss 12, @mozilla/readability, linkedom | **구현됨(범위 작음).** `content-process` 큐를 소비해 페이지를 가져오고 제목·설명·이미지·본문을 채운다(§5). `resurfacing-rounds` 큐와 15분 주기 스케줄로 재노출 회차를 만든다(§6). `noop` 큐와 1분 주기 스케줄. 요약·임베딩·링크 생존 확인·푸시·이메일 잡은 없음 |
 | `apps/web` | 웹 앱 | Next.js 16 (App Router), React 19 | **구현됨(범위 작음).** `/`는 누구에게나 보이는 대기 명단 랜딩이다(§8). 랜딩의 설문 응답을 받는 서버 경로 `/api/waitlist/responses/:id`가 있다(§8). 로그인 화면(`/login`, Google·Apple)과 세션 유지·로그아웃(§3). 모바일 앱의 로그인을 중계하는 경로 `/login/app/start`·`/login/app/return`이 있다(§3). 로그인해야 보이는 `/app`은 디자인(RebomiWeb)의 틀을 갖는다: 넓은 화면은 사이드바, 860px 이하는 상단 바, 상단의 검색창과 "링크 저장"(대화상자), 설정 자리의 메뉴(테마·로그아웃). 홈은 최근 저장 목록과 첫 사용 안내다(§5). 검색 화면(`/app/search`)은 키워드 검색 결과와 결과에서의 삭제·삭제 되돌리기다(§5). 재노출 카드, 보관함·정리·휴지통·설정 화면, 자세히 보기, 정렬, 요약 표시는 없음. 스타일은 Tailwind CSS 4이고 랜딩과 `/app`에 적용돼 있다 — 로그인 화면은 토큰의 배경·글꼴만 따른다. 화면 언어(ko/en)는 `/app`·`/login`에서 요청의 `Accept-Language`로 정하고(랜딩은 영어 고정), 테마는 `/app`에서 고른 값(기기 설정·라이트·다크)을 브라우저에 저장해 `<html data-theme>`로 적용한다(랜딩은 늘 기기 설정). 토큰은 `light-dark()`로 한 번만 정의한다(`apps/web/src/app/globals.css`) |
 | `apps/extension` | Chrome 확장 | Vite 8 + @crxjs/vite-plugin, MV3, React 19 | **원클릭 저장.** 팝업을 열면 웹 로그인을 재사용해(§3) 지금 탭의 제목·설명·대표 이미지·본문을 뽑아 저장하고 결과와 추출 수준을 보인다(§5). 권한은 `activeTab`·`scripting`과 API 오리진. background·상시 content script·단축키·우클릭 메뉴 없음 |
@@ -255,7 +255,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 | 주기 실행, 회차 저장 | `apps/worker`의 `resurfacing-rounds` 잡 (구현됨) |
 | 회차를 만들 때인지 판정(빈도의 요일, 사용자 시간대의 오전 8시) | `packages/core`의 `resurfacingRoundDateFor` (구현됨) |
 | 재노출 설정, 콘텐츠별 중단·포함 | `apps/api` (구현됨) |
-| 홈 피드 조회, 카드 액션 반영 | `apps/api` |
+| 홈 피드 조회, 카드 액션 반영 | `apps/api` (구현됨) |
 | 피드 표시와 액션 UI | `apps/web`, `apps/mobile` |
 | 푸시 발송 | `apps/worker` → 푸시 서비스(미정) → `apps/mobile` |
 | 재노출 이메일 발송 | `apps/worker` → 이메일 발송 서비스(미정) |
@@ -281,10 +281,11 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   | 재노출에 포함한 가져온 폴더 | `resurfacing_folders(user_id, folder)` — `folder`는 `contents.imported_folder`와 같은 경로 문자열 |
   | 콘텐츠별로 직접 정한 것 | `contents.resurfacing_choice` — `included`/`stopped`/null |
   | 회차 | `resurfacing_rounds(id, user_id, round_date, created_at)` — `(user_id, round_date)` 유일. `round_date`는 사용자 시간대의 날짜다 |
-  | 노출 기록 | `resurfacing_round_items(round_id, content_id, position)` — 콘텐츠를 완전히 지우면 함께 지워진다 |
+  | 노출 기록(카드) | `resurfacing_round_items(round_id, content_id, position, opened_at, handled_at, handled_action)` — 콘텐츠를 완전히 지우면 함께 지워진다. `handled_action`은 `snoozed`/`stopped`/`trashed` |
   | 마지막 재노출 시각 | `contents.last_resurfaced_at` — 회차를 저장할 때 같은 트랜잭션에서 적는다 |
 
-  확인(`lastConfirmedAt`)과 "나중에 다시 보기"(`snoozedAt`)는 아직 저장하지 않는다 — 카드 액션을 만드는 작업이 더한다. 그때까지 워커는 둘 다 없는 것으로 넘긴다.
+  | 마지막 확인 시각 | `contents.resurfacing_confirmed_at` — 카드 액션이 적는다 |
+  | 마지막 "나중에 다시 보기" 시각 | `contents.resurfacing_snoozed_at` |
 
 - **주기 실행:** 워커가 `resurfacing-rounds` 큐를 15분마다(`*/15 * * * *`) 돌린다. 시간대의 차이가 15분 단위까지 있어서다. 한 번 돌 때마다 재노출을 켠 사용자를 모두 훑어, `resurfacingRoundDateFor(빈도, 시간대, 지금)`가 날짜를 주고 그 날짜의 회차가 아직 없으면 만든다.
   - 회차를 만드는 요일: 주 1회는 월, 주 3회는 월·수·금, 매일. 요일과 시각은 사용자의 시간대로 본다.
@@ -295,7 +296,21 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - **설정 API (`GET`·`PUT /resurfacing/settings`):** 응답은 `{ frequency, includedFolders, timezone }`. `PUT`은 보낸 항목만 바꾸고(하나도 없으면 400) 바뀐 설정 전체를 준다. `includedFolders`는 통째로 바꾼다(500개까지, 경로는 `GET /contents/folders`의 `path`). `timezone`은 IANA 이름만 받는다 — 클라이언트가 앱을 열 때 기기의 시간대를 보낸다. 바꾼 것은 다음 회차부터 반영되고, 끄면(`off`) 회차가 더 만들어지지 않는다.
 - **콘텐츠별 중단·포함 (`PUT /contents/:id/resurfacing`, 본문 `{ included }`):** `false`가 "재노출 중단"이다. `resurfacing_choice`와 `resurfacing_included`를 함께 바꾸고 바뀐 콘텐츠를 준다. 같은 요청의 반복은 오류가 아니다. 휴지통·남의 것·없는 것은 404. 직접 정한 것을 "정한 적 없음"으로 되돌리는 요청은 없다.
 - **`resurfacing_included`를 맞추는 곳:** ① 콘텐츠별 중단·포함 ② 폴더 설정 변경 — 직접 정한 적 없는(`resurfacing_choice`가 null) 가져온 콘텐츠를 폴더 포함 여부로 맞춘다 ③ 가져오기 — 이미 포함시킨 폴더로 들어오는 콘텐츠는 포함으로 시작한다. 선정의 판정은 이 값이 아니라 `core.isInResurfacingPool`이 원래 사실(직접 정한 것, 폴더, 출처, 링크 상태)로 한다 — 이 값은 클라이언트에 보여 주는 결과다. 링크 소멸은 이 값에 반영하지 않는다.
-- **계측:** 빈도가 실제로 바뀌면 `resurfacing_frequency_changed`(`from`, `to`), 재노출을 중단하면 `resurfacing_stopped`(그 콘텐츠)가 남는다. 회차의 노출은 `resurfacing_round_items`가 기록이다.
+- **홈 피드 (`GET /resurfacing/feed`, Issue #93):** 응답은 `{ round, cards }`. `round`는 가장 최근 회차(`{ id, date, createdAt, total }`)이고 만들어진 적이 없으면 null이다. `cards`는 그 회차에서 아직 처리하지 않은 카드(`{ content, openedAt }`)를 회차의 순서대로 준다 — 모두 처리했으면 빈 배열이다. 카드에서 처리하지 않았어도 그 사이 휴지통으로 갔거나 재노출을 중단한 콘텐츠는 주지 않는다.
+- **카드 액션 (`POST /resurfacing/cards/:contentId/:action`):** 본문 없이 부르고 바뀐 콘텐츠를 받는다. 대상은 그 콘텐츠가 들어간 가장 최근 회차의 카드다. 회차에 들어간 적 없는 콘텐츠·남의 것·모르는 액션은 404.
+
+  | 액션 | 하는 일 | 카드 |
+  | --- | --- | --- |
+  | `open` (원문 열기) | 확인 시각을 적고 카드에 처음 연 시각을 남긴다 | **남는다** |
+  | `view` (자세히 보기) | 확인 시각만 적는다 | 남는다 |
+  | `snooze` (나중에 다시 보기) | 누른 시각과 확인 시각을 적는다. 7일 뒤부터 다시 후보다 | 처리됨 |
+  | `stop` (재노출 중단) | `resurfacing_choice = stopped` | 처리됨 |
+  | `trash` (삭제하기) | 휴지통으로 보낸다 | 처리됨 |
+
+  - **원문 열기는 카드를 처리하지 않는다.** 원문을 열었다고 다 읽었다고 보지 않는다(resurfacing §5). 콘텐츠는 풀에 남고 14일 뒤 다시 후보가 된다. 연 카드를 어떻게 보일지는 화면이 `openedAt`으로 정한다 — 문서에 없어 구현에서 정했다.
+  - 처리한 카드에 다시 보내면 아무것도 바꾸지 않고 지금의 콘텐츠를 준다. 다른 액션을 보내도 같다(나중에 다시 보기 한 카드를 삭제할 수 없다 — 삭제는 콘텐츠의 삭제 API로 한다).
+  - 모든 액션이 "확인"이다. 확인한 뒤 7일은 다시 고르지 않는다.
+- **계측:** 카드 액션은 `resurfacing_original_opened`(열 때마다), `resurfacing_snoozed`, `resurfacing_stopped`, `content_trashed`를 `fromResurfacing: true`와 함께 남긴다. 카드 펼침과 체류 시간은 클라이언트가 알릴 일이고 아직 받는 곳이 없다. 빈도가 실제로 바뀌면 `resurfacing_frequency_changed`(`from`, `to`), 재노출을 중단하면 `resurfacing_stopped`(그 콘텐츠)가 남는다. 회차의 노출은 `resurfacing_round_items`가 기록이다.
 
 ### 행동 이벤트 기록 (구현됨, Issue #71)
 

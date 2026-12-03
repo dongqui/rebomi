@@ -22,6 +22,8 @@ import {
 export const RESURFACING_FREQUENCIES = ['off', 'weekly', 'thrice_weekly', 'daily'] as const
 /** 콘텐츠별로 사용자가 직접 정한 재노출 여부: 포함 / 중단. */
 export const RESURFACING_CHOICES = ['included', 'stopped'] as const
+/** 재노출 카드를 처리한 액션: 나중에 다시 보기 / 재노출 중단 / 삭제하기. */
+export const RESURFACING_CARD_ACTIONS = ['snoozed', 'stopped', 'trashed'] as const
 
 /**
  * 계정. 이메일은 제공자가 검증한 것만, 소문자로 넣는다.
@@ -132,6 +134,13 @@ export const contents = pgTable(
     resurfacingChoice: text('resurfacing_choice', { enum: RESURFACING_CHOICES }),
     /** 마지막으로 재노출 회차에 들어간 시각. 한 번도 없으면 null. 회차를 저장할 때 함께 적는다. */
     lastResurfacedAt: timestamp('last_resurfaced_at', { withTimezone: true }),
+    /**
+     * 사용자가 재노출 카드에서 마지막으로 확인한 시각: 원문이나 자세히 보기를 열었거나 액션을
+     * 했다. 확인한 뒤 7일은 다시 고르지 않는다 (resurfacing.md §5).
+     */
+    resurfacingConfirmedAt: timestamp('resurfacing_confirmed_at', { withTimezone: true }),
+    /** 마지막으로 "나중에 다시 보기"를 누른 시각. 7일 뒤부터 다시 후보다. */
+    resurfacingSnoozedAt: timestamp('resurfacing_snoozed_at', { withTimezone: true }),
     /** 저장일. 같은 URL을 다시 저장하면 지금으로 바뀐다 (capture.md §5). 목록의 정렬 기준이다. */
     savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
     /** 처음 저장한 날. 다시 저장해도 바뀌지 않는다. */
@@ -429,9 +438,24 @@ export const resurfacingRoundItems = pgTable(
       .references(() => contents.id, { onDelete: 'cascade' }),
     /** 회차 안의 순서. 0부터. */
     position: integer('position').notNull(),
+    /** 이 카드에서 원문을 처음 연 시각. 열어도 카드는 처리된 것이 아니다. */
+    openedAt: timestamp('opened_at', { withTimezone: true }),
+    /** 카드를 처리한 시각. 처리한 카드는 홈 피드에서 빠진다. */
+    handledAt: timestamp('handled_at', { withTimezone: true }),
+    /** 무엇으로 처리했는가. 처리하지 않았으면 null. */
+    handledAction: text('handled_action', { enum: RESURFACING_CARD_ACTIONS }),
   },
   (table) => [
     primaryKey({ columns: [table.roundId, table.contentId] }),
+    // 처리 시각과 액션은 함께 있거나 함께 없다.
+    check(
+      'resurfacing_round_items_handled_check',
+      sql`(${table.handledAt} is null) = (${table.handledAction} is null)`,
+    ),
+    check(
+      'resurfacing_round_items_handled_action_check',
+      sql`${table.handledAction} is null or ${oneOf(table.handledAction, RESURFACING_CARD_ACTIONS)}`,
+    ),
     index('resurfacing_round_items_content_id_idx').on(table.contentId),
   ],
 )

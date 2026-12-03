@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { IMPORTED_FOLDER_MAX_LENGTH } from './content.js'
+import { IMPORTED_FOLDER_MAX_LENGTH, contentSchema } from './content.js'
 import { toResponseJsonSchema } from './json-schema.js'
 
 /**
@@ -82,4 +82,53 @@ export const setContentResurfacingRequestSchema = z.object({
 })
 export type SetContentResurfacingRequest = z.infer<typeof setContentResurfacingRequestSchema>
 
+/**
+ * 홈의 재노출 카드 하나 (resurfacing.md RES-4).
+ *
+ * `openedAt` 은 이 카드에서 원문을 처음 연 시각이다(연 적 없으면 null). 원문을 열어도 카드는
+ * 피드에 남는다 — 연 카드를 어떻게 보일지는 화면이 정한다.
+ */
+export const resurfacingCardSchema = z.object({
+  content: contentSchema,
+  openedAt: z.iso.datetime().nullable(),
+})
+export type ResurfacingCard = z.infer<typeof resurfacingCardSchema>
+
+/**
+ * `GET /resurfacing/feed` 응답 — 가장 최근 회차와 그 가운데 아직 처리하지 않은 카드.
+ *
+ * - `round` 가 null이면 아직 회차가 만들어진 적이 없다. 홈은 안내를 보인다.
+ * - `round` 가 있고 `cards` 가 비었으면 이번 회차를 모두 처리했다. 홈은 마쳤다는 화면을 보인다.
+ * - `round.total` 은 그 회차에 들어 있던 카드 수다. `cards` 는 처리한 것(나중에 다시 보기,
+ *   재노출 중단, 삭제하기)을 뺀 나머지이고 회차의 순서대로 온다.
+ */
+export const resurfacingFeedSchema = z.object({
+  round: z
+    .object({
+      id: z.uuid(),
+      /** 회차의 날짜 (`YYYY-MM-DD`, 사용자의 시간대). */
+      date: z.string(),
+      createdAt: z.iso.datetime(),
+      total: z.number().int().nonnegative(),
+    })
+    .nullable(),
+  cards: z.array(resurfacingCardSchema),
+})
+export type ResurfacingFeed = z.infer<typeof resurfacingFeedSchema>
+
+/**
+ * 재노출 카드에서 하는 일 (`POST /resurfacing/cards/:contentId/:action`, resurfacing.md RES-5).
+ *
+ * | 액션 | 뜻 | 카드 |
+ * | --- | --- | --- |
+ * | `open` | 원문을 열었다 | 남는다 |
+ * | `view` | 자세히 보기를 열었다 | 남는다 |
+ * | `snooze` | 나중에 다시 보기 — 7일 뒤부터 다시 후보다 | 피드에서 빠진다 |
+ * | `stop` | 재노출 중단 — 다시 고르지 않는다 | 피드에서 빠진다 |
+ * | `trash` | 삭제하기 — 휴지통으로 간다 | 피드에서 빠진다 |
+ */
+export const resurfacingCardActionSchema = z.enum(['open', 'view', 'snooze', 'stop', 'trash'])
+export type ResurfacingCardAction = z.infer<typeof resurfacingCardActionSchema>
+
 export const resurfacingSettingsJsonSchema = toResponseJsonSchema(resurfacingSettingsSchema)
+export const resurfacingFeedJsonSchema = toResponseJsonSchema(resurfacingFeedSchema)

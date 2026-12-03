@@ -1,24 +1,29 @@
 import {
   ERROR_CODES,
   contentJsonSchema,
+  resurfacingCardActionSchema,
+  resurfacingFeedJsonSchema,
   resurfacingSettingsJsonSchema,
   setContentResurfacingRequestSchema,
   updateResurfacingSettingsRequestSchema,
+  type ResurfacingFeed,
   type ResurfacingSettings,
 } from '@rebomi/api-contract'
 import { EVENT_TYPES } from '@rebomi/core'
-import { and, asc, eq, inArray, isNull, ne, schema, sql, type Db } from '@rebomi/db'
+import { and, asc, desc, eq, inArray, isNull, ne, schema, sql, type Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 import { recordEvents } from '../events.js'
 import { toContent } from './contents.js'
 
-const { contents, resurfacingFolders, users } = schema
+const { contents, resurfacingFolders, resurfacingRoundItems, resurfacingRounds, users } = schema
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type ResurfacingRouteDeps = {
   db: Db
+  /** 지금 시각. 테스트가 갈아끼운다. */
+  now?: () => Date
 }
 
 /**
@@ -29,6 +34,7 @@ export type ResurfacingRouteDeps = {
  */
 export function registerResurfacingRoutes(app: FastifyInstance, deps: ResurfacingRouteDeps): void {
   const { db } = deps
+  const now = deps.now ?? (() => new Date())
   const settingsRoute = {
     preHandler: app.requireAuth,
     schema: { response: { 200: resurfacingSettingsJsonSchema } as Record<number, unknown> },
@@ -199,6 +205,216 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
         await recordEvents(
           db,
           [{ userId: request.userId, type: EVENT_TYPES.RESURFACING_STOPPED, contentId: id }],
+          request.log,
+        )
+      }
+
+      return reply.status(200).send(toContent(result.row))
+    },
+  )
+
+  /**
+   * `GET /resurfacing/feed` — 홈의 "오늘의 재노출" (resurfacing.md RES-4).
+   *
+   * 가장 최근 회차에서 아직 처리하지 않은 카드를 회차의 순서대로 준다. 회차가 없으면
+   * `round` 가 null이고, 모두 처리했으면 `cards` 가 빈 배열이다.
+   *
+   * 카드에서 처리하지 않았더라도 그 사이 휴지통으로 갔거나 재노출을 중단한 콘텐츠는 주지
+   * 않는다 — 다른 화면에서 한 일도 홈에 바로 반영된다.
+   */
+  app.get(
+    '/resurfacing/feed',
+    {
+      preHandler: app.requireAuth,
+      schema: { response: { 200: resurfacingFeedJsonSchema } as Record<number, unknown> },
+    },
+    async (request, reply) => {
+      const [round] = await db.drizzle
+        .select()
+        .from(resurfacingRounds)
+        .where(eq(resurfacingRounds.userId, request.userId))
+        .orderBy(desc(resurfacingRounds.roundDate))
+        .limit(1)
+      if (!round) {
+        return reply.status(200).send({ round: null, cards: [] } satisfies ResurfacingFeed)
+      }
+
+      const total = await db.drizzle.$count(
+        resurfacingRoundItems,
+        eq(resurfacingRoundItems.roundId, round.id),
+      )
+      const rows = await db.drizzle
+        .select({ content: contents, openedAt: resurfacingRoundItems.openedAt })
+        .from(resurfacingRoundItems)
+        .innerJoin(contents, eq(contents.id, resurfacingRoundItems.contentId))
+        .where(
+          and(
+            eq(resurfacingRoundItems.roundId, round.id),
+            isNull(resurfacingRoundItems.handledAt),
+            eq(contents.archiveState, 'saved'),
+            sql`${contents.resurfacingChoice} is distinct from 'stopped'`,
+          ),
+        )
+        .orderBy(asc(resurfacingRoundItems.position))
+
+      const feed: ResurfacingFeed = {
+        round: {
+          id: round.id,
+          date: round.roundDate,
+          createdAt: round.createdAt.toISOString(),
+          total,
+        },
+        cards: rows.map((row) => ({
+          content: toContent(row.content),
+          openedAt: row.openedAt?.toISOString() ?? null,
+        })),
+      }
+      return reply.status(200).send(feed)
+    },
+  )
+
+  /**
+   * `POST /resurfacing/cards/:contentId/:action` — 재노출 카드에서 하는 일 (RES-5). 본문 없이
+   * 부르고 바뀐 콘텐츠를 받는다.
+   *
+   * 대상은 그 콘텐츠가 들어간 **가장 최근 회차의 카드**다. 회차에 들어간 적 없는 콘텐츠,
+   * 남의 콘텐츠, 없는 콘텐츠는 구분하지 않고 404다.
+   *
+   * - `open`·`view` 는 확인만 적는다. 카드는 피드에 남고 콘텐츠는 재노출 대상에서 빠지지
+   *   않는다 — 원문을 열었다고 다 읽었다고 보지 않는다.
+   * - `snooze`·`stop`·`trash` 는 카드를 처리한다. 이미 처리한 카드에 다시 보내면 아무것도
+   *   바꾸지 않고 지금의 콘텐츠를 준다 — 응답을 받지 못해 다시 보내도 안전하다.
+   * - 모든 액션은 "확인"이다: 그 뒤 7일은 다시 고르지 않는다 (resurfacing.md §5).
+   */
+  app.post<{ Params: { contentId: string; action: string } }>(
+    '/resurfacing/cards/:contentId/:action',
+    {
+      preHandler: app.requireAuth,
+      schema: { response: { 200: contentJsonSchema } as Record<number, unknown> },
+    },
+    async (request, reply) => {
+      const { contentId } = request.params
+      const userId = request.userId
+      const notFound = () =>
+        reply.status(404).send(errorBody(ERROR_CODES.NOT_FOUND, '재노출 카드를 찾을 수 없습니다'))
+
+      const parsedAction = resurfacingCardActionSchema.safeParse(request.params.action)
+      if (!parsedAction.success || !UUID.test(contentId)) return notFound()
+      const action = parsedAction.data
+      const at = now()
+
+      const result = await db.transaction(async (tx) => {
+        // 그 콘텐츠의 가장 최근 카드. 동시에 온 같은 요청이 두 번 처리하지 않게 잠근다.
+        const [card] = await tx.drizzle
+          .select({
+            roundId: resurfacingRoundItems.roundId,
+            openedAt: resurfacingRoundItems.openedAt,
+            handledAt: resurfacingRoundItems.handledAt,
+          })
+          .from(resurfacingRoundItems)
+          .innerJoin(resurfacingRounds, eq(resurfacingRounds.id, resurfacingRoundItems.roundId))
+          .where(
+            and(
+              eq(resurfacingRoundItems.contentId, contentId),
+              eq(resurfacingRounds.userId, userId),
+            ),
+          )
+          .orderBy(desc(resurfacingRounds.roundDate))
+          .limit(1)
+          .for('update', { of: resurfacingRoundItems })
+        if (!card) return undefined
+
+        const thisCard = and(
+          eq(resurfacingRoundItems.roundId, card.roundId),
+          eq(resurfacingRoundItems.contentId, contentId),
+        )
+        const mine = and(eq(contents.id, contentId), eq(contents.userId, userId))
+        const current = async () => {
+          const [row] = await tx.drizzle.select().from(contents).where(mine)
+          return row!
+        }
+
+        if (action === 'open' || action === 'view') {
+          const firstOpen = action === 'open' && card.openedAt === null
+          if (firstOpen) {
+            await tx.drizzle.update(resurfacingRoundItems).set({ openedAt: at }).where(thisCard)
+          }
+          const [row] = await tx.drizzle
+            .update(contents)
+            .set({ resurfacingConfirmedAt: at })
+            .where(mine)
+            .returning()
+          return { row: row!, applied: action === 'open' }
+        }
+
+        // 이미 처리한 카드다. 바꾸지 않는다.
+        if (card.handledAt !== null) return { row: await current(), applied: false }
+
+        const handledAction =
+          action === 'snooze' ? 'snoozed' : action === 'stop' ? 'stopped' : 'trashed'
+        await tx.drizzle
+          .update(resurfacingRoundItems)
+          .set({ handledAt: at, handledAction })
+          .where(thisCard)
+
+        if (action === 'snooze') {
+          const [row] = await tx.drizzle
+            .update(contents)
+            .set({ resurfacingSnoozedAt: at, resurfacingConfirmedAt: at })
+            .where(mine)
+            .returning()
+          return { row: row!, applied: true }
+        }
+
+        if (action === 'stop') {
+          const before = await current()
+          const [row] = await tx.drizzle
+            .update(contents)
+            .set({
+              resurfacingChoice: 'stopped',
+              resurfacingIncluded: false,
+              resurfacingConfirmedAt: at,
+            })
+            .where(mine)
+            .returning()
+          // 다른 화면에서 이미 중단한 것이면 다시 세지 않는다.
+          return { row: row!, applied: before.resurfacingChoice !== 'stopped' }
+        }
+
+        // 삭제하기. 이미 휴지통에 있으면 삭제 시각을 그대로 둔다.
+        const moved = await tx.drizzle
+          .update(contents)
+          .set({ archiveState: 'trashed', trashedAt: at, resurfacingConfirmedAt: at })
+          .where(and(mine, eq(contents.archiveState, 'saved')))
+          .returning()
+        return { row: moved[0] ?? (await current()), applied: moved.length > 0 }
+      })
+      if (!result) return notFound()
+
+      // 계측 (resurfacing.md §6). 실제로 일어난 것만 남긴다 — `view` 의 펼침·체류는 클라이언트가
+      // 따로 알린다.
+      if (result.applied) {
+        const type =
+          action === 'open'
+            ? EVENT_TYPES.RESURFACING_ORIGINAL_OPENED
+            : action === 'snooze'
+              ? EVENT_TYPES.RESURFACING_SNOOZED
+              : action === 'stop'
+                ? EVENT_TYPES.RESURFACING_STOPPED
+                : EVENT_TYPES.CONTENT_TRASHED
+        await recordEvents(
+          db,
+          [
+            {
+              userId,
+              type,
+              contentId,
+              properties:
+                action === 'trash'
+                  ? { bulk: false, fromResurfacing: true }
+                  : { fromResurfacing: true },
+            },
+          ],
           request.log,
         )
       }

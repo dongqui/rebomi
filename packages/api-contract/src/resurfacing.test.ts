@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   IMPORTED_FOLDER_MAX_LENGTH,
   RESURFACING_INCLUDED_FOLDERS_MAX,
+  resurfacingCardActionSchema,
+  resurfacingFeedSchema,
   resurfacingSettingsSchema,
   setContentResurfacingRequestSchema,
   updateResurfacingSettingsRequestSchema,
@@ -81,5 +83,37 @@ describe('setContentResurfacingRequestSchema', () => {
     })
     expect(setContentResurfacingRequestSchema.safeParse({}).success).toBe(false)
     expect(setContentResurfacingRequestSchema.safeParse({ included: 'no' }).success).toBe(false)
+  })
+})
+
+describe('resurfacingFeedSchema', () => {
+  it('회차가 없는 피드를 받는다', () => {
+    expect(resurfacingFeedSchema.parse({ round: null, cards: [] })).toEqual({
+      round: null,
+      cards: [],
+    })
+  })
+
+  it('회차는 날짜와 전체 카드 수를 싣는다', () => {
+    const feed = {
+      round: {
+        id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+        date: '2026-12-04',
+        createdAt: '2026-12-03T23:00:00.000Z',
+        total: 5,
+      },
+      cards: [],
+    }
+    expect(resurfacingFeedSchema.parse(feed)).toEqual(feed)
+    expect(
+      resurfacingFeedSchema.safeParse({ ...feed, round: { ...feed.round, total: -1 } }).success,
+    ).toBe(false)
+  })
+})
+
+describe('resurfacingCardActionSchema', () => {
+  it('다섯 가지뿐이다 — 보관하기는 없다', () => {
+    expect(resurfacingCardActionSchema.options).toEqual(['open', 'view', 'snooze', 'stop', 'trash'])
+    expect(resurfacingCardActionSchema.safeParse('archive').success).toBe(false)
   })
 })
