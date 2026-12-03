@@ -36,7 +36,6 @@ type ContentRow = typeof contents.$inferSelect
  */
 const SAVE_BODY_LIMIT_BYTES = 2 * 1024 * 1024
 
-/** 앞뒤 공백을 뗀다. 남는 것이 없으면 null. */
 /** 검증 전의 요청에서 출처만 읽는다. 계약에 있는 값이 아니면 null. */
 function sourceOf(body: unknown): string | null {
   const source = (body as { source?: unknown } | null)?.source
@@ -45,6 +44,7 @@ function sourceOf(body: unknown): string | null {
     : null
 }
 
+/** 앞뒤 공백을 뗀다. 남는 것이 없으면 null. */
 function textOrNull(value: string | undefined): string | null {
   const text = value?.trim() ?? ''
   return text === '' ? null : text

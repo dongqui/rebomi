@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -57,8 +58,7 @@ const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
 /**
  * 저장한 콘텐츠. 사용자당 정규화 URL 하나.
  *
- * 본문은 `content_bodies` 에 따로 둔다. 요약·임베딩·가져온 폴더 컬럼은 각 기능의
- * Issue에서 추가한다.
+ * 본문은 `content_bodies` 에 따로 둔다. 요약·임베딩 컬럼은 각 기능의 Issue에서 추가한다.
  *
  * 키워드 검색 인덱스(`contents_search_idx`, `content_bodies_search_idx`)는 PGroonga
  * 인덱스라 여기 적을 수 없다. 마이그레이션 `0007_search_indexes` 와 `0012_content_note`(메모를 넣어 다시 만듦)에 직접 쓴
@@ -100,10 +100,22 @@ export const contents = pgTable(
     savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
     /** 처음 저장한 날. 다시 저장해도 바뀌지 않는다. */
     firstSavedAt: timestamp('first_saved_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * 이 콘텐츠를 등록한 가져오기 (import.md). 직접 저장한 콘텐츠는 null. 가져오기 기록이
+     * 지워져도 콘텐츠는 남는다.
+     */
+    importId: uuid('import_id').references((): AnyPgColumn => imports.id, { onDelete: 'set null' }),
+    /**
+     * 가져온 폴더 (import.md IMP-2). 북마크 파일의 폴더 경로를 바깥부터 ` / ` 로 이은 것.
+     * 폴더 밖의 북마크와 직접 저장한 콘텐츠는 null.
+     */
+    importedFolder: text('imported_folder'),
   },
   (table) => [
     unique('contents_user_id_normalized_url_unique').on(table.userId, table.normalizedUrl),
     index('contents_user_id_saved_at_idx').on(table.userId, table.savedAt.desc()),
+    // 가져오기의 진행 상태(처리 끝난 수)를 센다.
+    index('contents_import_id_idx').on(table.importId),
     check('contents_source_check', oneOf(table.source, CONTENT_SOURCES)),
     check('contents_archive_state_check', oneOf(table.archiveState, ARCHIVE_STATES)),
     // 삭제 시각은 휴지통에 있을 때만, 그리고 그때는 반드시 있다.
@@ -301,4 +313,31 @@ export const events = pgTable(
     index('events_user_id_occurred_at_idx').on(table.userId, table.occurredAt),
     index('events_type_occurred_at_idx').on(table.type, table.occurredAt),
   ],
+)
+
+/**
+ * 북마크 가져오기 한 번 (import.md IMP-1, IMP-4).
+ *
+ * 등록은 요청 안에서 끝나므로 개수는 만들 때 정해진다:
+ * `total = registered + duplicates + skipped`. 처리(메타데이터 수집)가 얼마나 끝났는지는
+ * 저장하지 않고 `contents.import_id` 로 그때그때 센다.
+ */
+export const imports = pgTable(
+  'imports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 파일에 있던 북마크 수. */
+    total: integer('total').notNull(),
+    /** 새로 등록한 수. */
+    registered: integer('registered').notNull(),
+    /** 파일 안에서 겹쳤거나 이미 저장돼 있어 등록하지 않은 수. */
+    duplicates: integer('duplicates').notNull(),
+    /** http(s) 주소가 아니어서 등록하지 않은 수. */
+    skipped: integer('skipped').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('imports_user_id_created_at_idx').on(table.userId, table.createdAt)],
 )

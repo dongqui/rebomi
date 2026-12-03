@@ -522,7 +522,8 @@ describe('모바일 키보드', () => {
     const input = within(app.dialog()).getByLabelText('Email')
     const reveal = vi.fn()
     input.scrollIntoView = reveal
-    expect(document.activeElement).toBe(input)
+    // 단계가 바뀐 뒤의 초점 이동은 제목이 보인 다음에 일어난다. 기다리지 않으면 가끔 진다.
+    await waitFor(() => expect(document.activeElement).toBe(input))
 
     viewport.shrinkTo(420)
 

@@ -3,6 +3,7 @@ import {
   HEALTH_ACCEPTED_STATUSES,
   apiErrorBodySchema,
   accountSchema,
+  importSchema,
   contentSchema,
   createContentResponseSchema,
   bulkTrashResponseSchema,
@@ -15,6 +16,7 @@ import {
   type AuthProvider,
   type AuthUser,
   type Account,
+  type Import,
   type RecordEventRequest,
   type Content,
   type CreateContentRequest,
@@ -127,6 +129,16 @@ export type ApiClient = {
    * 메모는 검색 대상이다. 없거나 내 것이 아니거나 휴지통에 있으면 `NOT_FOUND` 를 던진다.
    */
   saveNote(id: string, note: string): Promise<Content>
+  /**
+   * Chrome이 내보낸 북마크 HTML 파일의 내용을 올려 URL들을 한 번에 등록한다. 등록은 이
+   * 요청 안에서 끝나고, 결과(등록·중복·건너뜀 수)를 돌려준다.
+   *
+   * 형식이 아닌 파일은 `NOT_BOOKMARKS_FILE`, 가져올 주소가 없으면 `NO_BOOKMARKS_FOUND`
+   * 코드의 `ApiError` 를 던진다.
+   */
+  createImport(html: string): Promise<Import>
+  /** 가져오기의 결과와 진행 상태. `processed` 가 `registered` 에 닿으면 처리가 끝난 것이다. */
+  getImport(id: string): Promise<Import>
   /**
    * 서버를 거치지 않는 행동을 알린다 (지금은 검색 결과에서 원문을 연 것). 지표를 위한
    * 기록이므로 부르는 쪽은 실패를 사용자에게 보이지 않는다.
@@ -435,6 +447,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     // 검색어는 주소가 아니라 본문으로 보낸다 — 주소는 서버 로그에 남는다.
     searchContents: (body) =>
       request('/search', searchResponseSchema, { method: 'POST', body, authenticated: true }),
+    createImport: (html) =>
+      request('/imports', importSchema, { method: 'POST', body: { html }, authenticated: true }),
+    getImport: (id) =>
+      request(`/imports/${encodeURIComponent(id)}`, importSchema, { authenticated: true }),
     recordEvent: (event) =>
       request('/events', null, { method: 'POST', body: event, authenticated: true }),
     getAccount: () => request('/me', accountSchema, { authenticated: true }),

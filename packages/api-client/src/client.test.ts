@@ -993,3 +993,46 @@ describe('recordEvent()', () => {
     expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
   })
 })
+
+describe('createImport() · getImport()', () => {
+  const IMPORT = {
+    id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',
+    createdAt: '2026-12-03T00:00:00.000Z',
+    total: 3,
+    registered: 2,
+    duplicates: 1,
+    skipped: 0,
+    processed: 0,
+  }
+
+  it('파일 내용을 /imports 로 POST하고 결과를 돌려준다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json(IMPORT, 201)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.createImport('<!DOCTYPE NETSCAPE-Bookmark-file-1>')).toEqual(IMPORT)
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/imports')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('POST')
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ html: '<!DOCTYPE NETSCAPE-Bookmark-file-1>' })
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('형식이 아닌 파일은 NOT_BOOKMARKS_FILE 로 던진다', async () => {
+    stubFetch(() =>
+      Promise.resolve(json({ error: { code: 'NOT_BOOKMARKS_FILE', message: 'x' } }, 400)),
+    )
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await expect(client.createImport('hello')).rejects.toMatchObject({
+      code: 'NOT_BOOKMARKS_FILE',
+    })
+  })
+
+  it('진행 상태를 /imports/:id 로 GET한다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json({ ...IMPORT, processed: 2 })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect((await client.getImport(IMPORT.id)).processed).toBe(2)
+    expect(spy.mock.calls[0]?.[0]).toBe(`http://api.test/imports/${IMPORT.id}`)
+  })
+})

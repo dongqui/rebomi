@@ -9,6 +9,7 @@ import { registerAccountRoutes } from './routes/account.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerContentRoutes } from './routes/contents.js'
 import { registerEventRoutes } from './routes/events.js'
+import { registerImportRoutes } from './routes/imports.js'
 import { registerHealthRoute } from './routes/health.js'
 import { registerSearchRoutes } from './routes/search.js'
 import { registerWaitlistRoutes } from './routes/waitlist.js'
@@ -51,6 +52,7 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
   registerContentRoutes(app, { db: deps.db, jobs: deps.jobs })
   registerSearchRoutes(app, { db: deps.db })
   registerEventRoutes(app, { db: deps.db })
+  registerImportRoutes(app, { db: deps.db })
   registerWaitlistRoutes(app, { db: deps.db })
 
   return app
