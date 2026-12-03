@@ -49,6 +49,61 @@ export type AppCopy = {
     plan_required: string
     limit_waiting: string
   }
+  /** 홈의 "오늘의 재발견" (resurfacing.md RES-4~5). */
+  resurfacing: {
+    today: string
+    /** 지금 몇 번째 카드인지 읽어 주는 말. */
+    position: (index: number, total: number) => string
+    loadFailed: string
+    cardLabel: string
+    hint: string
+    skip: string
+    later: string
+    laterLong: string
+    del: string
+    deleteLong: string
+    more: string
+    stop: string
+    prev: string
+    backLong: string
+    details: string
+    detailTitle: string
+    close: string
+    aiSummary: string
+    labelPartial: string
+    labelDead: string
+    myNote: string
+    keyPoints: string
+    aiNote: string
+    justOpened: string
+    opened: string
+    sumPending: string
+    /** 두 줄로 나눠 적는다. */
+    sumFailed: [string, string]
+    noBody: [string, string]
+    deadNote: string
+    doneTitle: string
+    nextTime: string
+    doneSkipped: string
+    reviewSkipped: string
+    count: (count: number) => string
+    rowOpened: string
+    rowLater: string
+    rowStopped: string
+    rowDeleted: string
+    noneTitle: string
+    noneDesc: string
+    noneDesc2: string
+    msgLater: string
+    msgStop: string
+    actionFailed: string
+    restored: string
+    dSavedOn: string
+    dSource: string
+    dBody: string
+    dGone: string
+    extLong: Record<ExtractionLevel, string>
+  }
   search: {
     /** 검색창의 자리표시이자 이름, 그리고 입력 전 화면의 제목. */
     placeholder: string
@@ -134,6 +189,66 @@ const ko: AppCopy = {
     plan_required: '요약은 유료 기능이에요',
     limit_waiting: 'AI 한도를 넘어서 요약을 기다리고 있어요',
   },
+  resurfacing: {
+    today: '오늘의 재발견',
+    position: (index, total) => `${total}개 중 ${index}번째`,
+    // 디자인에 없는 문구다.
+    loadFailed: '오늘의 재발견을 불러오지 못했어요.',
+    // 디자인은 왼쪽이 넘기기, 오른쪽이 보관이다. 밀기를 다시 정하면서 고쳤다 (2026-12-03).
+    cardLabel: '지금 콘텐츠. 왼쪽으로 밀면 삭제하고 오른쪽으로 밀면 나중에 다시 봐요',
+    hint: '카드를 옆으로 끌거나 키보드 ← → 를 눌러요. 왼쪽은 삭제, 오른쪽은 나중에 다시 보기예요.',
+    skip: '넘기기',
+    later: '나중에',
+    laterLong: '나중에 다시 보기',
+    del: '삭제',
+    deleteLong: '삭제하기',
+    more: '더 보기',
+    stop: '재노출 중단',
+    prev: '이전 콘텐츠',
+    backLong: '이전 콘텐츠로 돌아가기',
+    details: '자세히 보기',
+    detailTitle: '자세히',
+    close: '닫기',
+    aiSummary: 'AI 요약',
+    labelPartial: 'AI 요약 · 본문 일부만 읽었어요',
+    labelDead: '저장해 둔 AI 요약 · 원문은 사라졌어요',
+    myNote: '내 메모',
+    keyPoints: '핵심 내용',
+    aiNote: 'AI가 본문에서 뽑았어요. 원문과 다를 수 있어요.',
+    justOpened: '방금 열어 봄',
+    // 디자인에 없는 문구다: 이전에 들어왔을 때 연 카드.
+    opened: '열어 봄',
+    sumPending: '요약을 준비하고 있어요. 제목과 출처는 먼저 볼 수 있어요.',
+    sumFailed: ['요약을 만들지 못했어요.', '제목과 출처를 보고 판단해 주세요.'],
+    noBody: ['본문을 읽지 못했어요.', '제목과 주소만 저장돼 있어요.'],
+    deadNote: '원문 페이지가 사라져서 열 수 없어요. 저장해 둔 요약과 메모는 남아 있어요.',
+    doneTitle: '오늘의 재발견을 마쳤어요',
+    nextTime: '다음에 또 골라 둘게요. 찾는 게 있으면 위에서 검색해 보세요.',
+    doneSkipped: '넘긴 콘텐츠는 그대로 있어요. 다음에 또 골라 둘게요.',
+    reviewSkipped: '넘긴 콘텐츠 다시 보기',
+    count: (count) => `${count}개`,
+    rowOpened: '원문을 열어 본 콘텐츠',
+    rowLater: '나중에 다시 볼 콘텐츠',
+    rowStopped: '다시 보여드리지 않을 콘텐츠',
+    rowDeleted: '휴지통으로 옮긴 콘텐츠',
+    noneTitle: '아직 다시 만나볼 콘텐츠가 없어요',
+    noneDesc: '저장하고 일주일쯤 지나면 여기에서 다시 보여드려요.',
+    noneDesc2: '가져온 북마크는 폴더를 골라야 포함돼요.',
+    msgLater: '다음에 다시 보여드릴게요',
+    msgStop: '홈에 다시 보여드리지 않을게요',
+    // 아래 둘은 디자인에 없는 문구다.
+    actionFailed: '처리하지 못했어요. 다시 시도해 주세요.',
+    restored: '휴지통에서 되살렸어요. 최근 저장에서 볼 수 있어요.',
+    dSavedOn: '저장한 날',
+    dSource: '출처',
+    dBody: '본문',
+    dGone: '원문 페이지가 사라졌어요',
+    extLong: {
+      full: '본문 전체를 읽고 요약했어요',
+      partial: '본문 일부만 읽을 수 있었어요',
+      metadata_only: '제목과 페이지 설명만 가져왔어요',
+    },
+  },
   search: {
     placeholder: '어떤 내용을 찾고 있나요?',
     clear: '검색어 지우기',
@@ -215,6 +330,63 @@ const en: AppCopy = {
     no_content: 'We couldn’t read the page. Only the title and URL are saved.',
     plan_required: 'Summaries are a paid feature',
     limit_waiting: 'Over the AI limit. The summary is waiting.',
+  },
+  resurfacing: {
+    today: 'Today’s finds',
+    position: (index, total) => `${index} of ${total}`,
+    loadFailed: 'We couldn’t load today’s finds.',
+    cardLabel: 'Current item. Swipe left to delete, right to see it again later',
+    hint: 'Drag the card or use the ← → keys. Left deletes, right brings it back later.',
+    skip: 'Skip',
+    later: 'Later',
+    laterLong: 'See it again later',
+    del: 'Delete',
+    deleteLong: 'Delete',
+    more: 'More',
+    stop: 'Stop resurfacing',
+    prev: 'Previous item',
+    backLong: 'Go back to the previous item',
+    details: 'See details',
+    detailTitle: 'Details',
+    close: 'Close',
+    aiSummary: 'AI summary',
+    labelPartial: 'AI summary · Only part of the page was read',
+    labelDead: 'Saved AI summary · The original is gone',
+    myNote: 'My note',
+    keyPoints: 'Key points',
+    aiNote: 'Pulled from the text by AI. It may differ from the original.',
+    justOpened: 'Opened just now',
+    opened: 'Opened',
+    sumPending: 'The summary is on its way. The title and source are ready now.',
+    sumFailed: ['We couldn’t create a summary.', 'Go by the title and source for now.'],
+    noBody: ['We couldn’t read the page.', 'Only the title and URL are saved.'],
+    deadNote:
+      'The original page is gone, so it can’t be opened. Your saved summary and note are still here.',
+    doneTitle: 'That’s all for today',
+    nextTime: 'We’ll pick more for next time. Looking for something? Search above.',
+    doneSkipped: 'Skipped items stay as they are. We’ll pick more for next time.',
+    reviewSkipped: 'Review skipped items',
+    count: (count) => String(count),
+    rowOpened: 'Originals you opened',
+    rowLater: 'Coming back later',
+    rowStopped: 'Won’t show again',
+    rowDeleted: 'Moved to trash',
+    noneTitle: 'Nothing to rediscover yet',
+    noneDesc: 'Items show up here about a week after you save them.',
+    noneDesc2: 'Imported bookmarks are included once you choose folders.',
+    msgLater: 'We’ll show it again later',
+    msgStop: 'We won’t show it on home again',
+    actionFailed: 'That didn’t go through. Please try again.',
+    restored: 'Restored from the trash. You’ll find it in Recently saved.',
+    dSavedOn: 'Saved on',
+    dSource: 'Source',
+    dBody: 'Page text',
+    dGone: 'The original page is gone',
+    extLong: {
+      full: 'Summarized from the full text',
+      partial: 'Only part of the page could be read',
+      metadata_only: 'Only the title and page description were fetched',
+    },
   },
   search: {
     placeholder: 'What are you looking for?',

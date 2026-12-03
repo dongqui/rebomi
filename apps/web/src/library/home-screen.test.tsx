@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionProvider } from '@/auth/session'
 import type { Locale } from '@/lib/locale'
+import { ResurfacingProvider } from '@/resurfacing/resurfacing-provider'
 import { AppShell } from '@/shell/app-shell'
 import { LocaleProvider } from '@/shell/locale-context'
 import { SearchProvider } from '@/search/search-provider'
@@ -66,6 +67,10 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 async function setup(routes: Routes, options: { locale?: Locale; narrow?: boolean } = {}) {
   const fake = fakeApi((request) => {
     if (request.path === '/auth/refresh') return refreshed
+    // 재노출은 이 파일이 보는 것이 아니다. 회차가 없는 것으로 둔다.
+    if (request.path === '/resurfacing/feed') {
+      return { status: 200, body: { round: null, cards: [] } }
+    }
     if (request.path === '/contents' && request.method === 'GET') {
       return routes.list ? routes.list(request) : page([])
     }
@@ -93,11 +98,13 @@ async function setup(routes: Routes, options: { locale?: Locale; narrow?: boolea
       <SessionProvider client={fake.api} tokens={fake.tokens}>
         <ToastProvider>
           <LibraryProvider client={fake.api} pollMs={20}>
-            <SearchProvider client={fake.api}>
-              <AppShell>
-                <HomeScreen now={() => NOW} />
-              </AppShell>
-            </SearchProvider>
+            <ResurfacingProvider client={fake.api}>
+              <SearchProvider client={fake.api}>
+                <AppShell>
+                  <HomeScreen now={() => NOW} />
+                </AppShell>
+              </SearchProvider>
+            </ResurfacingProvider>
           </LibraryProvider>
         </ToastProvider>
       </SessionProvider>

@@ -6,6 +6,7 @@ import { SessionProvider } from '@/auth/session'
 import type { Locale } from '@/lib/locale'
 import { HomeScreen } from '@/library/home-screen'
 import { LibraryProvider } from '@/library/library-provider'
+import { ResurfacingProvider } from '@/resurfacing/resurfacing-provider'
 import { AppShell } from '@/shell/app-shell'
 import { LocaleProvider } from '@/shell/locale-context'
 import { errorBody, fakeApi, refreshed, type FakeRequest, type FakeResponse } from '@/test/fake-api'
@@ -85,6 +86,9 @@ async function setup(routes: Routes, options: Options = {}) {
 
   const fake = fakeApi((request) => {
     if (request.path === '/auth/refresh') return refreshed
+    if (request.path === '/resurfacing/feed') {
+      return { status: 200, body: { round: null, cards: [] } }
+    }
     if (request.path === '/search') {
       return routes.search ? routes.search(request) : found([])
     }
@@ -114,12 +118,14 @@ async function setup(routes: Routes, options: Options = {}) {
       <SessionProvider client={fake.api} tokens={fake.tokens}>
         <ToastProvider>
           <LibraryProvider client={fake.api} pollMs={20}>
-            <SearchProvider client={fake.api}>
-              <AppShell>
-                {options.withHome && <HomeScreen now={() => NOW} />}
-                <SearchScreen now={() => NOW} />
-              </AppShell>
-            </SearchProvider>
+            <ResurfacingProvider client={fake.api}>
+              <SearchProvider client={fake.api}>
+                <AppShell>
+                  {options.withHome && <HomeScreen now={() => NOW} />}
+                  <SearchScreen now={() => NOW} />
+                </AppShell>
+              </SearchProvider>
+            </ResurfacingProvider>
           </LibraryProvider>
         </ToastProvider>
       </SessionProvider>
