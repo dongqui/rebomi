@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LANDING_LOCALE, pickHeadline, pickHero } from './locale'
+import { LANDING_LOCALE, pickHeadline, pickHero, pickUtm } from './locale'
 
 describe('LANDING_LOCALE', () => {
   it('랜딩은 지금 영어로만 보인다', () => {
@@ -42,5 +42,28 @@ describe('pickHero', () => {
 
   it('같은 파라미터가 여러 번 오면 첫 값을 본다', () => {
     expect(pickHero(['card', 'phone'])).toBe('card')
+  })
+})
+
+describe('pickUtm', () => {
+  it('세 유입 파라미터를 읽는다', () => {
+    expect(
+      pickUtm({ utm_source: 'reddit', utm_medium: 'cpc', utm_campaign: 'launch-1', h: 'find' }),
+    ).toEqual({ utmSource: 'reddit', utmMedium: 'cpc', utmCampaign: 'launch-1' })
+  })
+
+  it('없거나 빈 값은 빠진다', () => {
+    expect(pickUtm({})).toEqual({})
+    expect(pickUtm({ utm_source: '  ', utm_medium: '' })).toEqual({})
+    expect(pickUtm({ utm_campaign: 'x' })).toEqual({ utmCampaign: 'x' })
+  })
+
+  it('다른 utm 파라미터는 읽지 않는다', () => {
+    expect(pickUtm({ utm_term: 'bookmark', utm_content: 'a', utm_id: '1' })).toEqual({})
+  })
+
+  it('같은 파라미터가 여러 번 오면 첫 값을 보고, 너무 긴 값은 100자로 자른다', () => {
+    expect(pickUtm({ utm_source: ['a', 'b'] })).toEqual({ utmSource: 'a' })
+    expect(pickUtm({ utm_source: 'x'.repeat(300) }).utmSource).toHaveLength(100)
   })
 })

@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/next'
 import localFont from 'next/font/local'
 import type { ReactNode } from 'react'
 import { LANDING_LOCALE } from '@/landing/locale'
@@ -29,7 +30,11 @@ const gaegu = localFont({
 export default function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <html lang={LANDING_LOCALE} className={`${pretendard.variable} ${gaegu.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* 랜딩의 방문 수 (WAIT-13). 쿠키와 개인 식별이 없다. 로그인한 화면에는 붙이지 않는다. */}
+        <Analytics />
+      </body>
     </html>
   )
 }

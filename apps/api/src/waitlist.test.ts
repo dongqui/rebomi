@@ -367,3 +367,46 @@ describe('CORS', () => {
     expect(String(response.headers['access-control-allow-methods'])).toContain('PUT')
   })
 })
+
+describe('유입 파라미터 (WAIT-13)', () => {
+  const utm = { utmSource: 'reddit', utmMedium: 'cpc', utmCampaign: 'launch-1' }
+
+  it('유입 파라미터와 함께 등록하면 그 값이 응답과 함께 남는다', async () => {
+    const app = newApp()
+    const id = newId()
+
+    await put(app, id, { ...first, ...utm })
+    const response = await put(app, id, { ...first, ...utm, email: 'utm@example.com' })
+
+    expect(response.statusCode).toBe(204)
+    expect(await rowOf(id)).toMatchObject({ ...utm, email: 'utm@example.com' })
+  })
+
+  it('파라미터가 없으면 비어 있고 등록은 그대로 된다', async () => {
+    const app = newApp()
+    const id = newId()
+
+    const response = await put(app, id, { ...first, email: 'plain@example.com' })
+
+    expect(response.statusCode).toBe(204)
+    expect(await rowOf(id)).toMatchObject({
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
+      email: 'plain@example.com',
+    })
+  })
+
+  it('일부만 있으면 있는 것만 남는다', async () => {
+    const app = newApp()
+    const id = newId()
+
+    await put(app, id, { ...first, utmSource: 'newsletter' })
+
+    expect(await rowOf(id)).toMatchObject({
+      utmSource: 'newsletter',
+      utmMedium: null,
+      utmCampaign: null,
+    })
+  })
+})

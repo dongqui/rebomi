@@ -3,6 +3,7 @@
 import type { WaitlistHeadline, WaitlistHero, WaitlistLocale } from '@rebomi/api-contract'
 import type { ReactNode } from 'react'
 import { api } from '@/lib/api'
+import type { LandingUtm } from './locale'
 import { WaitlistProvider } from './waitlist'
 
 /**
@@ -15,15 +16,17 @@ export function LandingShell({
   locale,
   headline,
   hero,
+  utm,
   children,
 }: {
   locale: WaitlistLocale
   headline: WaitlistHeadline
   hero: WaitlistHero
+  utm: LandingUtm
   children: ReactNode
 }) {
   return (
-    <WaitlistProvider client={api} locale={locale} headline={headline} hero={hero}>
+    <WaitlistProvider client={api} locale={locale} headline={headline} hero={hero} utm={utm}>
       {children}
     </WaitlistProvider>
   )

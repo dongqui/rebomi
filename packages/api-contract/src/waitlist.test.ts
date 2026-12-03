@@ -5,6 +5,7 @@ import {
   WAITLIST_HEADLINES,
   WAITLIST_HEROES,
   WAITLIST_OTHER_MAX_LENGTH,
+  WAITLIST_UTM_MAX_LENGTH,
   saveWaitlistResponseRequestSchema,
   waitlistAnswersOf,
   type SaveWaitlistResponseRequest,
@@ -87,8 +88,11 @@ describe('saveWaitlistResponseRequestSchema', () => {
   it('"기타"에 적은 글이 너무 길면 거부한다', () => {
     const occupationOther = 'a'.repeat(WAITLIST_OTHER_MAX_LENGTH + 1)
     expect(
-      saveWaitlistResponseRequestSchema.safeParse({ ...first, occupation: 'other', occupationOther })
-        .success,
+      saveWaitlistResponseRequestSchema.safeParse({
+        ...first,
+        occupation: 'other',
+        occupationOther,
+      }).success,
     ).toBe(false)
   })
 
@@ -131,6 +135,9 @@ describe('waitlistAnswersOf', () => {
       frustrationOther: null,
       wantedHelp: null,
       wantedHelpOther: null,
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
     })
   })
 
@@ -156,5 +163,39 @@ describe('waitlistAnswersOf', () => {
 describe('ERROR_CODES', () => {
   it('요청 한도 초과의 코드가 있다', () => {
     expect(ERROR_CODES.RATE_LIMITED).toBe('RATE_LIMITED')
+  })
+})
+
+describe('유입 파라미터 (WAIT-13)', () => {
+  const base = { locale: 'en', headline: 'progress', hero: 'none' } as const
+
+  it('utm 세 값을 받아 답에 싣는다', () => {
+    const body = saveWaitlistResponseRequestSchema.parse({
+      ...base,
+      utmSource: ' reddit ',
+      utmMedium: 'cpc',
+      utmCampaign: 'launch-1',
+    })
+    expect(waitlistAnswersOf(body)).toMatchObject({
+      utmSource: 'reddit',
+      utmMedium: 'cpc',
+      utmCampaign: 'launch-1',
+    })
+  })
+
+  it('없거나 비어 있으면 null이다', () => {
+    const body = saveWaitlistResponseRequestSchema.parse({ ...base, utmSource: '  ' })
+    expect(waitlistAnswersOf(body)).toMatchObject({
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
+    })
+  })
+
+  it('한도를 넘는 값은 거부한다', () => {
+    const tooLong = 'a'.repeat(WAITLIST_UTM_MAX_LENGTH + 1)
+    expect(
+      saveWaitlistResponseRequestSchema.safeParse({ ...base, utmSource: tooLong }).success,
+    ).toBe(false)
   })
 })
