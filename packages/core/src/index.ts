@@ -7,6 +7,15 @@ export {
 export { InvalidUrlError } from './errors.js'
 export { EVENT_RETENTION_DAYS, EVENT_TYPES, REUSE_EVENT_TYPES, type EventType } from './events.js'
 export {
+  LINK_CHECK_MIN_GAP_MS,
+  LINK_GONE_CHECK_DAYS,
+  LINK_RECHECK_COOLDOWN_MS,
+  isGoneStatus,
+  nextLinkWatch,
+  type LinkProbeResult,
+  type LinkWatch,
+} from './link-liveness.js'
+export {
   CONTENT_PROCESS_RETRY,
   CONTENT_SUMMARIZE_RETRY,
   DIRECT_SAVE_JOB_PRIORITY,

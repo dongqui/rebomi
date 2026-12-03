@@ -184,6 +184,19 @@ describe('fetchPage()', () => {
     })
   })
 
+  it('실패에 응답 코드가 실린다 — 링크 생존 확인이 404·410을 가려낸다', async () => {
+    server.on('/status-detail', (_request, response) => {
+      response.writeHead(410)
+      response.end()
+    })
+
+    expect(await failure(fetchPage(server.url('/status-detail'), local))).toMatchObject({
+      reason: 'http_status',
+      status: 410,
+      domainNotFound: false,
+    })
+  })
+
   it.each([404, 403, 410])('%i 응답은 영구 실패다', async (status) => {
     server.on(`/status-${status}`, (_request, response) => {
       response.writeHead(status)

@@ -20,8 +20,14 @@ import {
   type ListImportedFoldersResponse,
   listImportedFoldersResponseJsonSchema,
 } from '@rebomi/api-contract'
-import { EVENT_TYPES, InvalidUrlError, domainOf, normalizeUrl } from '@rebomi/core'
-import { and, eq, inArray, isNotNull, ne, schema, sql, type Db, type SQL } from '@rebomi/db'
+import {
+  EVENT_TYPES,
+  InvalidUrlError,
+  LINK_RECHECK_COOLDOWN_MS,
+  domainOf,
+  normalizeUrl,
+} from '@rebomi/core'
+import { and, eq, inArray, isNotNull, isNull, ne, schema, sql, type Db, type SQL } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 import { recordEvents } from '../events.js'
@@ -462,7 +468,7 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
    * 안전하다.
    */
   function registerAction(
-    action: 'trash' | 'restore',
+    action: 'trash' | 'restore' | 'link-check',
     /** 이 동작으로 바뀔 수 있는 행을 바꾸고 돌려준다. 해당하지 않으면 undefined. */
     apply: (id: string, userId: string) => Promise<ContentRow | undefined>,
   ): void {
@@ -530,6 +536,28 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
       .update(contents)
       .set({ archiveState: 'saved', trashedAt: null })
       .where(mineIn(id, userId, 'trashed'))
+      .returning()
+    return row
+  })
+
+  /**
+   * 링크 소멸로 판정된 콘텐츠의 생존을 다시 확인해 달라는 요청 (import.md §5). 사용자가 원문을
+   * 열었을 때 클라이언트가 부른다. 확인은 워커가 한다 — 여기서는 확인할 때를 지금으로 잡을
+   * 뿐이고, 살아 있으면 워커가 되살린다. 링크 소멸이 아니거나 방금(10분 안에) 확인했으면
+   * 아무것도 바꾸지 않는다. 응답은 지금의 콘텐츠다.
+   */
+  registerAction('link-check', async (id, userId) => {
+    const [row] = await db.drizzle
+      .update(contents)
+      .set({ linkNextCheckAt: sql`now()` })
+      .where(
+        and(
+          mineIn(id, userId, 'saved'),
+          eq(contents.linkState, 'dead'),
+          isNull(contents.linkNextCheckAt),
+          sql`(${contents.linkCheckedAt} is null or ${contents.linkCheckedAt} < now() - make_interval(secs => ${LINK_RECHECK_COOLDOWN_MS / 1000}))`,
+        ),
+      )
       .returning()
     return row
   })

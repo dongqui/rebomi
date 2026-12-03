@@ -12,6 +12,7 @@ import type { ContentProcessHandler } from './jobs/content-process.js'
 import type { ContentSummarizeHandler } from './jobs/content-summarize.js'
 import { createNoopHandler, type NoopPayload } from './jobs/noop.js'
 import type { ResurfacingRoundsHandler } from './jobs/resurfacing-rounds.js'
+import type { LinkCheckHandler } from './jobs/link-check.js'
 
 export { QUEUES, type NoopPayload } from './jobs/noop.js'
 export {
@@ -102,8 +103,24 @@ export type StartWorkerOptions = {
     /** 15분 주기 스케줄 등록 여부. 기본 true. 테스트는 끄고 `sendResurfacingRounds` 로 직접 부른다. */
     schedule?: boolean
   }
+  /**
+   * 확인할 때가 된 링크의 생존을 확인하는 주기 실행 (import.md IMP-5). 넘기지 않으면 돌지 않는다.
+   */
+  linkCheck?: {
+    handler: LinkCheckHandler
+    /** 기본은 `QUEUES.LINK_CHECK`. */
+    queue?: string
+    /** 10분 주기 스케줄 등록 여부. 기본 true. 테스트는 끄고 핸들러를 직접 부른다. */
+    schedule?: boolean
+  }
   log?: JobLogger
 }
+
+/**
+ * 링크 생존 확인의 주기. 확인은 하루 단위로 잡히지만, 사용자가 되살리기를 청한 링크 소멸
+ * 콘텐츠가 오래 기다리지 않게 10분마다 본다.
+ */
+const LINK_CHECK_CRON = '*/10 * * * *'
 
 /**
  * 재노출 회차 잡의 주기. 회차는 사용자 시간대의 오전 8시에 만드는데, 시간대의 차이는 15분
@@ -296,6 +313,30 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     }
   }
 
+  const linkCheckQueue = options.linkCheck ? (options.linkCheck.queue ?? QUEUES.LINK_CHECK) : null
+  if (options.linkCheck && linkCheckQueue) {
+    const handleLinkCheck = options.linkCheck.handler
+
+    await boss.createQueue(linkCheckQueue)
+    await boss.work(linkCheckQueue, { pollingIntervalSeconds: 1, batchSize: 1 }, async (jobs) => {
+      // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다.
+      if (jobs.length === 0) return
+      try {
+        await handleLinkCheck()
+      } catch (error) {
+        log('worker: job failed', {
+          queue: linkCheckQueue,
+          error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        })
+        throw error
+      }
+    })
+
+    if (options.linkCheck.schedule ?? true) {
+      await boss.schedule(linkCheckQueue, LINK_CHECK_CRON, {})
+    }
+  }
+
   if (options.schedule ?? true) {
     // 데이터를 함께 보낸다. 스케줄된 잡에 data가 없으면 job.data가 undefined로
     // 도착해 핸들러의 payload 타입이 거짓이 된다.
@@ -339,6 +380,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (resurfacingRoundsQueue) {
         await boss.unschedule(resurfacingRoundsQueue).catch(() => {})
         await boss.deleteQueue(resurfacingRoundsQueue)
+      }
+      if (linkCheckQueue) {
+        await boss.unschedule(linkCheckQueue).catch(() => {})
+        await boss.deleteQueue(linkCheckQueue)
       }
       await boss.stop({ graceful: true })
     },

@@ -14,6 +14,8 @@ export const QUEUES = {
    * (billing.md §5). 유료가 됐거나 한도가 돌아온 사용자의 것을 요약 큐로 보낸다.
    */
   AI_BACKLOG: 'ai-backlog',
+  /** 확인할 때가 된 링크의 생존을 확인하는 주기 실행 (import.md IMP-5). */
+  LINK_CHECK: 'link-check',
   /** 재노출 회차를 만드는 주기 실행 (resurfacing.md RES-1). */
   RESURFACING_ROUNDS: 'resurfacing-rounds',
 } as const
