@@ -8,7 +8,10 @@ export { InvalidUrlError } from './errors.js'
 export { EVENT_RETENTION_DAYS, EVENT_TYPES, REUSE_EVENT_TYPES, type EventType } from './events.js'
 export {
   CONTENT_PROCESS_RETRY,
+  DIRECT_SAVE_JOB_PRIORITY,
+  DOMAIN_FETCH_INTERVAL_MS,
   QUEUES,
+  importJobPriority,
   type ContentProcessPayload,
   type QueueName,
 } from './jobs.js'

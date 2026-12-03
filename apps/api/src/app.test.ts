@@ -24,7 +24,10 @@ const AUTH = {
 }
 
 /** 큐에 넣지 않는 더블. 콘텐츠 경로는 contents.test.ts 가 실제 큐로 본다. */
-const JOBS = { enqueueContentProcess: () => Promise.resolve() }
+const JOBS = {
+  enqueueContentProcess: () => Promise.resolve(),
+  enqueueImportProcess: () => Promise.resolve(),
+}
 
 /** ping이 항상 거부되는 Db 더블. ping은 db.drizzle.execute를 호출한다. */
 const deadDb = (): Db => ({

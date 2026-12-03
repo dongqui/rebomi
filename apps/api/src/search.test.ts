@@ -23,6 +23,7 @@ const JWT_SECRET = 'test-secret-test-secret-test-secret-0123'
 /** 검색은 잡을 넣지 않는다. */
 const noJobs: JobQueue = {
   enqueueContentProcess: () => Promise.reject(new Error('검색은 잡을 넣지 않는다')),
+  enqueueImportProcess: () => Promise.reject(new Error('검색은 잡을 넣지 않는다')),
 }
 
 let db: Db

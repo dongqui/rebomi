@@ -31,3 +31,25 @@ export const CONTENT_PROCESS_RETRY = {
   retryDelay: 30,
   retryBackoff: true,
 } as const
+
+/**
+ * `QUEUES.CONTENT_PROCESS` 잡의 우선순위. pg-boss는 큰 값부터 꺼낸다.
+ *
+ * 직접 저장한 콘텐츠는 0이고 가져온 북마크는 늘 음수다 — 수천 개를 가져오는 중에도 방금
+ * 저장한 콘텐츠가 그 뒤에 서지 않는다 (import.md IMP-6).
+ */
+export const DIRECT_SAVE_JOB_PRIORITY = 0
+
+/**
+ * 가져온 북마크의 잡 우선순위. `rank` 는 그 가져오기 안에서 최근 북마크부터 센 순번(0부터)이다.
+ * 최근 것일수록 0에 가까워 먼저 처리된다.
+ */
+export function importJobPriority(rank: number): number {
+  return -(rank + 1)
+}
+
+/**
+ * 워커가 같은 도메인에 페이지를 요청하는 최소 간격(밀리초). 한 사이트의 북마크가 몰려 있는
+ * 가져오기가 그 사이트에 요청을 쏟아붓지 않게 한다.
+ */
+export const DOMAIN_FETCH_INTERVAL_MS = 1_000

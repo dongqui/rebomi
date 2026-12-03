@@ -15,7 +15,10 @@ const JWT_SECRET = 'test-secret-test-secret-test-secret-0123'
 const { events, contents, users } = schema
 
 /** 잡은 이 테스트의 관심이 아니다. 넣은 것으로 친다. */
-const noJobs: JobQueue = { enqueueContentProcess: () => Promise.resolve() }
+const noJobs: JobQueue = {
+  enqueueContentProcess: () => Promise.resolve(),
+  enqueueImportProcess: () => Promise.resolve(),
+}
 
 let db: Db
 const createdUserIds: string[] = []

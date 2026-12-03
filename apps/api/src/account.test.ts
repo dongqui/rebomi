@@ -13,6 +13,7 @@ const JWT_SECRET = 'test-secret-test-secret-test-secret-0123'
 
 const noJobs: JobQueue = {
   enqueueContentProcess: () => Promise.reject(new Error('계정 경로는 잡을 넣지 않는다')),
+  enqueueImportProcess: () => Promise.reject(new Error('계정 경로는 잡을 넣지 않는다')),
 }
 
 let db: Db

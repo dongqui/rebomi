@@ -19,6 +19,7 @@ import { and, eq, ne, schema, type Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 import { recordEvents } from '../events.js'
+import type { JobQueue } from '../jobs.js'
 
 const { contents, imports } = schema
 
@@ -94,12 +95,13 @@ function toRows(
 
 export type ImportRouteDeps = {
   db: Db
+  jobs: JobQueue
   /** 지금 시각. 테스트가 갈아끼운다. */
   now?: () => Date
 }
 
 export function registerImportRoutes(app: FastifyInstance, deps: ImportRouteDeps): void {
-  const { db } = deps
+  const { db, jobs } = deps
   const now = deps.now ?? (() => new Date())
   const response = (status: number) =>
     ({ schema: { response: { [status]: importJsonSchema } as Record<number, unknown> } }) as const
@@ -124,15 +126,16 @@ export function registerImportRoutes(app: FastifyInstance, deps: ImportRouteDeps
   /**
    * `POST /imports` — Chrome 북마크 HTML을 올려 URL들을 한 번에 등록한다 (import.md IMP-1~4, 7, 9).
    *
-   * 등록은 이 요청 안에서 끝난다 — 콘텐츠 행만 만들고 페이지를 가져오지 않으므로 1,000개가
-   * 넘어도 금방이다. 등록된 콘텐츠는 바로 목록과 키워드 검색(제목·주소)에 나온다. 메타데이터
-   * 수집은 그 뒤에 따로 진행되고 `GET /imports/:id` 의 `processed` 로 본다.
+   * 등록은 이 요청 안에서 끝난다 — 콘텐츠 행과 처리 잡만 만들고 페이지를 가져오지 않으므로
+   * 1,000개가 넘어도 금방이다. 등록된 콘텐츠는 바로 목록과 키워드 검색(제목·주소)에 나온다.
+   * 메타데이터 수집은 워커가 최근 북마크부터 차례로 하고(IMP-6) `GET /imports/:id` 의
+   * `processed` 로 본다.
    *
    * - 형식이 아닌 파일은 400 `NOT_BOOKMARKS_FILE`, 가져올 http(s) 주소가 하나도 없으면 400
    *   `NO_BOOKMARKS_FOUND`. 둘 다 아무것도 만들지 않는다.
    * - 파일 안에서 겹치거나 이미 저장한 URL(휴지통 포함)은 등록하지 않고 `duplicates` 로 센다.
    *   이미 있는 콘텐츠는 바꾸지 않는다 — 저장일도, 보관 상태도.
-   * - 가져오기 기록과 콘텐츠가 한 트랜잭션이다.
+   * - 가져오기 기록과 콘텐츠와 처리 잡이 한 트랜잭션이다. 잡을 넣지 못하면 아무것도 남지 않는다.
    */
   app.post(
     '/imports',
@@ -173,16 +176,24 @@ export function registerImportRoutes(app: FastifyInstance, deps: ImportRouteDeps
           skipped,
         })
 
-        let registered = 0
+        const registeredRows: { id: string; savedAt: Date }[] = []
         for (let start = 0; start < rows.length; start += INSERT_BATCH) {
           const inserted = await tx.drizzle
             .insert(contents)
             .values(rows.slice(start, start + INSERT_BATCH))
             // 이미 저장한 URL은 건드리지 않는다.
             .onConflictDoNothing({ target: [contents.userId, contents.normalizedUrl] })
-            .returning({ id: contents.id })
-          registered += inserted.length
+            .returning({ id: contents.id, savedAt: contents.savedAt })
+          registeredRows.push(...inserted)
         }
+        const registered = registeredRows.length
+
+        // 처리는 최근 북마크부터다 (IMP-6). 저장일이 같으면 파일에 나온 순서를 따른다 —
+        // sort는 안정 정렬이고 registeredRows는 파일 순서다.
+        const processingOrder = [...registeredRows]
+          .sort((a, b) => b.savedAt.getTime() - a.savedAt.getTime())
+          .map((row) => row.id)
+        await jobs.enqueueImportProcess(tx, processingOrder)
 
         const [row] = await tx.drizzle
           .update(imports)

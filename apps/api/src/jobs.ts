@@ -1,4 +1,10 @@
-import { CONTENT_PROCESS_RETRY, QUEUES, type ContentProcessPayload } from '@rebomi/core'
+import {
+  CONTENT_PROCESS_RETRY,
+  DIRECT_SAVE_JOB_PRIORITY,
+  QUEUES,
+  importJobPriority,
+  type ContentProcessPayload,
+} from '@rebomi/core'
 import type { DbTransaction } from '@rebomi/db'
 // pg-boss 12는 순수 ESM이고 default export가 없다.
 import { PgBoss } from 'pg-boss'
@@ -10,7 +16,15 @@ export type JobQueue = {
    * 행만 남고 잡이 없는 상태(영원히 "처리 중")가 생기지 않는다.
    */
   enqueueContentProcess(tx: DbTransaction, payload: ContentProcessPayload): Promise<void>
+  /**
+   * 가져온 콘텐츠들의 처리 잡을 `tx` 안에 넣는다. `contentIds` 는 처리할 순서 — 최근 북마크부터다
+   * (import.md IMP-6). 직접 저장한 콘텐츠의 잡보다 늘 뒤에 꺼내진다.
+   */
+  enqueueImportProcess(tx: DbTransaction, contentIds: readonly string[]): Promise<void>
 }
+
+/** 가져온 콘텐츠의 잡을 한 번에 넣는 묶음 크기. */
+const IMPORT_JOB_BATCH = 500
 
 export type StartedJobQueue = JobQueue & {
   readonly queue: string
@@ -49,9 +63,25 @@ export async function startJobQueue(options: StartJobQueueOptions): Promise<Star
     queue,
     enqueueContentProcess: async (tx, payload) => {
       // 재시도 정책은 잡에 실어 보낸다 (core의 CONTENT_PROCESS_RETRY).
-      const jobId = await boss.send(queue, payload, { ...CONTENT_PROCESS_RETRY, db: tx })
+      const jobId = await boss.send(queue, payload, {
+        ...CONTENT_PROCESS_RETRY,
+        priority: DIRECT_SAVE_JOB_PRIORITY,
+        db: tx,
+      })
       // null은 "넣지 않았다"는 뜻이다. 조용히 넘기면 처리되지 않는 콘텐츠가 남는다.
       if (jobId === null) throw new Error(`잡을 큐에 넣지 못했습니다: ${queue}`)
+    },
+    enqueueImportProcess: async (tx, contentIds) => {
+      for (let start = 0; start < contentIds.length; start += IMPORT_JOB_BATCH) {
+        const batch = contentIds.slice(start, start + IMPORT_JOB_BATCH).map((contentId, index) => ({
+          data: { contentId } satisfies ContentProcessPayload,
+          // 순번은 가져오기 전체에서 센다 — 묶음마다 다시 0부터 세면 순서가 섞인다.
+          priority: importJobPriority(start + index),
+          ...CONTENT_PROCESS_RETRY,
+        }))
+        // 넣지 못하면 던진다 — 트랜잭션이 되돌아가 콘텐츠도 남지 않는다.
+        await boss.insert(queue, batch, { db: tx })
+      }
     },
     stop: () => boss.stop({ graceful: true }),
     destroy: async () => {
