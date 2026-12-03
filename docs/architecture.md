@@ -19,7 +19,7 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 | `apps/e2e` | 연결 테스트 | Vitest | **구현됨(범위 작음).** 실제 api + worker + Postgres를 한 프로세스에 띄워 저장 → 목록(처리 중) → 워커 처리 → 목록(완료·추출 수준)을 `api-client`로 확인하는 테스트와, 본문과 함께 저장하면 워커가 페이지를 요청하지 않고 완료하는지 확인하는 테스트, 저장 → 보관 → 삭제 → 휴지통 목록 → 복구를 확인하는 테스트. 배포되지 않는다. api·worker는 이를 위해 `buildApp`·`startJobQueue`(api), `startWorker`·처리 핸들러(worker)를 패키지 입구로 내보낸다. 브라우저 E2E는 없음 |
 | `packages/api-contract` | 요청·응답 Zod 스키마 | Zod 4 | **구현됨(범위 작음).** health 응답, 공통 에러 코드·에러 바디, 로그인·갱신·로그아웃 계약, 콘텐츠·저장 요청/응답·목록 쿼리/응답 스키마, 검색 요청/응답(매칭 근거 포함) 스키마, 대기 명단 설문 응답 저장 요청과 답의 고정 키 |
 | `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `getAccount()`·`updateAccountName()`, `recordEvent()`, `saveContent()`, `listContents()`, `getContent()`, `trashContent()`·`restoreContent()`, `saveNote()`·`deleteNote()`, `trashContents()`, `deleteContent()`·`emptyTrash()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
-| `packages/core` | 순수 도메인 로직 | — | **구현됨(범위 작음).** `normalizeUrl`(트래킹 파라미터 제거·정규화), `domainOf`, 큐 이름(`QUEUES`)·잡 페이로드 타입·재시도 정책(`CONTENT_PROCESS_RETRY`), 행동 이벤트의 종류(`EVENT_TYPES`·`REUSE_EVENT_TYPES` — §6) |
+| `packages/core` | 순수 도메인 로직 | — | **구현됨(범위 작음).** `normalizeUrl`(트래킹 파라미터 제거·정규화), `domainOf`, 큐 이름(`QUEUES`)·잡 페이로드 타입·재시도 정책(`CONTENT_PROCESS_RETRY`), 행동 이벤트의 종류(`EVENT_TYPES`·`REUSE_EVENT_TYPES` — §6), 재노출 선정 규칙(`selectResurfacingRound` — §6) |
 | `packages/db` | Drizzle 스키마·마이그레이션 | Drizzle 0.45, pg | **골격만.** `users(id, email, name, created_at)`, `auth_identities`·`refresh_tokens`(§3), `contents`·`content_bodies`(§4), `events`(§6), `waitlist_responses`(§8) 테이블, 키워드 검색용 PGroonga 인덱스 2개(§5), PGroonga·pgvector 확장 활성화 |
 | `packages/config` | tsconfig·eslint·prettier 공유 | — | 구현됨 |
 | `docker/` | Postgres 이미지(PGroonga + pgvector) | compose | 구현됨 |
@@ -239,7 +239,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 
 | 책임 | 위치 |
 | --- | --- |
-| 선정 규칙(순수 함수: 후보와 설정을 받아 회차를 돌려준다) | `packages/core` **[제안]** |
+| 선정 규칙(순수 함수: 후보와 설정을 받아 회차를 돌려준다) | `packages/core`의 `selectResurfacingRound` (구현됨) |
 | 주기 실행, 회차 저장 | `apps/worker` 스케줄러 |
 | 홈 피드 조회, 카드 액션 반영 | `apps/api` |
 | 피드 표시와 액션 UI | `apps/web`, `apps/mobile` |
@@ -248,6 +248,13 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 | 노출·액션 이벤트 기록(H2 판단 지표) | `apps/api` — 자체 DB의 이벤트 테이블에 기록한다(2026-11-30 결정, 구현 전). 외부 분석 도구로 보내지 않는다. 1년 보관하고 계정을 삭제하면 함께 지운다. 재활용은 사용자·콘텐츠·주 단위로 1건으로 집계한다(product §8) |
 
 선정은 규칙 기반이다(P0). 규칙은 [resurfacing](features/resurfacing.md)에 있다.
+
+**선정 함수 (`packages/core/src/resurfacing.ts`, 구현됨):** `selectResurfacingRound(candidates, { now, includedFolders, size })`는 DB도 시계도 모른다. 부르는 쪽(워커)이 콘텐츠마다 선정에 필요한 사실을 채워 넘긴다 — 도메인, 가져온 것인지와 폴더, 콘텐츠별로 정한 것(`included`/`stopped`/없음), 휴지통·링크 소멸 여부, 저장일, 마지막 재노출·확인·"나중에 다시 보기" 시각. 이 값들을 어디에 저장할지는 회차 저장 작업(Issue #92)이 정한다.
+
+- 대상 풀(`isInResurfacingPool`)과 때(`isDueForResurfacing`)를 따로 판정한다. 날짜 기준의 "N일"은 24시간 × N이고, 꼭 N일째부터 만족한다.
+- "나중에 다시 보기"는 마지막 재노출 뒤에 누른 것만 유효하다. 그 뒤 다시 재노출되면 14일 기준으로 돌아간다.
+- 고르는 순서는 재노출된 적 없는 것 → 오래전에 재노출된 것 → 오래전에 저장한 것이다(같으면 ID순 — 같은 입력이면 같은 회차). 문서에 순서 규칙이 없어 구현에서 정했다.
+- 같은 도메인이 2개를 채우면 그 도메인의 나머지는 건너뛰고 다음 후보로 자리를 채운다. 회차는 최대 5개(`RESURFACING_ROUND_SIZE`)이고 후보가 없으면 빈 배열이다.
 
 ### 행동 이벤트 기록 (구현됨, Issue #71)
 
