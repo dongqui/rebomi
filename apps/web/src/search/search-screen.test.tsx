@@ -512,6 +512,24 @@ describe('요약 (SUM-5, SRCH-1)', () => {
     const article = await screen.findByRole('article')
     expect(within(article).getByText('요약을 준비하고 있어요')).toBeDefined()
   })
+
+  it('대표 이미지가 있는 결과는 이미지가 함께 보이고, 없는 결과에는 없다', async () => {
+    await setup({
+      search: () =>
+        found([
+          result({ title: '쉬는 법', imageUrl: 'https://example.com/cover.png' }),
+          result({ title: '쉬는 날', imageUrl: null }),
+        ]),
+    })
+
+    await search('쉬')
+
+    const [withImage, without] = await screen.findAllByRole('article')
+    expect(withImage!.querySelector('img')?.getAttribute('src')).toBe(
+      'https://example.com/cover.png',
+    )
+    expect(without!.querySelector('img')).toBeNull()
+  })
 })
 
 describe('메모 근거 (LIB-5)', () => {

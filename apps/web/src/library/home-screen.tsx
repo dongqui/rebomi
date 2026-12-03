@@ -5,6 +5,7 @@ import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
 import { ContentMeta } from './content-meta'
 import { ContentSummary } from './content-summary'
+import { ContentThumb } from './content-thumb'
 import { useLibraryContext } from './library-provider'
 
 /**
@@ -12,7 +13,8 @@ import { useLibraryContext } from './library-provider'
  *
  * 디자인의 홈은 "오늘의 재발견"이 먼저고 그 아래가 최근 저장이다. 재노출이 아직 없어서
  * 지금은 최근 저장이 화면의 전부다. "전체 보기"도 그 기능이 생길 때 붙인다. 줄마다 가운데
- * 열이 요약 자리다 (summary.md SUM-3~5).
+ * 열이 요약 자리다 (summary.md SUM-3~5). 줄 앞의 대표 이미지는 디자인에 없지만 넣기로 했다
+ * (2026-12-03) — 이미지가 없는 줄도 같은 자리를 비워 제목이 한 줄로 맞는다.
  */
 export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date }) {
   const copy = useCopy()
@@ -63,7 +65,14 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
               key={content.id}
               className="grid items-center gap-x-6 gap-y-1 border-t border-line py-3.5 roomy:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_auto]"
             >
-              <ContentMeta content={content} now={now} />
+              <div className="flex min-w-0 items-center gap-3">
+                <ContentThumb
+                  url={content.imageUrl}
+                  placeholder
+                  className="size-11 flex-none rounded-[10px]"
+                />
+                <ContentMeta content={content} now={now} />
+              </div>
               <ContentSummary content={content} clamp={2} className="min-w-0 text-sm" />
               <a
                 href={content.url}

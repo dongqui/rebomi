@@ -4,6 +4,7 @@ import { SEARCH_MAX_TERMS, type SearchMatch, type SearchResult } from '@rebomi/a
 import { useEffect, useRef, useState } from 'react'
 import { ContentFacts } from '@/library/content-meta'
 import { ContentSummary } from '@/library/content-summary'
+import { ContentThumb } from '@/library/content-thumb'
 import { useCopy } from '@/shell/locale-context'
 import { Button, IconButton } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
@@ -154,11 +155,17 @@ function ResultRow({
 
   return (
     <article className="flex flex-col gap-1.5 border-t border-line py-5">
-      <ContentFacts content={content} now={now} />
-      <h2 className="text-lg leading-[1.4] font-semibold [overflow-wrap:anywhere] text-pretty text-strong">
-        {title}
-      </h2>
-      <ContentSummary content={content} ranges={inSummary?.ranges} />
+      {/* 대표 이미지는 있을 때만 오른쪽에 둔다 (디자인에 없지만 넣기로 했다, 2026-12-03). */}
+      <div className="flex items-start gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <ContentFacts content={content} now={now} />
+          <h2 className="text-lg leading-[1.4] font-semibold [overflow-wrap:anywhere] text-pretty text-strong">
+            {title}
+          </h2>
+          <ContentSummary content={content} ranges={inSummary?.ranges} />
+        </div>
+        <ContentThumb url={content.imageUrl} className="mt-1 h-[72px] w-24 flex-none rounded-xl" />
+      </div>
       <Evidence matches={matches.filter((match) => match !== inSummary)} />
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
