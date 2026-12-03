@@ -460,6 +460,60 @@ describe('결과', () => {
   })
 })
 
+describe('요약 (SUM-5, SRCH-1)', () => {
+  it('결과에 요약이 보이고, 요약에서 일치하면 그 안에서 강조하고 근거 상자에 또 싣지 않는다', async () => {
+    const summary = '도파민 단식의 효과를 정리한 글이다.'
+    await setup({
+      search: () =>
+        found([
+          result({ title: '쉬는 법', summaryStatus: 'done', summary }, [
+            match('summary', summary, '도파민'),
+          ]),
+        ]),
+    })
+
+    await search('도파민')
+
+    const article = await screen.findByRole('article')
+    expect(article.textContent).toContain(summary)
+    expect(article.querySelector('mark')?.textContent).toBe('도파민')
+    expect(within(article).queryByText('AI 요약이 일치해요')).toBeNull()
+  })
+
+  it('핵심 포인트에서 일치했으면 그 포인트를 근거로 보인다', async () => {
+    await setup({
+      search: () =>
+        found([
+          result(
+            {
+              title: '쉬는 법',
+              summaryStatus: 'done',
+              summary: '쉬는 방법을 정리한 글이다.',
+              summaryPoints: ['주말 하루는 화면 없이 보낸다'],
+            },
+            [match('summary', '주말 하루는 화면 없이 보낸다', '주말')],
+          ),
+        ]),
+    })
+
+    await search('주말')
+
+    const article = await screen.findByRole('article')
+    expect(within(article).getByText('AI 요약이 일치해요')).toBeDefined()
+    expect(within(article).getByText('쉬는 방법을 정리한 글이다.')).toBeDefined()
+    expect(article.querySelector('mark')?.textContent).toBe('주말')
+  })
+
+  it('요약을 만드는 중인 결과는 준비하고 있다고 알린다', async () => {
+    await setup({ search: () => found([result({ title: '쉬는 법', summaryStatus: 'pending' })]) })
+
+    await search('쉬')
+
+    const article = await screen.findByRole('article')
+    expect(within(article).getByText('요약을 준비하고 있어요')).toBeDefined()
+  })
+})
+
 describe('메모 근거 (LIB-5)', () => {
   it('메모에서 일치했으면 본문보다 메모를 근거로 보이고 일치한 글자를 강조한다', async () => {
     await setup({
