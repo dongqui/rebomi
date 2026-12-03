@@ -149,13 +149,16 @@ describe('저장의 계측 (capture.md §6)', () => {
     ])
   })
 
-  it('로그인하지 않은 저장 요청은 남지 않는다', async () => {
+  it('로그인하지 않은 저장 요청은 처리 전에 거부된다 — 남길 사용자가 없다', async () => {
     const app = newApp()
-    const before = await db.drizzle.$count(events)
 
-    await call(app, null, 'POST', '/contents', { url: 'https://example.com/x', source: 'web' })
+    const response = await call(app, null, 'POST', '/contents', {
+      url: 'https://example.com/x',
+      source: 'web',
+    })
 
-    expect(await db.drizzle.$count(events)).toBe(before)
+    // 기록은 사용자에 묶인다(`user_id` 는 비울 수 없다). 인증에서 끝나면 기록할 것이 없다.
+    expect(response.statusCode).toBe(401)
   })
 
   it('주소·제목·본문은 기록에 남지 않는다', async () => {
