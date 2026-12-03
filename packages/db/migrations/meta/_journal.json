@@ -120,6 +120,13 @@
       "when": 1796264680349,
       "tag": "0016_resurfacing_rounds",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796265276376,
+      "tag": "0017_resurfacing_cards",
+      "breakpoints": true
     }
   ]
 }

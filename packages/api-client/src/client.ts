@@ -13,6 +13,7 @@ import {
   listContentsResponseSchema,
   loginResponseSchema,
   refreshResponseSchema,
+  resurfacingFeedSchema,
   resurfacingSettingsSchema,
   searchResponseSchema,
   type AuthProvider,
@@ -30,6 +31,8 @@ import {
   type HealthResponse,
   type ListContentsQuery,
   type ListContentsResponse,
+  type ResurfacingCardAction,
+  type ResurfacingFeed,
   type ResurfacingSettings,
   type SearchRequest,
   type SearchResponse,
@@ -185,6 +188,23 @@ export type ApiClient = {
    * 폴더 설정보다 이것이 먼저다. 없거나 내 것이 아니거나 휴지통에 있으면 `NOT_FOUND`.
    */
   setContentResurfacing(id: string, included: boolean): Promise<Content>
+  /**
+   * 홈의 "오늘의 재노출": 가장 최근 회차와 그 가운데 아직 처리하지 않은 카드(최대 5개).
+   *
+   * `round` 가 null이면 회차가 만들어진 적이 없고(안내를 보인다), `round` 가 있는데 `cards` 가
+   * 비었으면 이번 회차를 모두 처리한 것이다(마쳤다는 화면을 보인다).
+   */
+  getResurfacingFeed(): Promise<ResurfacingFeed>
+  /**
+   * 재노출 카드에서 한 일을 알린다. 바뀐 콘텐츠를 돌려준다.
+   *
+   * - `open` 원문을 열었다, `view` 자세히 보기를 열었다 — 카드는 피드에 남는다.
+   * - `snooze` 나중에 다시 보기(7일 뒤부터 다시 후보), `stop` 재노출 중단, `trash` 삭제하기 —
+   *   카드가 피드에서 빠진다. 같은 요청을 다시 보내도 오류가 아니다.
+   *
+   * 회차에 들어간 적 없는 콘텐츠면 `NOT_FOUND` 코드의 `ApiError` 를 던진다.
+   */
+  actOnResurfacingCard(contentId: string, action: ResurfacingCardAction): Promise<Content>
   /**
    * 여러 콘텐츠를 한 번에 휴지통으로 보낸다 (최대 100개). 없거나 내 것이 아닌 ID는
    * `notFound` 로 돌아오고 나머지는 삭제된다. 되돌릴 때는 `restoreContent` 를 하나씩 부른다.
@@ -507,6 +527,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       request(`/contents/${encodeURIComponent(id)}/resurfacing`, contentSchema, {
         method: 'PUT',
         body: { included },
+        authenticated: true,
+      }),
+    getResurfacingFeed: () =>
+      request('/resurfacing/feed', resurfacingFeedSchema, { authenticated: true }),
+    actOnResurfacingCard: (contentId, action) =>
+      request(`/resurfacing/cards/${encodeURIComponent(contentId)}/${action}`, contentSchema, {
+        method: 'POST',
         authenticated: true,
       }),
     deleteNote: (id) =>

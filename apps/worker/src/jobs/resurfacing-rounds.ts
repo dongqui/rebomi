@@ -74,6 +74,8 @@ export function createResurfacingRoundsHandler(
         linkState: contents.linkState,
         savedAt: contents.savedAt,
         lastResurfacedAt: contents.lastResurfacedAt,
+        confirmedAt: contents.resurfacingConfirmedAt,
+        snoozedAt: contents.resurfacingSnoozedAt,
       })
       .from(contents)
       .where(
@@ -94,9 +96,8 @@ export function createResurfacingRoundsHandler(
       linkDead: row.linkState === 'dead',
       savedAt: row.savedAt,
       lastResurfacedAt: row.lastResurfacedAt,
-      // 확인과 "나중에 다시 보기"는 카드 액션이 생길 때 저장된다. 그때까지는 없는 것으로 본다.
-      lastConfirmedAt: null,
-      snoozedAt: null,
+      lastConfirmedAt: row.confirmedAt,
+      snoozedAt: row.snoozedAt,
     }))
 
     const selected = selectResurfacingRound(candidates, {

@@ -1113,3 +1113,47 @@ describe('재노출 설정 — getResurfacingSettings() · updateResurfacingSett
     })
   })
 })
+
+describe('재노출 피드 — getResurfacingFeed() · actOnResurfacingCard()', () => {
+  it('/resurfacing/feed 를 GET하고 회차와 카드를 돌려준다', async () => {
+    const feed = {
+      round: {
+        id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+        date: '2026-12-04',
+        createdAt: '2026-12-03T23:00:00.000Z',
+        total: 5,
+      },
+      cards: [{ content: CONTENT, openedAt: null }],
+    }
+    const spy = stubFetch(() => Promise.resolve(json(feed)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.getResurfacingFeed()).toEqual(feed)
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/resurfacing/feed')
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('회차가 없는 피드도 받는다', async () => {
+    stubFetch(() => Promise.resolve(json({ round: null, cards: [] })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.getResurfacingFeed()).toEqual({ round: null, cards: [] })
+  })
+
+  it('카드 액션은 그 콘텐츠와 액션의 경로로 본문 없이 POST한다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json(CONTENT)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    for (const action of ['open', 'view', 'snooze', 'stop', 'trash'] as const) {
+      expect(await client.actOnResurfacingCard(CONTENT.id, action)).toEqual(CONTENT)
+    }
+
+    expect(spy.mock.calls.map((call) => call[0])).toEqual(
+      ['open', 'view', 'snooze', 'stop', 'trash'].map(
+        (action) => `http://api.test/resurfacing/cards/${CONTENT.id}/${action}`,
+      ),
+    )
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('POST')
+    expect(spy.mock.calls[0]?.[1]?.body).toBeUndefined()
+  })
+})
