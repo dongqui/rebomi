@@ -21,7 +21,7 @@ import { errorBody } from '../errors.js'
 import { recordEvents } from '../events.js'
 import type { JobQueue } from '../jobs.js'
 
-const { contents, imports } = schema
+const { contents, imports, resurfacingFolders } = schema
 
 type ImportRow = typeof imports.$inferSelect
 
@@ -44,7 +44,7 @@ type NewContent = typeof contents.$inferInsert
  */
 function toRows(
   bookmarks: readonly ParsedBookmark[],
-  base: { userId: string; importId: string; now: Date },
+  base: { userId: string; importId: string; now: Date; includedFolders: ReadonlySet<string> },
 ): { rows: NewContent[]; skipped: number; duplicatesInFile: number } {
   const rows: NewContent[] = []
   const seen = new Set<string>()
@@ -74,6 +74,8 @@ function toRows(
     const savedAt =
       bookmark.addedAt !== null && bookmark.addedAt <= base.now ? bookmark.addedAt : base.now
 
+    const importedFolder = bookmark.folder?.slice(0, IMPORTED_FOLDER_MAX_LENGTH) ?? null
+
     rows.push({
       userId: base.userId,
       url: bookmark.url,
@@ -81,12 +83,13 @@ function toRows(
       domain,
       title: bookmark.title?.slice(0, CONTENT_SAVE_LIMITS.title) ?? null,
       source: 'import',
-      // 가져온 콘텐츠는 재노출에서 기본 제외다 (IMP-7).
-      resurfacingIncluded: false,
+      // 가져온 콘텐츠는 재노출에서 기본 제외다 (IMP-7). 사용자가 이미 재노출에 포함시킨
+      // 폴더로 들어오는 것만 포함이다 (resurfacing.md RES-3).
+      resurfacingIncluded: importedFolder !== null && base.includedFolders.has(importedFolder),
       savedAt,
       firstSavedAt: savedAt,
       importId: base.importId,
-      importedFolder: bookmark.folder?.slice(0, IMPORTED_FOLDER_MAX_LENGTH) ?? null,
+      importedFolder,
     })
   }
 
@@ -153,11 +156,17 @@ export function registerImportRoutes(app: FastifyInstance, deps: ImportRouteDeps
           .send(errorBody(ERROR_CODES.NOT_BOOKMARKS_FILE, '북마크 파일 형식이 아닙니다'))
       }
 
+      const includedFolders = await db.drizzle
+        .select({ folder: resurfacingFolders.folder })
+        .from(resurfacingFolders)
+        .where(eq(resurfacingFolders.userId, request.userId))
+
       const importId = crypto.randomUUID()
       const { rows, skipped, duplicatesInFile } = toRows(bookmarks, {
         userId: request.userId,
         importId,
         now: now(),
+        includedFolders: new Set(includedFolders.map((row) => row.folder)),
       })
       if (rows.length === 0) {
         return reply

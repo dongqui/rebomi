@@ -25,6 +25,10 @@ export const EVENT_TYPES = {
   RESURFACING_SNOOZED: 'resurfacing_snoozed',
   /** 재노출 카드를 펼쳐 요약을 읽고 5초 이상 머물렀다. 기록은 재노출 피드 작업이 한다. */
   RESURFACING_SUMMARY_READ: 'resurfacing_summary_read',
+  /** 콘텐츠의 재노출을 중단했다. 재활용이 아니라 정리 성공으로 센다. */
+  RESURFACING_STOPPED: 'resurfacing_stopped',
+  /** 재노출 빈도를 바꿨다. 이전 값과 새 값이 함께 남는다. */
+  RESURFACING_FREQUENCY_CHANGED: 'resurfacing_frequency_changed',
 } as const
 
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES]

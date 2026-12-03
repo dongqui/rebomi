@@ -7,6 +7,8 @@ export const QUEUES = {
   NOOP: 'noop',
   /** 저장된 콘텐츠의 서버 측 처리(메타데이터 수집·보조 추출). */
   CONTENT_PROCESS: 'content-process',
+  /** 재노출 회차를 만드는 주기 실행 (resurfacing.md RES-1). */
+  RESURFACING_ROUNDS: 'resurfacing-rounds',
 } as const
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES]

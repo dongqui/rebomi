@@ -13,6 +13,7 @@ import {
   listContentsResponseSchema,
   loginResponseSchema,
   refreshResponseSchema,
+  resurfacingSettingsSchema,
   searchResponseSchema,
   type AuthProvider,
   type AuthUser,
@@ -29,9 +30,11 @@ import {
   type HealthResponse,
   type ListContentsQuery,
   type ListContentsResponse,
+  type ResurfacingSettings,
   type SearchRequest,
   type SearchResponse,
   type SessionMode,
+  type UpdateResurfacingSettingsRequest,
 } from '@rebomi/api-contract'
 import type { ZodType } from 'zod'
 import { ApiError } from './error.js'
@@ -162,6 +165,26 @@ export type ApiClient = {
   updateAccountName(name: string): Promise<Account>
   /** 콘텐츠의 메모를 지운다. 바뀐 콘텐츠를 돌려준다. 메모가 없어도 오류가 아니다. */
   deleteNote(id: string): Promise<Content>
+  /**
+   * 재노출 설정: 빈도, 재노출에 포함한 가져온 폴더, 시간대. 정한 적이 없으면 빈도는
+   * `thrice_weekly`(주 3회), 시간대는 null이다.
+   */
+  getResurfacingSettings(): Promise<ResurfacingSettings>
+  /**
+   * 재노출 설정을 바꾼다. 보낸 항목만 바뀌고 바뀐 설정 전체가 돌아온다. 다음 회차부터
+   * 반영된다.
+   *
+   * - `frequency: 'off'` 는 재노출을 끈다.
+   * - `includedFolders` 는 통째로 바꾼다 — `listImportedFolders()` 가 준 `path` 들을 넣는다.
+   * - `timezone` 은 기기의 시간대다(`Intl.DateTimeFormat().resolvedOptions().timeZone`).
+   *   회차가 그 시간대의 오전 8시에 만들어진다. 앱을 열 때 보내 둔다.
+   */
+  updateResurfacingSettings(patch: UpdateResurfacingSettingsRequest): Promise<ResurfacingSettings>
+  /**
+   * 콘텐츠 하나의 재노출을 중단하거나(`false`) 포함시킨다(`true`). 바뀐 콘텐츠를 돌려준다.
+   * 폴더 설정보다 이것이 먼저다. 없거나 내 것이 아니거나 휴지통에 있으면 `NOT_FOUND`.
+   */
+  setContentResurfacing(id: string, included: boolean): Promise<Content>
   /**
    * 여러 콘텐츠를 한 번에 휴지통으로 보낸다 (최대 100개). 없거나 내 것이 아닌 ID는
    * `notFound` 로 돌아오고 나머지는 삭제된다. 되돌릴 때는 `restoreContent` 를 하나씩 부른다.
@@ -470,6 +493,20 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       request(`/contents/${encodeURIComponent(id)}/note`, contentSchema, {
         method: 'PUT',
         body: { note },
+        authenticated: true,
+      }),
+    getResurfacingSettings: () =>
+      request('/resurfacing/settings', resurfacingSettingsSchema, { authenticated: true }),
+    updateResurfacingSettings: (patch) =>
+      request('/resurfacing/settings', resurfacingSettingsSchema, {
+        method: 'PUT',
+        body: patch,
+        authenticated: true,
+      }),
+    setContentResurfacing: (id, included) =>
+      request(`/contents/${encodeURIComponent(id)}/resurfacing`, contentSchema, {
+        method: 'PUT',
+        body: { included },
         authenticated: true,
       }),
     deleteNote: (id) =>

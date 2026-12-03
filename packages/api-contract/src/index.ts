@@ -83,6 +83,20 @@ export {
 } from './content.js'
 export { recordEventRequestSchema, type RecordEventRequest } from './event.js'
 export {
+  RESURFACING_INCLUDED_FOLDERS_MAX,
+  TIMEZONE_MAX_LENGTH,
+  resurfacingFrequencySchema,
+  resurfacingSettingsJsonSchema,
+  resurfacingSettingsSchema,
+  setContentResurfacingRequestSchema,
+  timezoneSchema,
+  updateResurfacingSettingsRequestSchema,
+  type ResurfacingFrequency,
+  type ResurfacingSettings,
+  type SetContentResurfacingRequest,
+  type UpdateResurfacingSettingsRequest,
+} from './resurfacing.js'
+export {
   IMPORT_HTML_MAX_LENGTH,
   createImportRequestSchema,
   importJsonSchema,

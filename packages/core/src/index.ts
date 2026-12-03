@@ -29,3 +29,15 @@ export {
   type ResurfacingCandidate,
   type ResurfacingSettings,
 } from './resurfacing.js'
+export {
+  DEFAULT_RESURFACING_FREQUENCY,
+  DEFAULT_TIMEZONE,
+  RESURFACING_FREQUENCIES,
+  RESURFACING_HOUR,
+  isValidTimezone,
+  localTimeIn,
+  resurfacingRoundDateFor,
+  resurfacingWeekdaysOf,
+  type LocalTime,
+  type ResurfacingFrequency,
+} from './resurfacing-schedule.js'

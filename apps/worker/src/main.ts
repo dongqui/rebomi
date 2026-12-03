@@ -5,6 +5,7 @@ import { loadEnv } from './env.js'
 import { fetchPage } from './fetch-page.js'
 import { startWorker } from './index.js'
 import { createContentProcessHandler } from './jobs/content-process.js'
+import { createResurfacingRoundsHandler } from './jobs/resurfacing-rounds.js'
 
 const env = loadEnv()
 const db = createDb(env.DATABASE_URL)
@@ -24,6 +25,7 @@ const worker = await startWorker({
       log,
     }),
   },
+  resurfacingRounds: { handler: createResurfacingRoundsHandler({ db, log }) },
 })
 
 async function shutdown(signal: string): Promise<void> {

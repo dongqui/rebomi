@@ -1059,3 +1059,57 @@ describe('가져온 폴더 — listImportedFolders() · listContents({ folder })
     expect(url.searchParams.get('folder')).toBe('Bookmarks bar / 개발')
   })
 })
+
+describe('재노출 설정 — getResurfacingSettings() · updateResurfacingSettings() · setContentResurfacing()', () => {
+  const SETTINGS = {
+    frequency: 'thrice_weekly',
+    includedFolders: ['Bookmarks bar / 개발'],
+    timezone: 'Asia/Seoul',
+  }
+
+  it('/resurfacing/settings 를 GET하고 설정을 돌려준다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json(SETTINGS)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.getResurfacingSettings()).toEqual(SETTINGS)
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/resurfacing/settings')
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('보낸 항목만 PUT으로 싣고 바뀐 설정을 돌려준다', async () => {
+    const changed = { ...SETTINGS, frequency: 'off' }
+    const spy = stubFetch(() => Promise.resolve(json(changed)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.updateResurfacingSettings({ frequency: 'off' })).toEqual(changed)
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/resurfacing/settings')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('PUT')
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ frequency: 'off' })
+  })
+
+  it('콘텐츠의 재노출 경로로 PUT하고 바뀐 콘텐츠를 돌려준다', async () => {
+    const changed = { ...CONTENT, resurfacingIncluded: false }
+    const spy = stubFetch(() => Promise.resolve(json(changed)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.setContentResurfacing(CONTENT.id, false)).toEqual(changed)
+
+    expect(spy.mock.calls[0]?.[0]).toBe(`http://api.test/contents/${CONTENT.id}/resurfacing`)
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('PUT')
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ included: false })
+  })
+
+  it('서버가 거부하면 그 코드의 ApiError를 던진다', async () => {
+    stubFetch(() =>
+      Promise.resolve(
+        json({ error: { code: 'NOT_FOUND', message: '콘텐츠를 찾을 수 없습니다' } }, 404),
+      ),
+    )
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await expect(client.setContentResurfacing(CONTENT.id, false)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+  })
+})
