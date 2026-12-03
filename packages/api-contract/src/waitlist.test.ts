@@ -87,11 +87,8 @@ describe('saveWaitlistResponseRequestSchema', () => {
   it('"기타"에 적은 글이 너무 길면 거부한다', () => {
     const occupationOther = 'a'.repeat(WAITLIST_OTHER_MAX_LENGTH + 1)
     expect(
-      saveWaitlistResponseRequestSchema.safeParse({
-        ...first,
-        occupation: 'other',
-        occupationOther,
-      }).success,
+      saveWaitlistResponseRequestSchema.safeParse({ ...first, occupation: 'other', occupationOther })
+        .success,
     ).toBe(false)
   })
 
