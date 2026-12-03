@@ -79,6 +79,7 @@ describe('searchResponseSchema', () => {
     summaryStatus: 'pending',
     metadataStatus: 'pending',
     resurfacingIncluded: true,
+    note: null,
   }
 
   it('콘텐츠와 근거를 담은 결과를 받는다', () => {

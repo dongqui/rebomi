@@ -497,6 +497,7 @@ const CONTENT = {
   summaryStatus: 'pending',
   metadataStatus: 'pending',
   resurfacingIncluded: true,
+  note: null,
 }
 
 describe('saveContent()', () => {
@@ -907,5 +908,30 @@ describe('trashContents()', () => {
     expect(spy.mock.calls[0]?.[1]?.method).toBe('POST')
     expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ ids: [CONTENT.id] })
     expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+})
+
+describe('saveNote() · deleteNote()', () => {
+  it('메모 경로로 PUT하고 바뀐 콘텐츠를 돌려준다', async () => {
+    const changed = { ...CONTENT, note: '메모' }
+    const spy = stubFetch(() => Promise.resolve(json(changed)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.saveNote(CONTENT.id, '메모')).toEqual(changed)
+
+    expect(spy.mock.calls[0]?.[0]).toBe(`http://api.test/contents/${CONTENT.id}/note`)
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('PUT')
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ note: '메모' })
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('메모 경로로 DELETE하고 메모가 없는 콘텐츠를 돌려준다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json(CONTENT)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect((await client.deleteNote(CONTENT.id)).note).toBeNull()
+
+    expect(spy.mock.calls[0]?.[0]).toBe(`http://api.test/contents/${CONTENT.id}/note`)
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('DELETE')
   })
 })

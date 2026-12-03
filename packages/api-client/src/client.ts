@@ -120,6 +120,13 @@ export type ApiClient = {
    */
   restoreContent(id: string): Promise<Content>
   /**
+   * 콘텐츠에 한 줄 메모를 달거나 고친다 (1~200자, 줄바꿈 없음). 바뀐 콘텐츠를 돌려준다.
+   * 메모는 검색 대상이다. 없거나 내 것이 아니거나 휴지통에 있으면 `NOT_FOUND` 를 던진다.
+   */
+  saveNote(id: string, note: string): Promise<Content>
+  /** 콘텐츠의 메모를 지운다. 바뀐 콘텐츠를 돌려준다. 메모가 없어도 오류가 아니다. */
+  deleteNote(id: string): Promise<Content>
+  /**
    * 여러 콘텐츠를 한 번에 휴지통으로 보낸다 (최대 100개). 없거나 내 것이 아닌 ID는
    * `notFound` 로 돌아오고 나머지는 삭제된다. 되돌릴 때는 `restoreContent` 를 하나씩 부른다.
    */
@@ -411,6 +418,17 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     // 검색어는 주소가 아니라 본문으로 보낸다 — 주소는 서버 로그에 남는다.
     searchContents: (body) =>
       request('/search', searchResponseSchema, { method: 'POST', body, authenticated: true }),
+    saveNote: (id, note) =>
+      request(`/contents/${encodeURIComponent(id)}/note`, contentSchema, {
+        method: 'PUT',
+        body: { note },
+        authenticated: true,
+      }),
+    deleteNote: (id) =>
+      request(`/contents/${encodeURIComponent(id)}/note`, contentSchema, {
+        method: 'DELETE',
+        authenticated: true,
+      }),
     trashContents: (ids) =>
       request('/contents/bulk-trash', bulkTrashResponseSchema, {
         method: 'POST',

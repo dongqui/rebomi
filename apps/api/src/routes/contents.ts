@@ -9,6 +9,7 @@ import {
   emptyTrashResponseJsonSchema,
   listContentsQuerySchema,
   listContentsResponseJsonSchema,
+  saveNoteRequestSchema,
   type BulkTrashResponse,
   type Content,
   type ContentListSort,
@@ -58,6 +59,7 @@ export function toContent(row: ContentRow): Content {
     summaryStatus: row.summaryStatus,
     metadataStatus: row.metadataStatus,
     resurfacingIncluded: row.resurfacingIncluded,
+    note: row.note,
   }
 }
 
@@ -418,6 +420,51 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
       .returning()
     return row
   })
+
+  /**
+   * 한 줄 메모 (library.md LIB-5). `PUT /contents/:id/note` 로 달거나 고치고
+   * `DELETE /contents/:id/note` 로 지운다. 둘 다 바뀐 콘텐츠를 준다.
+   *
+   * 메모는 `contents.note` 에 있고 키워드 검색 대상이다. 휴지통의 콘텐츠는 단건 조회와
+   * 같게 없는 것으로 본다. 남의 콘텐츠와 없는 콘텐츠는 구분하지 않고 404다.
+   */
+  async function setNote(id: string, userId: string, note: string | null) {
+    if (!UUID.test(id)) return undefined
+    const [row] = await db.drizzle
+      .update(contents)
+      .set({ note })
+      .where(
+        and(eq(contents.id, id), eq(contents.userId, userId), ne(contents.archiveState, 'trashed')),
+      )
+      .returning()
+    return row
+  }
+
+  const noteRoute = {
+    preHandler: app.requireAuth,
+    schema: { response: { 200: contentJsonSchema } as Record<number, unknown> },
+  }
+
+  app.put<{ Params: { id: string } }>('/contents/:id/note', noteRoute, async (request, reply) => {
+    const { note } = saveNoteRequestSchema.parse(request.body)
+    const row = await setNote(request.params.id, request.userId, note)
+    if (!row) {
+      return reply.status(404).send(errorBody(ERROR_CODES.NOT_FOUND, '콘텐츠를 찾을 수 없습니다'))
+    }
+    return reply.status(200).send(toContent(row))
+  })
+
+  app.delete<{ Params: { id: string } }>(
+    '/contents/:id/note',
+    noteRoute,
+    async (request, reply) => {
+      const row = await setNote(request.params.id, request.userId, null)
+      if (!row) {
+        return reply.status(404).send(errorBody(ERROR_CODES.NOT_FOUND, '콘텐츠를 찾을 수 없습니다'))
+      }
+      return reply.status(200).send(toContent(row))
+    },
+  )
 
   /**
    * `POST /contents/bulk-trash` — 여러 콘텐츠를 한 번에 휴지통으로 보낸다 (library.md LIB-8).

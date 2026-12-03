@@ -86,6 +86,7 @@ export const saved = (
       summaryStatus: 'pending',
       metadataStatus: 'pending',
       resurfacingIncluded: true,
+      note: null,
       ...content,
     },
   },

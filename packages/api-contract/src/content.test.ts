@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BULK_TRASH_MAX_IDS,
+  CONTENT_NOTE_MAX_LENGTH,
   CONTENT_LIST_DEFAULT_SORT,
   CONTENT_SAVE_LIMITS,
   ERROR_CODES,
@@ -13,6 +14,7 @@ import {
   createContentResponseSchema,
   emptyTrashResponseSchema,
   listContentsQuerySchema,
+  saveNoteRequestSchema,
   listContentsResponseJsonSchema,
   listContentsResponseSchema,
   type Content,
@@ -33,6 +35,7 @@ const content: Content = {
   summaryStatus: 'pending',
   metadataStatus: 'pending',
   resurfacingIncluded: true,
+  note: null,
 }
 
 describe('contentSchema', () => {
@@ -302,5 +305,33 @@ describe('bulkTrashRequestSchema (LIB-8)', () => {
     const value = { trashed: [id(1)], notFound: [id(2)] }
     expect(bulkTrashResponseSchema.parse(value)).toEqual(value)
     expect(bulkTrashResponseSchema.safeParse({ trashed: [id(1)] }).success).toBe(false)
+  })
+})
+
+describe('saveNoteRequestSchema (LIB-5)', () => {
+  it('앞뒤 공백을 떼고 상한까지 받는다', () => {
+    expect(saveNoteRequestSchema.parse({ note: '  나중에 다시 보기  ' })).toEqual({
+      note: '나중에 다시 보기',
+    })
+    const full = '가'.repeat(CONTENT_NOTE_MAX_LENGTH)
+    expect(saveNoteRequestSchema.parse({ note: full })).toEqual({ note: full })
+    expect(CONTENT_NOTE_MAX_LENGTH).toBe(200)
+  })
+
+  it.each([
+    ['빈 메모', ''],
+    ['공백뿐인 메모', '   '],
+    ['상한을 넘는 메모', '가'.repeat(201)],
+    ['줄바꿈이 든 메모', '첫 줄\n둘째 줄'],
+  ])('%s 를 거부한다', (_name, note) => {
+    expect(saveNoteRequestSchema.safeParse({ note }).success).toBe(false)
+  })
+
+  it('콘텐츠는 메모를 싣는다. 없으면 null이다', () => {
+    expect(contentSchema.parse({ ...content, note: '메모' }).note).toBe('메모')
+    expect(contentSchema.parse(content).note).toBeNull()
+    const without: Record<string, unknown> = { ...content }
+    delete without.note
+    expect(contentSchema.safeParse(without).success).toBe(false)
   })
 })
