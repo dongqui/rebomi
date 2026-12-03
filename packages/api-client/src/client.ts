@@ -4,6 +4,7 @@ import {
   apiErrorBodySchema,
   accountSchema,
   importSchema,
+  listImportedFoldersResponseSchema,
   contentSchema,
   createContentResponseSchema,
   bulkTrashResponseSchema,
@@ -17,6 +18,7 @@ import {
   type AuthUser,
   type Account,
   type Import,
+  type ListImportedFoldersResponse,
   type RecordEventRequest,
   type Content,
   type CreateContentRequest,
@@ -104,6 +106,11 @@ export type ApiClient = {
    * `cursor` 로 넘긴다. `nextCursor` 가 null이면 끝이다.
    */
   listContents(query?: ListContentsQuery): Promise<ListContentsResponse>
+  /**
+   * 가져온 폴더의 목록과 폴더마다의 보관함 콘텐츠 수. `path` 를 `listContents({ folder })` 에
+   * 넣으면 그 폴더의 콘텐츠만 온다.
+   */
+  listImportedFolders(): Promise<ListImportedFoldersResponse>
   /**
    * 내 콘텐츠 하나를 받는다. 처리 상태가 바뀌었는지 다시 확인할 때 쓴다.
    *
@@ -434,12 +441,15 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       if (query.cursor !== undefined) params.set('cursor', query.cursor)
       if (query.archiveState !== undefined) params.set('archiveState', query.archiveState)
       if (query.sort !== undefined) params.set('sort', query.sort)
+      if (query.folder !== undefined) params.set('folder', query.folder)
       const search = params.toString()
 
       return request(`/contents${search ? `?${search}` : ''}`, listContentsResponseSchema, {
         authenticated: true,
       })
     },
+    listImportedFolders: () =>
+      request('/contents/folders', listImportedFoldersResponseSchema, { authenticated: true }),
     getContent: (id) =>
       request(`/contents/${encodeURIComponent(id)}`, contentSchema, { authenticated: true }),
     trashContent: (id) => contentAction(id, 'trash'),

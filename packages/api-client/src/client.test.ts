@@ -1036,3 +1036,26 @@ describe('createImport() · getImport()', () => {
     expect(spy.mock.calls[0]?.[0]).toBe(`http://api.test/imports/${IMPORT.id}`)
   })
 })
+
+describe('가져온 폴더 — listImportedFolders() · listContents({ folder })', () => {
+  it('/contents/folders 를 GET하고 폴더 목록을 돌려준다', async () => {
+    const folders = { folders: [{ path: 'Bookmarks bar / 개발', count: 2 }] }
+    const spy = stubFetch(() => Promise.resolve(json(folders)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.listImportedFolders()).toEqual(folders)
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/contents/folders')
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('folder 를 쿼리로 싣는다 — 경로의 공백과 빗금은 인코딩된다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json({ items: [], nextCursor: null })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await client.listContents({ folder: 'Bookmarks bar / 개발' })
+
+    const url = new URL(String(spy.mock.calls[0]?.[0]))
+    expect(url.pathname).toBe('/contents')
+    expect(url.searchParams.get('folder')).toBe('Bookmarks bar / 개발')
+  })
+})

@@ -122,6 +122,9 @@ export const createContentResponseSchema = z.object({
 
 export type CreateContentResponse = z.infer<typeof createContentResponseSchema>
 
+/** 가져온 폴더 경로의 최대 길이. 넘는 경로는 가져올 때 잘라 저장한다. */
+export const IMPORTED_FOLDER_MAX_LENGTH = 1_000
+
 /** 목록 한 페이지의 기본 크기와 상한. */
 export const CONTENT_LIST_DEFAULT_LIMIT = 50
 export const CONTENT_LIST_MAX_LIMIT = 100
@@ -152,6 +155,11 @@ export const listContentsQuerySchema = z.object({
   archiveState: archiveStateSchema.optional(),
   /** 저장일 기준 정렬. 생략하면 최근순(`CONTENT_LIST_DEFAULT_SORT`). */
   sort: contentListSortSchema.optional(),
+  /**
+   * 이 가져온 폴더의 콘텐츠만 (library.md LIB-6). `GET /contents/folders` 가 준 `path` 를
+   * 그대로 넣는다. 경로가 정확히 같은 것만 온다 — 하위 폴더의 콘텐츠는 오지 않는다.
+   */
+  folder: z.string().min(1).max(IMPORTED_FOLDER_MAX_LENGTH).optional(),
 })
 
 /** 클라이언트가 넘기는 목록 조건. */
@@ -161,6 +169,8 @@ export type ListContentsQuery = {
   cursor?: string
   archiveState?: ArchiveState
   sort?: ContentListSort
+  /** 가져온 폴더의 `path`. 커서는 같은 `folder` 로 받은 것이어야 한다. */
+  folder?: string
 }
 
 /** 콘텐츠 목록 응답. 조건에 맞는 콘텐츠가 요청한 순서로 온다. */
@@ -228,3 +238,27 @@ export const bulkTrashResponseJsonSchema = toResponseJsonSchema(bulkTrashRespons
 export const emptyTrashResponseJsonSchema = toResponseJsonSchema(emptyTrashResponseSchema)
 export const createContentResponseJsonSchema = toResponseJsonSchema(createContentResponseSchema)
 export const listContentsResponseJsonSchema = toResponseJsonSchema(listContentsResponseSchema)
+
+/**
+ * 가져온 폴더 하나 (import.md IMP-2). `path` 는 북마크 파일의 폴더 경로를 바깥부터 ` / ` 로
+ * 이은 것이고, 목록의 `folder` 필터에 그대로 넣는다.
+ */
+export const importedFolderSchema = z.object({
+  path: z.string(),
+  /** 이 폴더에 있는 보관함 콘텐츠 수. 하위 폴더의 것은 세지 않는다. */
+  count: z.number().int().positive(),
+})
+export type ImportedFolder = z.infer<typeof importedFolderSchema>
+
+/**
+ * `GET /contents/folders` 응답 — 보관함에 콘텐츠가 있는 가져온 폴더 전부. 경로의 글자순이다.
+ * 휴지통에만 콘텐츠가 남은 폴더는 나오지 않는다.
+ */
+export const listImportedFoldersResponseSchema = z.object({
+  folders: z.array(importedFolderSchema),
+})
+export type ListImportedFoldersResponse = z.infer<typeof listImportedFoldersResponseSchema>
+
+export const listImportedFoldersResponseJsonSchema = toResponseJsonSchema(
+  listImportedFoldersResponseSchema,
+)

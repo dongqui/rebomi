@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   importSchema,
   listContentsResponseSchema,
+  listImportedFoldersResponseSchema,
   searchResponseSchema,
   type Import,
 } from '@rebomi/api-contract'
@@ -456,5 +457,153 @@ describe('GET /imports/:id — 진행 상태 (IMP-4)', () => {
     await db.drizzle.delete(users).where(eq(users.id, user!.id))
 
     expect(await db.drizzle.$count(imports, eq(imports.id, created.id))).toBe(0)
+  })
+})
+
+describe('가져온 폴더 목록과 폴더 필터 (LIB-6)', () => {
+  const folders = async (app: FastifyInstance, token: string | null) =>
+    app.inject({ method: 'GET', url: '/contents/folders', headers: auth(token) })
+
+  const foldersOk = async (app: FastifyInstance, token: string) => {
+    const response = await folders(app, token)
+    expect(response.statusCode).toBe(200)
+    return listImportedFoldersResponseSchema.parse(response.json()).folders
+  }
+
+  const listIn = async (app: FastifyInstance, token: string, query: string) => {
+    const response = await app.inject({
+      method: 'GET',
+      url: `/contents?${query}`,
+      headers: auth(token),
+    })
+    expect(response.statusCode).toBe(200)
+    return listContentsResponseSchema.parse(response.json())
+  }
+
+  const SAMPLE = file(
+    folder(
+      'Bookmarks bar',
+      link('https://example.com/bar-1', '바 1', 1700000100),
+      folder(
+        '개발',
+        link('https://example.com/dev-1', '개발 1', 1700000200),
+        link('https://example.com/dev-2', '개발 2', 1700000300),
+        link('https://example.com/dev-3', '개발 3', 1700000400),
+      ),
+    ),
+    folder('읽을 것', link('https://example.com/read-1', '읽을 것 1', 1700000500)),
+    link('https://example.com/loose', '폴더 밖', 1700000600),
+  )
+
+  it('가져온 폴더의 목록이 경로와 개수로, 글자순으로 나온다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    await uploadOk(app, user.token, SAMPLE)
+
+    expect(await foldersOk(app, user.token)).toEqual([
+      { path: 'Bookmarks bar', count: 1 },
+      { path: 'Bookmarks bar / 개발', count: 3 },
+      { path: '읽을 것', count: 1 },
+    ])
+  })
+
+  it('가져온 것이 없으면 빈 목록이고, 직접 저장한 콘텐츠는 폴더가 없다', async () => {
+    const app = newApp(okJobs)
+    const user = await newUser()
+    await app.inject({
+      method: 'POST',
+      url: '/contents',
+      payload: { url: 'https://example.com/direct', source: 'web' },
+      headers: auth(user.token),
+    })
+
+    expect(await foldersOk(app, user.token)).toEqual([])
+  })
+
+  it('휴지통의 콘텐츠는 세지 않고, 휴지통에만 남은 폴더는 나오지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    await uploadOk(app, user.token, SAMPLE)
+    const rows = await contentsOf(user.id)
+    const trash = (title: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/contents/${rows.find((row) => row.title === title)!.id}/trash`,
+        headers: auth(user.token),
+      })
+    await trash('개발 1')
+    await trash('읽을 것 1')
+
+    expect(await foldersOk(app, user.token)).toEqual([
+      { path: 'Bookmarks bar', count: 1 },
+      { path: 'Bookmarks bar / 개발', count: 2 },
+    ])
+  })
+
+  it('다른 사용자의 폴더는 보이지 않는다', async () => {
+    const app = newApp()
+    const me = await newUser()
+    const other = await newUser()
+    await uploadOk(app, other.token, SAMPLE)
+
+    expect(await foldersOk(app, me.token)).toEqual([])
+    expect((await listIn(app, me.token, 'folder=Bookmarks%20bar')).items).toEqual([])
+  })
+
+  it('폴더를 지정하면 그 폴더의 콘텐츠만 나온다 — 하위 폴더의 것은 오지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    await uploadOk(app, user.token, SAMPLE)
+
+    const dev = await listIn(
+      app,
+      user.token,
+      `folder=${encodeURIComponent('Bookmarks bar / 개발')}`,
+    )
+    const bar = await listIn(app, user.token, `folder=${encodeURIComponent('Bookmarks bar')}`)
+    const none = await listIn(app, user.token, `folder=${encodeURIComponent('없는 폴더')}`)
+
+    expect(dev.items.map((item) => item.title)).toEqual(['개발 3', '개발 2', '개발 1'])
+    expect(bar.items.map((item) => item.title)).toEqual(['바 1'])
+    expect(none.items).toEqual([])
+  })
+
+  it('폴더 필터는 정렬·쪽 나눔과 함께 쓴다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    await uploadOk(app, user.token, SAMPLE)
+    const query = `folder=${encodeURIComponent('Bookmarks bar / 개발')}&sort=oldest&limit=2`
+
+    const first = await listIn(app, user.token, query)
+    const second = await listIn(
+      app,
+      user.token,
+      `${query}&cursor=${encodeURIComponent(first.nextCursor!)}`,
+    )
+
+    expect(first.items.map((item) => item.title)).toEqual(['개발 1', '개발 2'])
+    expect(second.items.map((item) => item.title)).toEqual(['개발 3'])
+    expect(second.nextCursor).toBeNull()
+  })
+
+  it('폴더를 지정하지 않으면 폴더 밖의 것까지 전부 나온다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    await uploadOk(app, user.token, SAMPLE)
+
+    expect((await listIn(app, user.token, 'limit=100')).items).toHaveLength(6)
+  })
+
+  it('빈 folder 는 400이고, 로그인하지 않으면 401이다', async () => {
+    const app = newApp()
+    const user = await newUser()
+
+    const empty = await app.inject({
+      method: 'GET',
+      url: '/contents?folder=',
+      headers: auth(user.token),
+    })
+    expect(empty.statusCode).toBe(400)
+    expect((await folders(app, null)).statusCode).toBe(401)
   })
 })

@@ -17,9 +17,11 @@ import {
   type CreateContentResponse,
   type EmptyTrashResponse,
   type ListContentsResponse,
+  type ListImportedFoldersResponse,
+  listImportedFoldersResponseJsonSchema,
 } from '@rebomi/api-contract'
 import { EVENT_TYPES, InvalidUrlError, domainOf, normalizeUrl } from '@rebomi/core'
-import { and, eq, inArray, ne, schema, sql, type Db, type SQL } from '@rebomi/db'
+import { and, eq, inArray, isNotNull, ne, schema, sql, type Db, type SQL } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 import { recordEvents } from '../events.js'
@@ -315,10 +317,47 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
   )
 
   /**
+   * `GET /contents/folders` — 가져온 폴더의 목록 (library.md LIB-6, import.md IMP-2).
+   *
+   * 보관함에 콘텐츠가 있는 폴더와 그 개수를 경로의 글자순으로 준다. 휴지통의 콘텐츠는 세지
+   * 않고, 그래서 휴지통에만 남은 폴더는 나오지 않는다. 가져온 것이 없으면 빈 목록이다.
+   */
+  app.get(
+    '/contents/folders',
+    {
+      preHandler: app.requireAuth,
+      schema: {
+        response: { 200: listImportedFoldersResponseJsonSchema } as Record<number, unknown>,
+      },
+    },
+    async (request, reply) => {
+      const rows = await db.drizzle
+        .select({ path: contents.importedFolder, count: sql<number>`count(*)::int` })
+        .from(contents)
+        .where(
+          and(
+            eq(contents.userId, request.userId),
+            eq(contents.archiveState, 'saved'),
+            isNotNull(contents.importedFolder),
+          ),
+        )
+        .groupBy(contents.importedFolder)
+        // DB의 정렬 규칙에 기대지 않는다 — 환경마다 순서가 달라진다.
+        .orderBy(sql`${contents.importedFolder} collate "C"`)
+
+      const response: ListImportedFoldersResponse = {
+        folders: rows.map((row) => ({ path: row.path!, count: row.count })),
+      }
+      return reply.status(200).send(response)
+    },
+  )
+
+  /**
    * `GET /contents` — 요청한 사용자의 콘텐츠를 저장일순으로 준다 (library.md LIB-1).
    *
    * `archiveState` 를 주면 그 보관 상태만, 생략하면 휴지통을 뺀 전체다. `sort` 는 최근순
-   * (기본)과 오래된 순이다.
+   * (기본)과 오래된 순이다. `folder` 를 주면 그 가져온 폴더의 콘텐츠만 온다 (LIB-6).
+   * 다음 페이지를 받을 때는 같은 조건을 다시 보낸다 — 커서는 위치만 담는다.
    */
   app.get(
     '/contents',
@@ -348,6 +387,7 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
             query.archiveState === undefined
               ? ne(contents.archiveState, 'trashed')
               : eq(contents.archiveState, query.archiveState),
+            query.folder === undefined ? undefined : eq(contents.importedFolder, query.folder),
             after ? afterPosition(sort, after) : undefined,
           ),
         )
