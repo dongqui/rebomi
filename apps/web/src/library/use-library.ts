@@ -97,12 +97,11 @@ export function useLibrary(client: LibraryClient, pollMs: number): Library {
   const save = useCallback(
     async (url: string) => {
       const result = await client.saveContent({ url, source: 'web' })
-      if (result.status === 'created') {
-        setItems((current) => [
-          result.content,
-          ...current.filter((item) => item.id !== result.content.id),
-        ])
-      }
+      // 새로 저장했든, 다시 저장했든, 휴지통에서 되살렸든 저장일이 지금이라 맨 위다.
+      setItems((current) => [
+        result.content,
+        ...current.filter((item) => item.id !== result.content.id),
+      ])
       return result
     },
     [client],

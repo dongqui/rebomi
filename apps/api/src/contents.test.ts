@@ -289,8 +289,8 @@ describe('POST /contents', () => {
     expect(response.statusCode).toBe(200)
     const body = createContentResponseSchema.parse(response.json())
     expect(body.status).toBe('duplicate')
-    // 기존 콘텐츠를 그대로 준다. 두 번째 요청의 URL과 출처로 덮어쓰지 않는다.
-    expect(body.content).toEqual(first.content)
+    // 기존 콘텐츠를 준다. 두 번째 요청의 URL과 출처로 덮어쓰지 않는다. 저장일만 바뀐다.
+    expect(body.content).toEqual({ ...first.content, savedAt: body.content.savedAt })
     expect(await contentCount(user.id)).toBe(1)
   })
 
@@ -581,6 +581,151 @@ describe('POST /contents', () => {
     })
   })
 
+  describe('다시 저장 (CAP-6, capture.md §5)', () => {
+    const OLD = new Date(Date.UTC(2026, 8, 1, 9))
+    const resave = (app: FastifyInstance, token: string, path: string, extra: object = {}) =>
+      save(app, token, { url: `https://example.com/${path}`, source: 'web', ...extra })
+
+    it('이미 저장한 URL을 다시 저장하면 저장일이 지금이 되어 목록 맨 위에 오고, 처음 저장한 날은 남는다', async () => {
+      const app = newApp()
+      const user = await newUser()
+      const id = await insertContent(user.id, 'again', { savedAt: OLD, firstSavedAt: OLD })
+      const newer = await insertContent(user.id, 'newer', {
+        savedAt: new Date(Date.UTC(2026, 9, 1)),
+      })
+      expect(idsOf(await listOk(app, user.token))).toEqual([newer, id])
+      const started = Date.now()
+
+      const response = await resave(app, user.token, 'again')
+
+      expect(response.statusCode).toBe(200)
+      const body = createContentResponseSchema.parse(response.json())
+      expect(body.status).toBe('duplicate')
+      expect(body.content.id).toBe(id)
+      expect(await contentCount(user.id)).toBe(2)
+      const row = await rowOf(id)
+      // DB 시계로 찍는다. 테스트를 돌리는 쪽 시계와 조금 어긋날 수 있다.
+      expect(Math.abs(row.savedAt.getTime() - started)).toBeLessThan(60_000)
+      expect(new Date(body.content.savedAt)).toEqual(row.savedAt)
+      expect(row.firstSavedAt).toEqual(OLD)
+      expect(idsOf(await listOk(app, user.token))).toEqual([id, newer])
+    })
+
+    it('새로 저장한 콘텐츠는 처음 저장한 날과 저장일이 같다', async () => {
+      const app = newApp()
+      const user = await newUser()
+
+      const { content } = await saveOk(app, user.token, 'https://example.com/first-time')
+
+      const row = await rowOf(content.id)
+      expect(row.firstSavedAt).toEqual(row.savedAt)
+    })
+
+    it('응답에 처음 저장한 날을 싣지 않는다', async () => {
+      const app = newApp()
+      const user = await newUser()
+      await insertContent(user.id, 'no-first')
+
+      const raw = JSON.parse((await resave(app, user.token, 'no-first')).body) as {
+        content: Record<string, unknown>
+      }
+
+      expect(raw.content).not.toHaveProperty('firstSavedAt')
+    })
+
+    it('휴지통에 있는 URL을 다시 저장하면 보관함으로 되살리고 restored로 응답한다', async () => {
+      const app = newApp()
+      const user = await newUser()
+      const id = await insertContent(user.id, 'revive', {
+        archiveState: 'trashed',
+        savedAt: OLD,
+        firstSavedAt: OLD,
+        title: '되살릴 글',
+        linkState: 'dead',
+        extractionLevel: 'full',
+        summaryStatus: 'done',
+        metadataStatus: 'done',
+        resurfacingIncluded: false,
+      })
+      const started = Date.now()
+
+      const response = await resave(app, user.token, 'revive?utm_source=x', { title: '다른 제목' })
+
+      expect(response.statusCode).toBe(200)
+      const body = createContentResponseSchema.parse(response.json())
+      expect(body.status).toBe('restored')
+      expect(body.content).toMatchObject({ id, archiveState: 'saved', title: '되살릴 글' })
+      expect(await contentCount(user.id)).toBe(1)
+      const row = await rowOf(id)
+      // 보관 상태와 저장일만 바뀐다. 요약을 비롯한 다른 축은 그대로다.
+      expect(row).toMatchObject({
+        archiveState: 'saved',
+        trashedAt: null,
+        firstSavedAt: OLD,
+        linkState: 'dead',
+        extractionLevel: 'full',
+        summaryStatus: 'done',
+        metadataStatus: 'done',
+        resurfacingIncluded: false,
+      })
+      expect(Math.abs(row.savedAt.getTime() - started)).toBeLessThan(60_000)
+      expect(idsOf(await listOk(app, user.token))).toEqual([id])
+      expect((await listOk(app, user.token, '?archiveState=trashed')).items).toEqual([])
+      expect((await getOne(app, user.token, id)).statusCode).toBe(200)
+    })
+
+    it('되살린 뒤 한 번 더 저장하면 duplicate다', async () => {
+      const app = newApp()
+      const user = await newUser()
+      await insertContent(user.id, 'revive-twice', { archiveState: 'trashed' })
+      await resave(app, user.token, 'revive-twice')
+
+      const body = createContentResponseSchema.parse(
+        (await resave(app, user.token, 'revive-twice')).json(),
+      )
+
+      expect(body.status).toBe('duplicate')
+    })
+
+    it('휴지통의 URL을 본문과 함께 다시 저장하면 되살리면서 본문도 받는다', async () => {
+      const app = newApp()
+      const user = await newUser()
+      const id = await insertContent(user.id, 'revive-body', { archiveState: 'trashed' })
+
+      const response = await resave(app, user.token, 'revive-body', { body: '함께 온 본문' })
+
+      const body = createContentResponseSchema.parse(response.json())
+      expect(body.status).toBe('restored')
+      expect(body.content).toMatchObject({ id, archiveState: 'saved', extractionLevel: 'full' })
+      expect(await bodyOf(id)).toBe('함께 온 본문')
+    })
+
+    it('되살리거나 다시 저장해도 잡을 더 넣지 않는다', async () => {
+      const app = newApp()
+      const user = await newUser()
+      const id = await insertContent(user.id, 'revive-nojob', { archiveState: 'trashed' })
+
+      await resave(app, user.token, 'revive-nojob')
+      await resave(app, user.token, 'revive-nojob')
+
+      expect(await queuedJobsFor(id)).toHaveLength(0)
+    })
+
+    it('다른 사용자가 휴지통에 둔 같은 URL은 건드리지 않고 내 것을 새로 만든다', async () => {
+      const app = newApp()
+      const alice = await newUser()
+      const bob = await newUser()
+      const aliceId = await insertContent(alice.id, 'shared-url', { archiveState: 'trashed' })
+      const before = await rowOf(aliceId)
+
+      const response = await resave(app, bob.token, 'shared-url')
+
+      expect(response.statusCode).toBe(201)
+      expect(createContentResponseSchema.parse(response.json()).status).toBe('created')
+      expect(await rowOf(aliceId)).toEqual(before)
+    })
+  })
+
   describe('이미 저장한 URL을 본문과 함께 다시 저장', () => {
     const BODY = '확장이 페이지에서 직접 읽은 본문이다.'
     const again = (app: FastifyInstance, token: string, path: string, extra: object) =>
@@ -596,7 +741,11 @@ describe('POST /contents', () => {
       expect(response.statusCode).toBe(200)
       const { status, content } = createContentResponseSchema.parse(response.json())
       expect(status).toBe('duplicate')
-      expect(content).toEqual({ ...first.content, extractionLevel: 'full' })
+      expect(content).toEqual({
+        ...first.content,
+        extractionLevel: 'full',
+        savedAt: content.savedAt,
+      })
       expect(await bodyOf(content.id)).toBe(BODY)
       expect(await contentCount(user.id)).toBe(1)
       expect(await queuedJobsFor(content.id)).toHaveLength(1)
@@ -640,14 +789,14 @@ describe('POST /contents', () => {
 
       const { status, content } = createContentResponseSchema.parse(response.json())
       expect(status).toBe('duplicate')
-      expect(content).toEqual(first.content)
+      expect(content).toEqual({ ...first.content, savedAt: content.savedAt })
       expect(await bodyOf(content.id)).toBe('먼저 저장한 본문')
     })
 
     it.each([
       ['본문 없이 제목만', { title: '나중 제목' }],
       ['공백뿐인 본문', { body: ' \n ', title: '나중 제목' }],
-    ])('%s 다시 저장하면 아무것도 바꾸지 않는다', async (_name, extra) => {
+    ])('%s 다시 저장하면 저장일 말고는 아무것도 바꾸지 않는다', async (_name, extra) => {
       const app = newApp()
       const user = await newUser()
       const first = await saveOk(app, user.token, 'https://example.com/untouched')
@@ -655,7 +804,7 @@ describe('POST /contents', () => {
       const response = await again(app, user.token, 'untouched', extra)
 
       const { content } = createContentResponseSchema.parse(response.json())
-      expect(content).toEqual(first.content)
+      expect(content).toEqual({ ...first.content, savedAt: content.savedAt })
       expect(await bodyOf(content.id)).toBeNull()
     })
 

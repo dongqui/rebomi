@@ -34,6 +34,7 @@ export type AppCopy = {
     close: string
     created: string
     duplicate: string
+    restored: string
     empty: string
     invalid: string
     failed: string
@@ -103,7 +104,8 @@ const ko: AppCopy = {
     save: '저장',
     close: '닫기',
     created: '저장했어요.',
-    duplicate: '이미 저장한 링크예요.',
+    duplicate: '이미 저장한 링크예요. 맨 위로 올렸어요.',
+    restored: '휴지통에 있던 링크를 되살렸어요.',
     empty: '주소를 입력해 주세요.',
     invalid: 'http 또는 https 주소만 저장할 수 있어요.',
     failed: '저장하지 못했어요. 다시 시도해 주세요.',
@@ -174,7 +176,8 @@ const en: AppCopy = {
     save: 'Save',
     close: 'Close',
     created: 'Saved.',
-    duplicate: 'You’ve already saved this link.',
+    duplicate: 'You’ve already saved this link. Moved it to the top.',
+    restored: 'Restored this link from the trash.',
     empty: 'Enter a URL.',
     invalid: 'Only http or https URLs can be saved.',
     failed: 'We couldn’t save that. Please try again.',

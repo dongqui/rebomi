@@ -188,9 +188,12 @@ describe('직렬화용 JSON 스키마', () => {
 })
 
 describe('createContentResponseSchema', () => {
-  it.each(['created', 'duplicate'] as const)('status "%s" 와 콘텐츠를 받아들인다', (status) => {
-    expect(createContentResponseSchema.parse({ status, content })).toEqual({ status, content })
-  })
+  it.each(['created', 'duplicate', 'restored'] as const)(
+    'status "%s" 와 콘텐츠를 받아들인다',
+    (status) => {
+      expect(createContentResponseSchema.parse({ status, content })).toEqual({ status, content })
+    },
+  )
 
   it('모르는 status와 콘텐츠 없는 응답을 거부한다', () => {
     expect(createContentResponseSchema.safeParse({ status: 'updated', content }).success).toBe(

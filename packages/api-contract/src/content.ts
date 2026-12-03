@@ -94,11 +94,18 @@ export type CreateContentRequest = z.infer<typeof createContentRequestSchema>
  * 콘텐츠 저장 응답.
  *
  * 중복은 오류가 아니다 — 이미 저장한 URL이면 새로 만들지 않고 기존 콘텐츠를 돌려준다.
- * HTTP 상태는 `created` 일 때 201, `duplicate` 일 때 200이다.
+ * 그 콘텐츠의 저장일은 지금이 된다 (capture.md §5).
+ *
+ * - `created`: 새로 저장했다. HTTP 201.
+ * - `duplicate`: 보관함에 이미 있었다. HTTP 200.
+ * - `restored`: 휴지통에 있던 것을 보관함으로 되살렸다. HTTP 200.
  */
+export const createContentStatusSchema = z.enum(['created', 'duplicate', 'restored'])
+export type CreateContentStatus = z.infer<typeof createContentStatusSchema>
+
 export const createContentResponseSchema = z.object({
-  status: z.enum(['created', 'duplicate']),
-  /** `duplicate` 이면 이미 있던 콘텐츠다. */
+  status: createContentStatusSchema,
+  /** `created` 가 아니면 이미 있던 콘텐츠다. */
   content: contentSchema,
 })
 

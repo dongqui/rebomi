@@ -1,5 +1,10 @@
 import { ApiError, type ApiClient } from '@rebomi/api-client'
-import { ERROR_CODES, type Content, type ExtractionLevel } from '@rebomi/api-contract'
+import {
+  ERROR_CODES,
+  type Content,
+  type CreateContentStatus,
+  type ExtractionLevel,
+} from '@rebomi/api-contract'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useSession } from '../auth/session.js'
 import type { ObservableTokenStore } from '../auth/token-store.js'
@@ -19,6 +24,13 @@ const sub: CSSProperties = { margin: '0.25rem 0 0', fontSize: '0.75rem', color: 
 const button: CSSProperties = { marginTop: '0.75rem', font: 'inherit', fontSize: '0.875rem' }
 
 /** 추출 수준의 표기. 웹(`apps/web/src/library/labels.ts`)과 같다. */
+/** 저장 결과. 새로 저장 / 이미 저장함 / 휴지통에서 되살림을 구분해 알린다 (capture.md §5). */
+const SAVED_LABEL: Record<CreateContentStatus, string> = {
+  created: '저장했습니다',
+  duplicate: '이미 저장한 페이지예요. 맨 위로 올렸어요.',
+  restored: '휴지통에 있던 페이지를 되살렸어요.',
+}
+
 const EXTRACTION_LABEL: Record<ExtractionLevel, string> = {
   full: '본문',
   partial: '일부',
@@ -74,7 +86,7 @@ export function Popup({ client, tokens, openLogin, capture }: Props) {
 }
 
 type Outcome =
-  | { kind: 'saved'; duplicate: boolean; content: Content }
+  | { kind: 'saved'; status: CreateContentStatus; content: Content }
   | { kind: 'unsupported' }
   | { kind: 'failed'; code: string }
 
@@ -87,7 +99,7 @@ async function save(
     if (captured.kind === 'unsupported') return { kind: 'unsupported' }
 
     const response = await client.saveContent(toSaveRequest(captured))
-    return { kind: 'saved', duplicate: response.status === 'duplicate', content: response.content }
+    return { kind: 'saved', status: response.status, content: response.content }
   } catch (error) {
     return { kind: 'failed', code: error instanceof ApiError ? error.code : 'UNKNOWN' }
   }
@@ -154,7 +166,7 @@ function SavePage({ client, capture }: Pick<Props, 'client' | 'capture'>) {
   return (
     <>
       <p style={{ ...text, fontWeight: 600 }}>
-        {outcome.duplicate ? '이미 저장한 페이지입니다' : '저장했습니다'}
+        {SAVED_LABEL[outcome.status]}
       </p>
       <p style={{ ...text, marginTop: '0.25rem', overflowWrap: 'anywhere' }}>
         {content.title ?? content.url}

@@ -542,6 +542,16 @@ describe('saveContent()', () => {
     expect(result.content.id).toBe(CONTENT.id)
   })
 
+  it('휴지통에서 되살린 응답(200)은 status restored로 돌려준다', async () => {
+    stubFetch(() => Promise.resolve(json({ status: 'restored', content: CONTENT }, 200)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    const result = await client.saveContent({ url: 'https://example.com/a', source: 'web' })
+
+    expect(result.status).toBe('restored')
+    expect(result.content.id).toBe(CONTENT.id)
+  })
+
   it('검증 실패(400)는 VALIDATION_FAILED 코드의 ApiError로 던진다', async () => {
     stubFetch(() =>
       Promise.resolve(
