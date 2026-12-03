@@ -12,6 +12,7 @@ import {
   saveNoteRequestSchema,
   type BulkTrashResponse,
   type Content,
+  type ExtractionLevel,
   type ContentListSort,
   type CreateContentResponse,
   type EmptyTrashResponse,
@@ -125,7 +126,8 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
    * 나중에 한다. 이미 저장한 URL이면 새로 만들지 않고 기존 콘텐츠를 `duplicate` 로 준다.
    *
    * 저장하는 쪽이 제목·설명·본문·대표 이미지를 함께 보내면 그 값을 넣는다. 본문은
-   * `content_bodies` 에 저장하고 응답에는 싣지 않는다.
+   * `content_bodies` 에 저장하고 응답에는 싣지 않는다. 본문 대신 공유 텍스트가 오면 같은
+   * 자리에 저장하고 추출 수준을 `partial` 로 둔다 (CAP-3, CAP-4).
    */
   app.post(
     '/contents',
@@ -165,7 +167,13 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
         description: textOrNull(body.description),
         imageUrl: body.imageUrl ?? null,
         body: textOrNull(body.body),
+        sharedText: textOrNull(body.sharedText),
       }
+      // 확보한 글과 그에 따른 추출 수준 (capture.md §5 본문 추출 우선순위). 본문이 공유
+      // 텍스트를 이긴다.
+      const text = sent.body ?? sent.sharedText
+      const level: ExtractionLevel =
+        sent.body !== null ? 'full' : sent.sharedText !== null ? 'partial' : 'metadata_only'
 
       const created = await db.transaction(async (tx) => {
         // 중복 판정은 DB의 유일 제약에 맡긴다. 먼저 조회하고 넣으면 동시에 온 두 요청이
@@ -182,7 +190,7 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
             description: sent.description,
             imageUrl: sent.imageUrl,
             // 추출 수준은 본문을 얼마나 확보했는지다 (architecture.md §4).
-            extractionLevel: sent.body === null ? 'metadata_only' : 'full',
+            extractionLevel: level,
             // 직접 저장한 콘텐츠는 재노출 대상이다 (resurfacing.md §5).
             resurfacingIncluded: true,
           })
@@ -190,8 +198,8 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
           .returning()
         if (!row) return null
 
-        if (sent.body !== null) {
-          await tx.drizzle.insert(contentBodies).values({ contentId: row.id, text: sent.body })
+        if (text !== null) {
+          await tx.drizzle.insert(contentBodies).values({ contentId: row.id, text })
         }
         // 본문이 있어도 잡은 넣는다. 가져올지 말지는 워커가 정한다.
         await jobs.enqueueContentProcess(tx, { contentId: row.id })
@@ -208,7 +216,6 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
       // 이미 저장한 URL이다. 새로 만들지 않고 저장일을 지금으로 바꿔 목록 맨 위로 올린다.
       // 휴지통에 있었으면 보관함으로 되살린다. 처음 저장한 날과 요약을 비롯한 다른 축은
       // 그대로다 (capture.md §5, 2026-11-30 결정).
-      const sentBody = sent.body
       const again = await db.transaction(async (tx) => {
         // 행을 잠그고 읽는다 — 되살렸는지는 바꾸기 전의 보관 상태로만 알 수 있고, 그 사이
         // 다른 요청이 상태를 바꾸면 안 된다.
@@ -219,14 +226,17 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
           .for('update')
         if (!before) throw new Error('중복으로 판정된 콘텐츠를 찾을 수 없습니다')
 
-        // 본문이 왔고 기존에 본문이 없으면 그 본문을 받는다. 본문이 이미 있으면 본문과
+        // 글이 왔고 기존보다 추출 수준이 높으면 그 글을 받는다: 본문은 "메타데이터만"과
+        // "일부"를, 공유 텍스트는 "메타데이터만"을 올린다. 같거나 낮으면 글과
         // 제목·설명·이미지는 바꾸지 않는다.
-        if (sentBody !== null) {
+        if (text !== null) {
+          const lower: ExtractionLevel[] =
+            level === 'full' ? ['metadata_only', 'partial'] : ['metadata_only']
           // 조건을 UPDATE에 둔다 — 먼저 읽고 판단하면 그 사이 워커가 본문을 넣을 수 있다.
           const [upgraded] = await tx.drizzle
             .update(contents)
             .set({
-              extractionLevel: 'full',
+              extractionLevel: level,
               // 제목·설명·이미지는 비어 있는 것만 채운다.
               title: sql`coalesce(${contents.title}, ${sent.title})`,
               description: sql`coalesce(${contents.description}, ${sent.description})`,
@@ -234,13 +244,17 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
               // "본문 없음"이던 요약 상태는 본문이 생겼으니 다시 대기로 돌린다.
               summaryStatus: sql`case when ${contents.summaryStatus} = 'no_content' then 'pending' else ${contents.summaryStatus} end`,
             })
-            .where(and(mine, eq(contents.extractionLevel, 'metadata_only')))
+            .where(and(mine, inArray(contents.extractionLevel, lower)))
             .returning({ id: contents.id })
           if (upgraded) {
             await tx.drizzle
               .insert(contentBodies)
-              .values({ contentId: upgraded.id, text: sentBody })
-              .onConflictDoNothing({ target: contentBodies.contentId })
+              .values({ contentId: upgraded.id, text })
+              // "일부"에서 "본문"으로 올릴 때는 공유 텍스트가 이미 있다. 본문으로 바꾼다.
+              .onConflictDoUpdate({
+                target: contentBodies.contentId,
+                set: { text, extractedAt: sql`now()` },
+              })
           }
         }
 

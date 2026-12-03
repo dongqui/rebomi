@@ -33,6 +33,7 @@ export type ContentProcessHandler = (
  * | 결과 | extraction_level | metadata_status | summary_status |
  * | --- | --- | --- | --- |
  * | 본문이 이미 있음 (가져오지 않는다) | 그대로 | done | 그대로 |
+ * | 공유 텍스트만 있음 (`partial`) — 제목·설명·이미지만 가져온다 | 그대로 | done, 못 가져오면 failed | 그대로 |
  * | 본문 추출됨 | full | done | 그대로(pending) |
  * | 본문 없음 | 그대로 | done | no_content |
  * | 영구 오류·재시도 소진 | 그대로 | failed | no_content |
@@ -47,13 +48,18 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
   const pending = (contentId: string) =>
     and(eq(contents.id, contentId), eq(contents.metadataStatus, 'pending'))
 
+  /**
+   * 요약할 글이 없으면 "본문 없음"으로 둔다. 글이 있는 콘텐츠(본문·공유 텍스트)와 이미
+   * 요약이 진행된 행은 건드리지 않는다.
+   */
+  const noContentUnlessText = sql`case when ${contents.summaryStatus} = 'pending' and ${contents.extractionLevel} = 'metadata_only' then 'no_content' else ${contents.summaryStatus} end`
+
   async function markFailed(contentId: string): Promise<void> {
     await db.drizzle
       .update(contents)
       .set({
         metadataStatus: 'failed',
-        // 본문을 얻지 못했으니 요약할 것이 없다. 이미 본문이 있어 요약이 진행된 행은 두지 않는다.
-        summaryStatus: sql`case when ${contents.summaryStatus} = 'pending' then 'no_content' else ${contents.summaryStatus} end`,
+        summaryStatus: noContentUnlessText,
       })
       .where(pending(contentId))
   }
@@ -63,7 +69,17 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
     await db.drizzle.update(contents).set({ metadataStatus: 'done' }).where(pending(contentId))
   }
 
-  async function markDone(contentId: string, page: ExtractedPage): Promise<void> {
+  /**
+   * `keepText` 는 저장한 쪽이 보낸 공유 텍스트가 있다는 뜻이다. 그때는 제목·설명·이미지만
+   * 채우고 글과 추출 수준은 그대로 둔다.
+   */
+  async function markDone(
+    contentId: string,
+    page: ExtractedPage,
+    keepText: boolean,
+  ): Promise<void> {
+    const bodyText = keepText ? null : page.bodyText
+
     await db.transaction(async (tx) => {
       const base = {
         metadataStatus: 'done' as const,
@@ -76,10 +92,10 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
       const updated = await tx.drizzle
         .update(contents)
         .set(
-          page.bodyText === null
+          bodyText === null
             ? {
                 ...base,
-                summaryStatus: sql`case when ${contents.summaryStatus} = 'pending' then 'no_content' else ${contents.summaryStatus} end`,
+                summaryStatus: noContentUnlessText,
               }
             : { ...base, extractionLevel: 'full' as const },
         )
@@ -87,11 +103,11 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
         .returning({ id: contents.id })
 
       // 그 사이 지워졌거나 다른 잡이 끝냈으면 본문을 넣지 않는다.
-      if (updated.length === 0 || page.bodyText === null) return
+      if (updated.length === 0 || bodyText === null) return
 
       await tx.drizzle
         .insert(contentBodies)
-        .values({ contentId, text: page.bodyText })
+        .values({ contentId, text: bodyText })
         .onConflictDoNothing({ target: contentBodies.contentId })
     })
   }
@@ -129,11 +145,16 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
 
     // 저장한 쪽(확장·모바일)이 본문을 보냈다. 서버가 가져오면 로그인 화면이나 다른 내용이
     // 나올 수 있으므로 요청하지 않는다 — 제목·설명·이미지가 비어 있어도 그대로 둔다.
-    if (content.extractionLevel !== 'metadata_only') {
+    if (content.extractionLevel === 'full') {
       await markCaptured(contentId)
       log('worker: content-process done', { contentId, hasBody: true, fetched: false })
       return
     }
+
+    // 공유 텍스트만 온 콘텐츠(`partial`)는 제목·설명·이미지가 대개 비어 있다. 그것만
+    // 가져오고, 서버가 뽑은 본문으로 공유 텍스트를 바꾸지 않는다 — 앱에서 공유한 글은
+    // 서버가 가져오면 로그인 화면이 나오는 곳(Reddit, X)이 많다.
+    const keepText = content.extractionLevel === 'partial'
 
     let page: FetchedPage
     try {
@@ -155,7 +176,10 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
     }
 
     const extracted = extractPage(page.html, page.url)
-    await markDone(contentId, extracted)
-    log('worker: content-process done', { contentId, hasBody: extracted.bodyText !== null })
+    await markDone(contentId, extracted, keepText)
+    log('worker: content-process done', {
+      contentId,
+      hasBody: keepText || extracted.bodyText !== null,
+    })
   }
 }

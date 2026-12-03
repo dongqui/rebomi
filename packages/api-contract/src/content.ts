@@ -62,6 +62,7 @@ export const CONTENT_SAVE_LIMITS = {
   description: 2_000,
   imageUrl: 2_048,
   body: 200_000,
+  sharedText: 20_000,
 } as const
 
 /**
@@ -72,6 +73,9 @@ export const CONTENT_SAVE_LIMITS = {
  *
  * `title`·`description`·`body`·`imageUrl` 은 저장하는 쪽이 페이지를 직접 볼 수 있을 때
  * 함께 보낸다(확장, 모바일 공유). 없으면 서버가 나중에 가져온다.
+ *
+ * 페이지를 볼 수 없고 다른 앱이 공유로 넘긴 글만 있으면 `sharedText` 로 보낸다(모바일 앱
+ * 공유). 그 콘텐츠의 추출 수준은 `partial` 이다. `body` 가 함께 오면 `body` 가 이긴다.
  */
 export const createContentRequestSchema = z.object({
   url: z.string().min(1).max(2048),
@@ -81,6 +85,11 @@ export const createContentRequestSchema = z.object({
   description: z.string().max(CONTENT_SAVE_LIMITS.description).optional(),
   /** 본문 텍스트. 공백뿐이면 서버는 본문이 없는 것으로 본다. 응답에는 실리지 않는다. */
   body: z.string().max(CONTENT_SAVE_LIMITS.body).optional(),
+  /**
+   * 다른 앱이 공유로 넘긴 글(주소를 뺀 나머지). 페이지의 본문 전체가 아니다. 공백뿐이면
+   * 없는 것으로 본다. 응답에는 실리지 않는다.
+   */
+  sharedText: z.string().max(CONTENT_SAVE_LIMITS.sharedText).optional(),
   /** 대표 이미지. 절대 http(s) 주소만 받는다. */
   imageUrl: z
     .url({ protocol: /^https?$/ })

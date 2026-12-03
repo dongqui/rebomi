@@ -396,3 +396,58 @@ describe('저장한 쪽이 본문을 보낸 콘텐츠 (capture.md §5 본문 추
     expect(content).toMatchObject({ title: '다시 만나는 글', extractionLevel: 'full' })
   })
 })
+
+describe('공유 텍스트와 함께 저장한 콘텐츠 — 추출 수준 "일부" (capture.md §5 2순위)', () => {
+  const SHARED = '앱에서 공유로 넘어온 글'
+
+  /** 모바일 앱 공유가 공유 텍스트와 함께 저장한 것과 같은 상태를 만든다. */
+  async function saveShared(
+    path: string,
+    values: Partial<typeof contents.$inferInsert> = {},
+  ): Promise<string> {
+    const id = await saveContent(server.url(path), { extractionLevel: 'partial', ...values })
+    await db.drizzle.insert(contentBodies).values({ contentId: id, text: SHARED })
+    return id
+  }
+
+  it('제목·설명·이미지는 가져와 채우고, 글과 추출 수준은 그대로 둔다', async () => {
+    await start()
+    server.on('/shared', (_request, response) => html(response, ARTICLE_HTML))
+    const id = await saveShared('/shared')
+
+    const content = await processed(id)
+
+    expect(server.hits('/shared')).toBe(1)
+    expect(content).toMatchObject({
+      title: '다시 만나는 글',
+      extractionLevel: 'partial',
+      metadataStatus: 'done',
+      // 공유 텍스트가 있으니 요약 대상이다.
+      summaryStatus: 'pending',
+    })
+    expect(content.imageUrl).not.toBeNull()
+    expect(await bodyOf(id)).toBe(SHARED)
+  })
+
+  it('저장한 쪽이 보낸 제목은 덮어쓰지 않는다', async () => {
+    await start()
+    server.on('/shared-titled', (_request, response) => html(response, ARTICLE_HTML))
+    const id = await saveShared('/shared-titled', { title: '공유할 때 온 제목' })
+
+    expect((await processed(id)).title).toBe('공유할 때 온 제목')
+  })
+
+  it('페이지를 가져오지 못해도 글과 추출 수준, 요약 대상 여부는 그대로다', async () => {
+    await start()
+    const id = await saveShared('/missing')
+
+    const content = await processed(id)
+
+    expect(content).toMatchObject({
+      extractionLevel: 'partial',
+      metadataStatus: 'failed',
+      summaryStatus: 'pending',
+    })
+    expect(await bodyOf(id)).toBe(SHARED)
+  })
+})

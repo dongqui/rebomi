@@ -123,6 +123,8 @@ describe('createContentRequestSchema', () => {
         description: 2_000,
         imageUrl: 2_048,
         body: 200_000,
+        // 워커에는 없는 값이다. 공유 텍스트는 저장하는 쪽만 보낸다.
+        sharedText: 20_000,
       })
     })
 
@@ -333,5 +335,24 @@ describe('saveNoteRequestSchema (LIB-5)', () => {
     const without: Record<string, unknown> = { ...content }
     delete without.note
     expect(contentSchema.safeParse(without).success).toBe(false)
+  })
+})
+
+describe('createContentRequestSchema — 공유 텍스트 (CAP-3, CAP-4)', () => {
+  const base = { url: 'https://example.com/a', source: 'mobile' }
+
+  it('공유 텍스트를 받는다', () => {
+    expect(createContentRequestSchema.parse({ ...base, sharedText: '공유된 글' })).toEqual({
+      ...base,
+      sharedText: '공유된 글',
+    })
+  })
+
+  it('상한까지 받고 넘으면 거부한다', () => {
+    const max = 'a'.repeat(CONTENT_SAVE_LIMITS.sharedText)
+    expect(createContentRequestSchema.safeParse({ ...base, sharedText: max }).success).toBe(true)
+    expect(createContentRequestSchema.safeParse({ ...base, sharedText: `${max}a` }).success).toBe(
+      false,
+    )
   })
 })
