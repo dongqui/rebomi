@@ -8,6 +8,7 @@ import {
   createContentRequestSchema,
   createContentResponseJsonSchema,
   createContentResponseSchema,
+  emptyTrashResponseSchema,
   listContentsQuerySchema,
   listContentsResponseJsonSchema,
   listContentsResponseSchema,
@@ -258,5 +259,20 @@ describe('listContentsQuerySchema — 보관 상태와 정렬 (LIB-1)', () => {
 describe('에러 코드', () => {
   it('상태 전이 에러 코드는 없다 — 보관함과 휴지통 사이에는 막을 전이가 없다', () => {
     expect(ERROR_CODES).not.toHaveProperty('INVALID_STATE_TRANSITION')
+  })
+})
+
+describe('emptyTrashResponseSchema (LIB-9)', () => {
+  it('지운 개수를 받는다', () => {
+    expect(emptyTrashResponseSchema.parse({ deleted: 0 })).toEqual({ deleted: 0 })
+    expect(emptyTrashResponseSchema.parse({ deleted: 12 })).toEqual({ deleted: 12 })
+  })
+
+  it.each([{}, { deleted: -1 }, { deleted: 1.5 }, { deleted: '3' }])('%j 를 거부한다', (value) => {
+    expect(emptyTrashResponseSchema.safeParse(value).success).toBe(false)
+  })
+
+  it('휴지통에 있지 않은 콘텐츠를 지우려 할 때의 에러 코드가 있다', () => {
+    expect(ERROR_CODES.NOT_IN_TRASH).toBe('NOT_IN_TRASH')
   })
 })

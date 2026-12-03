@@ -164,6 +164,14 @@ export const listContentsResponseSchema = z.object({
 
 export type ListContentsResponse = z.infer<typeof listContentsResponseSchema>
 
+/** 휴지통 비우기의 응답. 완전히 지운 콘텐츠의 수다 (library.md LIB-9). */
+export const emptyTrashResponseSchema = z.object({
+  deleted: z.number().int().min(0),
+})
+
+export type EmptyTrashResponse = z.infer<typeof emptyTrashResponseSchema>
+
 export const contentJsonSchema = toResponseJsonSchema(contentSchema)
+export const emptyTrashResponseJsonSchema = toResponseJsonSchema(emptyTrashResponseSchema)
 export const createContentResponseJsonSchema = toResponseJsonSchema(createContentResponseSchema)
 export const listContentsResponseJsonSchema = toResponseJsonSchema(listContentsResponseSchema)

@@ -11,14 +11,14 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 
 | 경로 | 역할 | 기술 | 현재 상태 |
 | --- | --- | --- | --- |
-| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
+| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
 | `apps/worker` | 잡 컨슈머 + 스케줄러 | pg-boss 12, @mozilla/readability, linkedom | **구현됨(범위 작음).** `content-process` 큐를 소비해 페이지를 가져오고 제목·설명·이미지·본문을 채운다(§5). `noop` 큐와 1분 주기 스케줄. 요약·임베딩·링크 생존 확인·재노출 잡은 없음 |
 | `apps/web` | 웹 앱 | Next.js 16 (App Router), React 19 | **구현됨(범위 작음).** `/`는 누구에게나 보이는 대기 명단 랜딩이다(§8). 랜딩의 설문 응답을 받는 서버 경로 `/api/waitlist/responses/:id`가 있다(§8). 로그인 화면(`/login`, Google·Apple)과 세션 유지·로그아웃(§3). 모바일 앱의 로그인을 중계하는 경로 `/login/app/start`·`/login/app/return`이 있다(§3). 로그인해야 보이는 `/app`은 디자인(RebomiWeb)의 틀을 갖는다: 넓은 화면은 사이드바, 860px 이하는 상단 바, 상단의 검색창과 "링크 저장"(대화상자), 설정 자리의 메뉴(테마·로그아웃). 홈은 최근 저장 목록과 첫 사용 안내다(§5). 검색 화면(`/app/search`)은 키워드 검색 결과와 결과에서의 삭제·삭제 되돌리기다(§5). 재노출 카드, 보관함·정리·휴지통·설정 화면, 자세히 보기, 정렬, 요약 표시는 없음. 스타일은 Tailwind CSS 4이고 랜딩과 `/app`에 적용돼 있다 — 로그인 화면은 토큰의 배경·글꼴만 따른다. 화면 언어(ko/en)는 `/app`·`/login`에서 요청의 `Accept-Language`로 정하고(랜딩은 영어 고정), 테마는 `/app`에서 고른 값(기기 설정·라이트·다크)을 브라우저에 저장해 `<html data-theme>`로 적용한다(랜딩은 늘 기기 설정). 토큰은 `light-dark()`로 한 번만 정의한다(`apps/web/src/app/globals.css`) |
 | `apps/extension` | Chrome 확장 | Vite 8 + @crxjs/vite-plugin, MV3, React 19 | **원클릭 저장.** 팝업을 열면 웹 로그인을 재사용해(§3) 지금 탭의 제목·설명·대표 이미지·본문을 뽑아 저장하고 결과와 추출 수준을 보인다(§5). 권한은 `activeTab`·`scripting`과 API 오리진. background·상시 content script·단축키·우클릭 메뉴 없음 |
 | `apps/mobile` | iOS·Android | Expo SDK 58, React Native 0.88, expo-router | **로그인만.** 로그인 화면(디자인 RebomiLogin, Google·Apple — 시스템 브라우저 창에서 웹을 거친다), 세션 유지·로그아웃(§3). 로그인한 뒤에는 자리만 있는 화면 하나다. 화면은 `app/`(expo-router), 로직은 `src/`. 밝은/어두운 화면과 한국어/영어는 기기 설정을 따른다. 네이티브 프로젝트(`android/`·`ios/`)는 저장소에 두지 않고 `expo prebuild`로 만든다 — 앱 식별자 `app.rebomi`, 딥링크 scheme `rebomi`. Expo Go가 아니라 개발 빌드(`expo-dev-client`)로 띄운다. 홈·탭, 공유 수신(Share Extension·Share Intent), 푸시 없음. Android 에뮬레이터에서만 확인했다 — iOS는 빌드해 보지 않았다 |
 | `apps/e2e` | 연결 테스트 | Vitest | **구현됨(범위 작음).** 실제 api + worker + Postgres를 한 프로세스에 띄워 저장 → 목록(처리 중) → 워커 처리 → 목록(완료·추출 수준)을 `api-client`로 확인하는 테스트와, 본문과 함께 저장하면 워커가 페이지를 요청하지 않고 완료하는지 확인하는 테스트, 저장 → 보관 → 삭제 → 휴지통 목록 → 복구를 확인하는 테스트. 배포되지 않는다. api·worker는 이를 위해 `buildApp`·`startJobQueue`(api), `startWorker`·처리 핸들러(worker)를 패키지 입구로 내보낸다. 브라우저 E2E는 없음 |
 | `packages/api-contract` | 요청·응답 Zod 스키마 | Zod 4 | **구현됨(범위 작음).** health 응답, 공통 에러 코드·에러 바디, 로그인·갱신·로그아웃 계약, 콘텐츠·저장 요청/응답·목록 쿼리/응답 스키마, 검색 요청/응답(매칭 근거 포함) 스키마, 대기 명단 설문 응답 저장 요청과 답의 고정 키 |
-| `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `saveContent()`, `listContents()`, `getContent()`, `trashContent()`·`restoreContent()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
+| `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `saveContent()`, `listContents()`, `getContent()`, `trashContent()`·`restoreContent()`, `deleteContent()`·`emptyTrash()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
 | `packages/core` | 순수 도메인 로직 | — | **구현됨(범위 작음).** `normalizeUrl`(트래킹 파라미터 제거·정규화), `domainOf`, 큐 이름(`QUEUES`)·잡 페이로드 타입·재시도 정책(`CONTENT_PROCESS_RETRY`) |
 | `packages/db` | Drizzle 스키마·마이그레이션 | Drizzle 0.45, pg | **골격만.** `users(id, email, created_at)`, `auth_identities`·`refresh_tokens`(§3), `contents`·`content_bodies`(§4), `waitlist_responses`(§8) 테이블, 키워드 검색용 PGroonga 인덱스 2개(§5), PGroonga·pgvector 확장 활성화 |
 | `packages/config` | tsconfig·eslint·prettier 공유 | — | 구현됨 |
@@ -159,7 +159,7 @@ mobile ────┘                                  │ └→ core
 | 보관함 → 휴지통 | 사용자의 삭제 액션(구현됨). 삭제한 시각을 남긴다 |
 | 휴지통 → 보관함 | 삭제 복구(구현됨) |
 
-두지 않는 전이: 시간 경과에 따른 전이(휴지통 → 영구 삭제. 2026-11-25 결정). 휴지통의 콘텐츠는 사용자가 하나씩 또는 휴지통 비우기로 완전히 지운다(library LIB-9, 2026-11-30 결정. 구현 전). 보관 상태를 바꿔도 다른 축은 바뀌지 않는다.
+두지 않는 전이: 시간 경과에 따른 전이(휴지통 → 영구 삭제. 2026-11-25 결정). 휴지통의 콘텐츠는 사용자가 하나씩 또는 휴지통 비우기로 완전히 지운다(library LIB-9, 2026-11-30 결정. API 구현됨, 화면은 구현 전). 보관 상태를 바꿔도 다른 축은 바뀌지 않는다.
 
 추출 수준과 처리 상태의 전이:
 
@@ -206,6 +206,10 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - **삭제·복구 API (`POST /contents/:id/trash` · `/restore`, 구현됨):** 본문 없이 부르고 바뀐 콘텐츠를 받는다. 상태 값을 직접 지정하는 요청은 없다. 전이는 §4의 표를 따른다. 보관 API(`/archive`)는 없앴다(2026-11-30 결정).
   - **같은 요청의 반복은 오류가 아니다.** 이미 휴지통인 것을 삭제, 휴지통이 아닌 것을 복구하면 바꾸지 않고 200으로 지금의 콘텐츠를 준다(삭제한 시각도 그대로다). 응답을 받지 못해 다시 보내도 안전하다.
   - **허용하지 않는 전이는 없다.** 상태가 둘뿐이라 에러 코드 `INVALID_STATE_TRANSITION`도 계약에서 지웠다.
+- **완전 삭제 API (구현됨, library LIB-9):** `DELETE /contents/:id`는 휴지통의 콘텐츠 하나를 지우고 204를 준다. `DELETE /contents/trash`는 요청한 사용자의 휴지통 전부를 지우고 `{ deleted: 개수 }`를 준다. 본문(`content_bodies`)은 참조 제약으로 함께 지워진다 — 요약·메모처럼 콘텐츠에 딸린 것을 새로 만들 때도 같은 제약을 둔다.
+  - **휴지통에 있는 것만 지운다.** 보관함의 콘텐츠면 409 `NOT_IN_TRASH`이고 지워지지 않는다 — 먼저 삭제(휴지통)를 거친다. 조건을 DELETE 문에 두어, 그 사이 복구된 콘텐츠를 지우지 않는다. 없거나 남의 콘텐츠는 404이고, 이미 지운 것을 다시 지워도 404다.
+  - **지운 뒤 같은 URL을 저장하면 새 콘텐츠다.** 처음 저장한 날도 새로 시작한다. 큐에 남은 잡은 콘텐츠가 없으면 워커가 그냥 끝낸다.
+  - 되돌릴 수 없으므로 확인은 부르는 화면이 받는다. 브라우저가 보낼 수 있게 CORS 허용 메서드에 `DELETE`가 있다.
   - 없는 ID와 남의 콘텐츠는 단건 조회와 같게 404다. 단, 자기 휴지통의 콘텐츠는 이 경로들로 다룰 수 있다.
   - 판정은 조건을 건 UPDATE 한 번이다 — 읽고 나서 바꾸지 않으므로 동시에 온 요청이 서로를 덮어쓰지 않는다.
 - **웹의 처리 상태 갱신 (`apps/web/src/library/`):** 저장은 즉시 응답하고 처리는 워커가 나중에 하므로, 웹은 처리 중(`metadataStatus: pending`)인 항목만 3초마다 단건 조회로 다시 확인한다. 처리 중인 항목이 없거나 탭이 숨겨져 있으면 묻지 않는다. 확인에 실패하면 항목을 그대로 두고 다음 차례에 다시 묻고, 404면 목록에서 뺀다. 서버가 변경을 밀어 주는 방식(SSE·웹소켓)은 쓰지 않는다. 목록은 첫 페이지 50개와 "더 보기"다. 목록 상태는 `/app` 레이아웃의 `LibraryProvider`에 있어, 앱 틀의 링크 저장 결과가 홈 목록에 바로 나타난다.

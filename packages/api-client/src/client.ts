@@ -4,6 +4,7 @@ import {
   apiErrorBodySchema,
   contentSchema,
   createContentResponseSchema,
+  emptyTrashResponseSchema,
   healthResponseSchema,
   listContentsResponseSchema,
   loginResponseSchema,
@@ -14,6 +15,7 @@ import {
   type Content,
   type CreateContentRequest,
   type CreateContentResponse,
+  type EmptyTrashResponse,
   type SaveWaitlistResponseRequest,
   type HealthResponse,
   type ListContentsQuery,
@@ -116,6 +118,15 @@ export type ApiClient = {
    */
   restoreContent(id: string): Promise<Content>
   /**
+   * 휴지통의 콘텐츠를 완전히 지운다. 본문·요약도 함께 지워지고 되돌릴 수 없다.
+   *
+   * 휴지통에 있지 않으면 `NOT_IN_TRASH`(먼저 `trashContent` 로 삭제한다), 없거나 내 것이
+   * 아니면 `NOT_FOUND` 코드의 `ApiError` 를 던진다.
+   */
+  deleteContent(id: string): Promise<void>
+  /** 내 휴지통의 콘텐츠를 모두 완전히 지운다. 지운 개수를 돌려준다. 되돌릴 수 없다. */
+  emptyTrash(): Promise<EmptyTrashResponse>
+  /**
    * 내 콘텐츠를 키워드로 찾는다. 검색어를 공백으로 나눈 단어가 모두 들어 있는 콘텐츠가
    * 관련도순으로 온다. 대상은 제목, 주소·도메인, 설명, 본문이고 휴지통은 빠진다.
    *
@@ -139,7 +150,7 @@ export type ApiClient = {
 }
 
 type RequestInitLike = {
-  method?: 'GET' | 'POST' | 'PUT'
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   body?: unknown
   /** 액세스 토큰을 붙이고, 만료됐으면 갱신 후 다시 보낸다. */
   authenticated?: boolean
@@ -393,6 +404,16 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     // 검색어는 주소가 아니라 본문으로 보낸다 — 주소는 서버 로그에 남는다.
     searchContents: (body) =>
       request('/search', searchResponseSchema, { method: 'POST', body, authenticated: true }),
+    deleteContent: (id) =>
+      request(`/contents/${encodeURIComponent(id)}`, null, {
+        method: 'DELETE',
+        authenticated: true,
+      }),
+    emptyTrash: () =>
+      request('/contents/trash', emptyTrashResponseSchema, {
+        method: 'DELETE',
+        authenticated: true,
+      }),
     saveWaitlistResponse: (id, body) =>
       request(`/waitlist/responses/${encodeURIComponent(id)}`, null, { method: 'PUT', body }),
   }

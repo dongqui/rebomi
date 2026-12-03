@@ -35,7 +35,7 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
     origin: deps.corsOrigins,
     credentials: true,
     // 기본값에는 PUT이 없다. 없으면 브라우저의 사전 요청에서 막힌다.
-    methods: ['GET', 'HEAD', 'POST', 'PUT'],
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'],
   })
   app.register(cookie)
 

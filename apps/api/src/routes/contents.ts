@@ -4,11 +4,13 @@ import {
   contentJsonSchema,
   createContentRequestSchema,
   createContentResponseJsonSchema,
+  emptyTrashResponseJsonSchema,
   listContentsQuerySchema,
   listContentsResponseJsonSchema,
   type Content,
   type ContentListSort,
   type CreateContentResponse,
+  type EmptyTrashResponse,
   type ListContentsResponse,
 } from '@rebomi/api-contract'
 import { InvalidUrlError, domainOf, normalizeUrl } from '@rebomi/core'
@@ -413,4 +415,62 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
       .returning()
     return row
   })
+
+  /**
+   * `DELETE /contents/trash` — 휴지통 비우기 (library.md LIB-9).
+   *
+   * 요청한 사용자의 휴지통 전부를 완전히 지우고 지운 개수를 준다. 본문은 참조 제약으로
+   * 함께 지워진다. 보관함의 콘텐츠와 남의 콘텐츠는 건드리지 않는다. 되돌릴 수 없으므로
+   * 확인은 부르는 화면이 받는다.
+   */
+  app.delete(
+    '/contents/trash',
+    {
+      preHandler: app.requireAuth,
+      schema: { response: { 200: emptyTrashResponseJsonSchema } as Record<number, unknown> },
+    },
+    async (request, reply) => {
+      const gone = await db.drizzle
+        .delete(contents)
+        .where(and(eq(contents.userId, request.userId), eq(contents.archiveState, 'trashed')))
+        .returning({ id: contents.id })
+
+      const response: EmptyTrashResponse = { deleted: gone.length }
+      return reply.status(200).send(response)
+    },
+  )
+
+  /**
+   * `DELETE /contents/:id` — 휴지통의 콘텐츠 하나를 완전히 지운다 (library.md LIB-9).
+   *
+   * 휴지통에 있는 것만 지운다 — 보관함의 콘텐츠는 먼저 삭제(휴지통)를 거쳐야 한다(409
+   * `NOT_IN_TRASH`). 조건을 DELETE에 두어, 지우려는 사이 복구된 콘텐츠를 지우지 않는다.
+   * 남의 콘텐츠와 없는 콘텐츠는 구분하지 않고 404다. 지운 뒤에는 그 URL을 다시 저장하면
+   * 새 콘텐츠가 된다.
+   */
+  app.delete<{ Params: { id: string } }>(
+    '/contents/:id',
+    { preHandler: app.requireAuth },
+    async (request, reply) => {
+      const notFound = () =>
+        reply.status(404).send(errorBody(ERROR_CODES.NOT_FOUND, '콘텐츠를 찾을 수 없습니다'))
+
+      const { id } = request.params
+      if (!UUID.test(id)) return notFound()
+
+      const mine = and(eq(contents.id, id), eq(contents.userId, request.userId))
+      const [gone] = await db.drizzle
+        .delete(contents)
+        .where(and(mine, eq(contents.archiveState, 'trashed')))
+        .returning({ id: contents.id })
+      if (gone) return reply.status(204).send()
+
+      const [current] = await db.drizzle.select({ id: contents.id }).from(contents).where(mine)
+      if (!current) return notFound()
+
+      return reply
+        .status(409)
+        .send(errorBody(ERROR_CODES.NOT_IN_TRASH, '휴지통에 있는 콘텐츠만 완전히 지울 수 있습니다'))
+    },
+  )
 }

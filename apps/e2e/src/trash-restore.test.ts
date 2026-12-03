@@ -125,3 +125,30 @@ it('다시 저장하면 맨 위로 올라오고, 휴지통에 있던 URL이면 �
   expect(await top()).toEqual([second.content.id, first.content.id])
   expect(ids(await client.listContents({ archiveState: 'trashed' }))).toEqual([])
 })
+
+it('휴지통에서 완전히 지우면 다시 받을 수 없고, 같은 URL은 새 콘텐츠로 저장된다 (LIB-9)', async () => {
+  const one = await client.saveContent({ url: 'https://example.com/e2e/gone-1', source: 'web' })
+  const two = await client.saveContent({ url: 'https://example.com/e2e/gone-2', source: 'web' })
+  const stays = await client.saveContent({ url: 'https://example.com/e2e/stays', source: 'web' })
+
+  // 보관함의 콘텐츠는 바로 지울 수 없다.
+  await expect(client.deleteContent(one.content.id)).rejects.toMatchObject({
+    code: 'NOT_IN_TRASH',
+    status: 409,
+  })
+
+  await client.trashContent(one.content.id)
+  await client.trashContent(two.content.id)
+  await client.deleteContent(one.content.id)
+  expect(ids(await client.listContents({ archiveState: 'trashed' }))).toEqual([two.content.id])
+  await expect(client.restoreContent(one.content.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+
+  // 휴지통 비우기는 남은 것을 모두 지우고 보관함은 그대로 둔다.
+  expect(await client.emptyTrash()).toEqual({ deleted: 1 })
+  expect(ids(await client.listContents({ archiveState: 'trashed' }))).toEqual([])
+  expect(ids(await client.listContents())).toContain(stays.content.id)
+
+  const again = await client.saveContent({ url: 'https://example.com/e2e/gone-1', source: 'web' })
+  expect(again.status).toBe('created')
+  expect(again.content.id).not.toBe(one.content.id)
+})
