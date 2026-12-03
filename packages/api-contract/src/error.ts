@@ -36,6 +36,11 @@ export const ERROR_CODES = {
    * 403으로 낸다. 클라이언트는 유료 기능이라고 안내한다.
    */
   PAID_PLAN_REQUIRED: 'PAID_PLAN_REQUIRED',
+  /**
+   * 계정 삭제의 확인으로 보낸 이메일이 그 계정의 이메일과 다름 (account.md ACC-5). 서버가
+   * 400으로 낸다. 아무것도 지워지지 않았다.
+   */
+  ACCOUNT_EMAIL_MISMATCH: 'ACCOUNT_EMAIL_MISMATCH',
   /** 짧은 시간에 너무 많이 요청함. 서버가 429로 낸다. 잠시 뒤 다시 보내면 된다. */
   RATE_LIMITED: 'RATE_LIMITED',
   /** 그 밖의 클라이언트 잘못(415 등). 서버가 해당 4xx로 낸다. */

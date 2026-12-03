@@ -204,6 +204,14 @@ export type ApiClient = {
    * 콘텐츠는 없다. 돌려받은 값을 그대로 JSON 파일로 저장하면 된다.
    */
   exportData(): Promise<DataExport>
+  /**
+   * 계정과 데이터를 지운다. `email` 은 확인으로 사용자가 입력한 계정 이메일이다. 바로
+   * 지워지고 되돌릴 수 없다. 성공하면 이 기기의 토큰도 지운다 — 로그아웃된 상태가 된다.
+   *
+   * 이메일이 계정의 것과 다르면 `ACCOUNT_EMAIL_MISMATCH` 코드의 `ApiError` 를 던지고
+   * 아무것도 지워지지 않는다.
+   */
+  deleteAccount(email: string): Promise<void>
   /** 콘텐츠의 메모를 지운다. 바뀐 콘텐츠를 돌려준다. 메모가 없어도 오류가 아니다. */
   deleteNote(id: string): Promise<Content>
   /**
@@ -561,6 +569,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     getAccount: () => request('/me', accountSchema, { authenticated: true }),
     getPlanStatus: () => request('/me/plan', planStatusSchema, { authenticated: true }),
     exportData: () => request('/me/export', dataExportSchema, { authenticated: true }),
+    deleteAccount: async (email) => {
+      await request('/me/delete', null, { method: 'POST', body: { email }, authenticated: true })
+      await saveTokens(null)
+    },
     updateAccountName: (name) =>
       request('/me/name', accountSchema, { method: 'PUT', body: { name }, authenticated: true }),
     updateAccountLocale: (locale) =>

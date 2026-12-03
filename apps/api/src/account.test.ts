@@ -6,7 +6,7 @@ import {
   type Account,
   type DataExport,
 } from '@rebomi/api-contract'
-import { createDb, eq, inArray, schema, type Db } from '@rebomi/db'
+import { createDb, eq, inArray, schema, type Db, type SQL } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from './app.js'
@@ -253,6 +253,192 @@ describe('GET /me/export — 데이터 내보내기 (ACC-4)', () => {
 
   it('로그인하지 않으면 401 UNAUTHORIZED', async () => {
     const res = await getExport(exportApp(), null)
+
+    expect(res.statusCode).toBe(401)
+    expect(res.json<ErrorBody>().error.code).toBe('UNAUTHORIZED')
+  })
+})
+
+describe('POST /me/delete — 계정과 데이터 삭제 (ACC-5)', () => {
+  const deleteMe = (app: FastifyInstance, token: string | null, payload: unknown) =>
+    app.inject({
+      method: 'POST',
+      url: '/me/delete',
+      payload: payload as object,
+      headers: auth(token),
+    })
+
+  /** 계정에 딸린 것을 한 벌 만든다: 콘텐츠(보관함·휴지통)와 본문, 로그인 신원, 갱신 토큰, 행동 기록. */
+  async function fill(userId: string, slug: string): Promise<{ subject: string }> {
+    const rows = await db.drizzle
+      .insert(schema.contents)
+      .values(
+        ['kept', 'trashed'].map((name) => ({
+          userId,
+          url: `https://example.com/${slug}-${name}`,
+          normalizedUrl: `https://example.com/${slug}-${name}`,
+          domain: 'example.com',
+          source: 'web' as const,
+          note: '메모',
+          summary: '요약',
+          resurfacingIncluded: true,
+          ...(name === 'trashed'
+            ? { archiveState: 'trashed' as const, trashedAt: new Date() }
+            : {}),
+        })),
+      )
+      .returning({ id: schema.contents.id })
+    await db.drizzle
+      .insert(schema.contentBodies)
+      .values(rows.map((row) => ({ contentId: row.id, text: '본문' })))
+    const subject = randomUUID()
+    await db.drizzle.insert(schema.authIdentities).values({ userId, provider: 'google', subject })
+    await db.drizzle.insert(schema.refreshTokens).values({
+      userId,
+      tokenHash: randomUUID(),
+      expiresAt: new Date(Date.now() + 60_000),
+    })
+    await db.drizzle.insert(schema.events).values({
+      userId,
+      type: 'content_saved',
+      occurredAt: new Date(),
+    })
+    return { subject }
+  }
+
+  /** 그 계정에 딸린 행의 수. */
+  async function leftovers(userId: string): Promise<Record<string, number>> {
+    const count = async (table: Parameters<typeof db.drizzle.$count>[0], where: SQL) =>
+      db.drizzle.$count(table, where)
+    return {
+      users: await count(schema.users, eq(schema.users.id, userId)),
+      contents: await count(schema.contents, eq(schema.contents.userId, userId)),
+      identities: await count(schema.authIdentities, eq(schema.authIdentities.userId, userId)),
+      refreshTokens: await count(schema.refreshTokens, eq(schema.refreshTokens.userId, userId)),
+      events: await count(schema.events, eq(schema.events.userId, userId)),
+    }
+  }
+
+  const NOTHING = { users: 0, contents: 0, identities: 0, refreshTokens: 0, events: 0 }
+
+  it('계정을 지우면 콘텐츠(휴지통 포함)·본문·로그인 정보·행동 기록이 DB에 남지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    await fill(user.id, 'gone')
+    const contentIds = (
+      await db.drizzle
+        .select({ id: schema.contents.id })
+        .from(schema.contents)
+        .where(eq(schema.contents.userId, user.id))
+    ).map((row) => row.id)
+
+    const res = await deleteMe(app, user.token, { email: user.email })
+
+    expect(res.statusCode).toBe(204)
+    expect(await leftovers(user.id)).toEqual(NOTHING)
+    expect(
+      await db.drizzle.$count(
+        schema.contentBodies,
+        inArray(schema.contentBodies.contentId, contentIds),
+      ),
+    ).toBe(0)
+  })
+
+  it('확인 이메일은 앞뒤 공백과 대소문자를 가리지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+
+    const res = await deleteMe(app, user.token, { email: `  ${user.email.toUpperCase()} ` })
+
+    expect(res.statusCode).toBe(204)
+    expect((await leftovers(user.id)).users).toBe(0)
+  })
+
+  it('이메일이 다르면 400 ACCOUNT_EMAIL_MISMATCH 이고 아무것도 지워지지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const other = await newUser()
+    await fill(user.id, 'mismatch')
+
+    const res = await deleteMe(app, user.token, { email: other.email })
+
+    expect(res.statusCode).toBe(400)
+    expect(res.json<ErrorBody>().error.code).toBe('ACCOUNT_EMAIL_MISMATCH')
+    expect(await leftovers(user.id)).toEqual({
+      users: 1,
+      contents: 2,
+      identities: 1,
+      refreshTokens: 1,
+      events: 1,
+    })
+    expect((await leftovers(other.id)).users).toBe(1)
+  })
+
+  it('이메일을 보내지 않으면 400 VALIDATION_FAILED 이고 지워지지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+
+    const res = await deleteMe(app, user.token, {})
+
+    expect(res.statusCode).toBe(400)
+    expect(res.json<ErrorBody>().error.code).toBe('VALIDATION_FAILED')
+    expect((await leftovers(user.id)).users).toBe(1)
+  })
+
+  it('다른 사용자의 데이터는 그대로다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const other = await newUser()
+    await fill(user.id, 'mine')
+    await fill(other.id, 'theirs')
+
+    await deleteMe(app, user.token, { email: user.email })
+
+    expect(await leftovers(other.id)).toEqual({
+      users: 1,
+      contents: 2,
+      identities: 1,
+      refreshTokens: 1,
+      events: 1,
+    })
+  })
+
+  it('지운 뒤 그 토큰으로는 계정 정보를 볼 수 없다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    await deleteMe(app, user.token, { email: user.email })
+
+    expect((await getMe(app, user.token)).statusCode).toBe(401)
+    expect((await deleteMe(app, user.token, { email: user.email })).statusCode).toBe(401)
+  })
+
+  it('LLM 비용 기록은 계정 참조만 비우고 남는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const [call] = await db.drizzle
+      .insert(schema.llmCalls)
+      .values({
+        userId: user.id,
+        purpose: 'summary',
+        model: 'test-model',
+        inputTokens: 1,
+        outputTokens: 1,
+        costMicroUsd: 1,
+      })
+      .returning({ id: schema.llmCalls.id })
+
+    await deleteMe(app, user.token, { email: user.email })
+
+    const [left] = await db.drizzle
+      .select({ userId: schema.llmCalls.userId })
+      .from(schema.llmCalls)
+      .where(eq(schema.llmCalls.id, call!.id))
+    expect(left).toEqual({ userId: null })
+    await db.drizzle.delete(schema.llmCalls).where(eq(schema.llmCalls.id, call!.id))
+  })
+
+  it('로그인하지 않으면 401 UNAUTHORIZED', async () => {
+    const res = await deleteMe(newApp(), null, { email: 'a@example.com' })
 
     expect(res.statusCode).toBe(401)
     expect(res.json<ErrorBody>().error.code).toBe('UNAUTHORIZED')

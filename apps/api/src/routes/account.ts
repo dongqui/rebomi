@@ -3,6 +3,7 @@ import {
   ERROR_CODES,
   accountJsonSchema,
   dataExportJsonSchema,
+  deleteAccountRequestSchema,
   planStatusJsonSchema,
   updateAccountLocaleRequestSchema,
   updateAccountNameRequestSchema,
@@ -171,6 +172,35 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
         .send(body)
     },
   )
+
+  /**
+   * `POST /me/delete` — 계정과 데이터를 지운다 (account.md ACC-5).
+   *
+   * 확인으로 받은 이메일이 계정의 이메일과 같을 때만 지운다. `users` 행을 지우면 그 계정의
+   * 콘텐츠(휴지통 포함)·본문·요약·메모, 로그인 신원, 갱신 토큰, 행동 기록, 가져오기 기록,
+   * 재노출 설정·회차, AI 처리 수가 참조 제약(cascade)으로 함께 지워진다. LLM 비용 기록
+   * (`llm_calls`)은 계정·콘텐츠 참조만 비우고 남는다 — 본문도 요약도 없는 비용 숫자다.
+   *
+   * 바로 지우고 되돌릴 수 없다. 이미 발급된 액세스 토큰은 만료(15분)까지 서명이 유효하지만
+   * 가리키는 계정이 없다.
+   */
+  app.post('/me/delete', { preHandler: app.requireAuth }, async (request, reply) => {
+    const { email } = deleteAccountRequestSchema.parse(request.body)
+    const [row] = await db.drizzle
+      .select({ email: schema.users.email })
+      .from(schema.users)
+      .where(eq(schema.users.id, request.userId))
+    if (!row) return reply.status(401).send(gone())
+    if (row.email.trim().toLowerCase() !== email.toLowerCase()) {
+      return reply
+        .status(400)
+        .send(
+          errorBody(ERROR_CODES.ACCOUNT_EMAIL_MISMATCH, '입력한 이메일이 계정의 이메일과 다릅니다'),
+        )
+    }
+    await db.drizzle.delete(schema.users).where(eq(schema.users.id, request.userId))
+    return reply.status(204).send()
+  })
 
   /**
    * `PUT /me/locale` — 화면 언어를 알린다 (`ko` / `en`, summary.md SUM-2). 바뀐 계정 정보를

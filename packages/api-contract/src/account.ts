@@ -48,6 +48,18 @@ export type UpdateAccountLocaleRequest = z.infer<typeof updateAccountLocaleReque
 
 export const accountJsonSchema = toResponseJsonSchema(accountSchema)
 
+/**
+ * `POST /me/delete` 요청 — 계정과 데이터를 지운다 (account.md ACC-5).
+ *
+ * `email` 은 확인 절차로 사용자가 입력한 계정 이메일이다. 앞뒤 공백과 대소문자는 가리지
+ * 않는다. 계정의 이메일과 다르면 400 `ACCOUNT_EMAIL_MISMATCH` 이고 아무것도 지워지지 않는다.
+ * 맞으면 바로 지우고 204다 — 유예 기간이 없고 되돌릴 수 없다.
+ */
+export const deleteAccountRequestSchema = z.object({
+  email: z.string().trim().min(1).max(320),
+})
+export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>
+
 /** 내보낸 파일의 형식 버전. 항목의 뜻이 바뀌면 올린다. */
 export const DATA_EXPORT_VERSION = 1
 
