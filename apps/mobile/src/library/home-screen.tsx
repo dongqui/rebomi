@@ -3,6 +3,7 @@ import { useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -175,7 +176,10 @@ function Empty({
       <Text accessibilityRole="header" style={[styles.cardTitle, { color: theme.textStrong }]}>
         {strings.home.firstTitle}
       </Text>
-      <Text style={[styles.body, { color: theme.textSub }]}>{strings.home.firstDesc}</Text>
+      <Text style={[styles.body, { color: theme.textSub }]}>
+        {/* 공유 메뉴로 저장하는 것은 아직 Android에만 있다 (#68, iOS는 #69). */}
+        {Platform.OS === 'android' ? strings.home.firstDescShare : strings.home.firstDesc}
+      </Text>
     </View>
   )
 }

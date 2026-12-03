@@ -34,6 +34,9 @@ const ko = {
     firstTitle: '저장한 콘텐츠가 아직 없어요',
     firstDesc:
       '웹이나 브라우저 확장에서 링크를 저장하면 여기에 나타나요. 아래로 당기면 새로 받아 와요.',
+    /** 공유 메뉴로 저장할 수 있는 기기(Android)의 안내. 디자인의 문구다. */
+    firstDescShare:
+      '다른 앱에서 공유 버튼을 누르고 Rebomi를 고르면 저장돼요. 시간이 지나면 여기에서 다시 보여드려요.',
     listFailed: '목록을 불러오지 못했어요. 다시 시도해 주세요.',
     refreshFailed: '새로 받아 오지 못했어요.',
     metadataPending: '처리 중',
@@ -96,6 +99,21 @@ const ko = {
       partial: '본문 일부만 읽을 수 있었어요',
       metadata_only: '제목과 페이지 설명만 가져왔어요',
     } as Record<ExtractionLevel, string>,
+  },
+  share: {
+    saving: '저장하고 있어요',
+    created: '저장했어요',
+    duplicate: '이미 저장한 링크예요. 맨 위로 올렸어요',
+    restored: '휴지통에 있던 링크를 되살렸어요',
+    partial: '공유된 글을 함께 저장했어요.',
+    loginTitle: '로그인이 필요해요',
+    loginDesc: '저장되지 않았어요. Rebomi에 로그인한 뒤 다시 공유해 주세요.',
+    openToLogin: '로그인하러 가기',
+    noLinkTitle: '저장할 링크를 찾지 못했어요',
+    noLinkDesc: '링크가 들어 있는 글만 저장할 수 있어요.',
+    invalid: '저장할 수 없는 링크예요',
+    failed: '저장하지 못했어요. 다시 시도해 주세요.',
+    close: '닫기',
   },
   search: {
     /** 검색창의 자리표시이자 이름, 그리고 입력 전 화면의 제목. */
@@ -192,6 +210,8 @@ const en: Strings = {
     firstTitle: 'Nothing saved yet',
     firstDesc:
       'Links you save on the web or with the browser extension show up here. Pull down to refresh.',
+    firstDescShare:
+      'Tap Share in another app and choose Rebomi to save. After a while, it shows up here again.',
     listFailed: 'We couldn’t load your list. Please try again.',
     refreshFailed: 'We couldn’t refresh the list.',
     metadataPending: 'Processing',
@@ -253,6 +273,21 @@ const en: Strings = {
       partial: 'Only part of the page could be read',
       metadata_only: 'Only the title and page description were fetched',
     },
+  },
+  share: {
+    saving: 'Saving',
+    created: 'Saved',
+    duplicate: 'You’ve already saved this link. Moved it to the top',
+    restored: 'Restored this link from the trash',
+    partial: 'Saved the shared text with it.',
+    loginTitle: 'Sign in to save',
+    loginDesc: 'Nothing was saved. Sign in to Rebomi, then share again.',
+    openToLogin: 'Go to sign in',
+    noLinkTitle: 'We couldn’t find a link to save',
+    noLinkDesc: 'Only text that contains a link can be saved.',
+    invalid: 'This link can’t be saved',
+    failed: 'We couldn’t save that. Please try again.',
+    close: 'Close',
   },
   search: {
     placeholder: 'What are you looking for?',
