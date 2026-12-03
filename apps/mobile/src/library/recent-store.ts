@@ -40,6 +40,8 @@ export type RecentStore = {
   loadMore(): Promise<void>
   /** 처리 중인 항목만 하나씩 다시 조회한다. 처리가 끝났는지는 서버가 알려 주지 않는다. */
   pollPending(): Promise<void>
+  /** 다른 화면(검색)에서 휴지통으로 보낸 항목을 목록에서 뺀다. 서버에는 묻지 않는다. */
+  remove(id: string): void
 }
 
 export const isPending = (content: Content) => content.metadataStatus === 'pending'
@@ -171,6 +173,11 @@ export function createRecentStore({ client }: { client: RecentClient }): RecentS
           }
         }),
       )
+    },
+    remove(id) {
+      if (state.items.some((item) => item.id === id)) {
+        set({ items: state.items.filter((item) => item.id !== id) })
+      }
     },
   }
 }
