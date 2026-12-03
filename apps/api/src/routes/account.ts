@@ -1,10 +1,13 @@
 import {
+  DATA_EXPORT_VERSION,
   ERROR_CODES,
   accountJsonSchema,
+  dataExportJsonSchema,
   planStatusJsonSchema,
   updateAccountLocaleRequestSchema,
   updateAccountNameRequestSchema,
   type Account,
+  type DataExport,
   type PlanStatus,
 } from '@rebomi/api-contract'
 import {
@@ -15,7 +18,7 @@ import {
   trialDaysLeft,
   trialEndsAt,
 } from '@rebomi/core'
-import { and, eq, schema, type Db } from '@rebomi/db'
+import { and, desc, eq, ne, schema, type Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 
@@ -110,6 +113,62 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
               },
       }
       return reply.status(200).send(status)
+    },
+  )
+
+  /**
+   * `GET /me/export` — 내 데이터를 JSON 파일 하나로 내려받는다 (account.md ACC-4).
+   *
+   * 보관함의 콘텐츠 전부다: 링크, 제목, 저장일, 메모, 요약. 휴지통의 콘텐츠는 넣지 않는다.
+   * 요금제를 보지 않는다. 브라우저가 파일로 받도록 `Content-Disposition` 을 붙인다.
+   */
+  app.get(
+    '/me/export',
+    {
+      preHandler: app.requireAuth,
+      schema: { response: { 200: dataExportJsonSchema } as Record<number, unknown> },
+    },
+    async (request, reply) => {
+      const at = now()
+      const rows = await db.drizzle
+        .select({
+          url: schema.contents.url,
+          title: schema.contents.title,
+          savedAt: schema.contents.savedAt,
+          note: schema.contents.note,
+          summary: schema.contents.summary,
+          summaryPoints: schema.contents.summaryPoints,
+        })
+        .from(schema.contents)
+        .where(
+          and(
+            eq(schema.contents.userId, request.userId),
+            ne(schema.contents.archiveState, 'trashed'),
+          ),
+        )
+        .orderBy(desc(schema.contents.savedAt), desc(schema.contents.id))
+
+      const body: DataExport = {
+        format: 'rebomi-export',
+        version: DATA_EXPORT_VERSION,
+        exportedAt: at.toISOString(),
+        contents: rows.map((row) => ({
+          url: row.url,
+          title: row.title,
+          savedAt: row.savedAt.toISOString(),
+          note: row.note,
+          summary: row.summary,
+          summaryPoints: row.summaryPoints ?? [],
+        })),
+      }
+      return reply
+        .status(200)
+        .header(
+          'content-disposition',
+          `attachment; filename="rebomi-export-${at.toISOString().slice(0, 10)}.json"`,
+        )
+        .header('cache-control', 'no-store')
+        .send(body)
     },
   )
 

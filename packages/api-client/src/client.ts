@@ -3,6 +3,7 @@ import {
   HEALTH_ACCEPTED_STATUSES,
   apiErrorBodySchema,
   accountSchema,
+  dataExportSchema,
   planStatusSchema,
   importSchema,
   listImportedFoldersResponseSchema,
@@ -21,6 +22,7 @@ import {
   type AuthProvider,
   type AuthUser,
   type Account,
+  type DataExport,
   type Locale,
   type PlanStatus,
   type Import,
@@ -197,6 +199,11 @@ export type ApiClient = {
    * 언어다. 앱을 열 때마다 불러도 된다. 바뀐 계정 정보를 돌려준다.
    */
   updateAccountLocale(locale: Locale): Promise<Account>
+  /**
+   * 내 데이터를 내보낸다: 보관함의 콘텐츠 전부(링크, 제목, 저장일, 메모, 요약). 휴지통의
+   * 콘텐츠는 없다. 돌려받은 값을 그대로 JSON 파일로 저장하면 된다.
+   */
+  exportData(): Promise<DataExport>
   /** 콘텐츠의 메모를 지운다. 바뀐 콘텐츠를 돌려준다. 메모가 없어도 오류가 아니다. */
   deleteNote(id: string): Promise<Content>
   /**
@@ -553,6 +560,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       request('/events', null, { method: 'POST', body: event, authenticated: true }),
     getAccount: () => request('/me', accountSchema, { authenticated: true }),
     getPlanStatus: () => request('/me/plan', planStatusSchema, { authenticated: true }),
+    exportData: () => request('/me/export', dataExportSchema, { authenticated: true }),
     updateAccountName: (name) =>
       request('/me/name', accountSchema, { method: 'PUT', body: { name }, authenticated: true }),
     updateAccountLocale: (locale) =>
