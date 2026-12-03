@@ -16,10 +16,13 @@ const isHttp = (url: string) => /^https?:\/\//i.test(url)
 export function ContentThumb({
   url,
   placeholder = false,
+  onFail,
   className = '',
 }: {
   url: string | null
   placeholder?: boolean
+  /** 그릴 이미지가 없다고 알린다 — 이미지 자리를 뺀 배치로 바꿀 때 쓴다. */
+  onFail?: () => void
   className?: string
 }) {
   // 받지 못한 주소를 기억한다. 주소가 바뀌면(메타데이터 수집이 끝나면) 다시 받아 본다.
@@ -37,7 +40,10 @@ export function ContentThumb({
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(url)}
+      onError={() => {
+        setFailed(url)
+        onFail?.()
+      }}
       className={`bg-thumb object-cover ${className}`}
     />
   )

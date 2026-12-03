@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 /*
  * 디자인이 쓰는 TDS Mobile 컴포넌트 가운데 필요한 것만 웹용으로 옮겼다.
  * 치수는 디자인 시스템의 값 그대로다 (Button L: 높이 48·모서리 14, Button M: 38·12,
- * Button S: 32·10, IconButton M: 38·13, IconButton S: 32·10).
+ * Button S: 32·10, IconButton L: 48·16, IconButton M: 38·13, IconButton S: 32·10).
  * TDS는 누를 때 색을 바꾸지 않고 덮개를 씌운다 — `after:` 가 그 덮개다.
  */
 
@@ -24,10 +24,16 @@ const BUTTON_SIZES = {
 export function Button({
   variant = 'fill',
   size = 'L',
+  fullWidth = false,
   type = 'button',
   children,
   ...rest
-}: ButtonProps & { variant?: 'fill' | 'weak'; size?: keyof typeof BUTTON_SIZES }) {
+}: ButtonProps & {
+  variant?: 'fill' | 'weak'
+  size?: keyof typeof BUTTON_SIZES
+  /** 놓인 자리의 너비를 채운다 (나란한 버튼들이 같은 너비를 나눠 가질 때). */
+  fullWidth?: boolean
+}) {
   const skin =
     variant === 'fill'
       ? 'bg-brand text-on-brand after:bg-black/25'
@@ -35,7 +41,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`${pressLayer} ${skin} ${BUTTON_SIZES[size]} inline-flex min-w-0 cursor-pointer items-center justify-center leading-[1.252] font-semibold transition-opacity duration-[120ms] disabled:cursor-default disabled:opacity-30`}
+      className={`${pressLayer} ${skin} ${BUTTON_SIZES[size]} ${fullWidth ? 'flex-1' : ''} inline-flex min-w-0 cursor-pointer items-center justify-center leading-[1.252] font-semibold transition-opacity duration-[120ms] disabled:cursor-default disabled:opacity-30`}
       {...rest}
     >
       <span className="relative">{children}</span>
@@ -56,19 +62,23 @@ export function TextButton({ type = 'button', children, ...rest }: ButtonProps) 
   )
 }
 
+const ICON_BUTTON_SIZES = {
+  L: 'size-12 rounded-2xl',
+  M: 'size-[38px] rounded-[13px]',
+  S: 'size-8 rounded-[10px]',
+}
+
 /** 아이콘만 있는 버튼 (닫기, 설정). 이름은 `aria-label` 로 준다. */
 export function IconButton({
   type = 'button',
   size = 'M',
   children,
   ...rest
-}: ButtonProps & { 'aria-label': string; size?: 'M' | 'S' }) {
+}: ButtonProps & { 'aria-label': string; size?: keyof typeof ICON_BUTTON_SIZES }) {
   return (
     <button
       type={type}
-      className={`${pressLayer} ${
-        size === 'M' ? 'size-[38px] rounded-[13px]' : 'size-8 rounded-[10px]'
-      } flex flex-none cursor-pointer items-center justify-center text-icon after:bg-fill-pressed`}
+      className={`${pressLayer} ${ICON_BUTTON_SIZES[size]} flex flex-none cursor-pointer items-center justify-center text-icon after:bg-fill-pressed`}
       {...rest}
     >
       {children}
