@@ -4,6 +4,7 @@ import {
   apiErrorBodySchema,
   contentSchema,
   createContentResponseSchema,
+  bulkTrashResponseSchema,
   emptyTrashResponseSchema,
   healthResponseSchema,
   listContentsResponseSchema,
@@ -15,6 +16,7 @@ import {
   type Content,
   type CreateContentRequest,
   type CreateContentResponse,
+  type BulkTrashResponse,
   type EmptyTrashResponse,
   type SaveWaitlistResponseRequest,
   type HealthResponse,
@@ -117,6 +119,11 @@ export type ApiClient = {
    * 없거나 내 것이 아니면 `NOT_FOUND` 코드의 `ApiError` 를 던진다.
    */
   restoreContent(id: string): Promise<Content>
+  /**
+   * 여러 콘텐츠를 한 번에 휴지통으로 보낸다 (최대 100개). 없거나 내 것이 아닌 ID는
+   * `notFound` 로 돌아오고 나머지는 삭제된다. 되돌릴 때는 `restoreContent` 를 하나씩 부른다.
+   */
+  trashContents(ids: string[]): Promise<BulkTrashResponse>
   /**
    * 휴지통의 콘텐츠를 완전히 지운다. 본문·요약도 함께 지워지고 되돌릴 수 없다.
    *
@@ -404,6 +411,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     // 검색어는 주소가 아니라 본문으로 보낸다 — 주소는 서버 로그에 남는다.
     searchContents: (body) =>
       request('/search', searchResponseSchema, { method: 'POST', body, authenticated: true }),
+    trashContents: (ids) =>
+      request('/contents/bulk-trash', bulkTrashResponseSchema, {
+        method: 'POST',
+        body: { ids },
+        authenticated: true,
+      }),
     deleteContent: (id) =>
       request(`/contents/${encodeURIComponent(id)}`, null, {
         method: 'DELETE',

@@ -164,6 +164,29 @@ export const listContentsResponseSchema = z.object({
 
 export type ListContentsResponse = z.infer<typeof listContentsResponseSchema>
 
+/** 한 번에 일괄 삭제할 수 있는 콘텐츠의 수. 목록 한 페이지의 상한과 같다. */
+export const BULK_TRASH_MAX_IDS = 100
+
+/** 일괄 삭제 요청: 휴지통으로 보낼 콘텐츠의 ID들 (library.md LIB-8). */
+export const bulkTrashRequestSchema = z.object({
+  ids: z.array(z.uuid()).min(1).max(BULK_TRASH_MAX_IDS),
+})
+
+export type BulkTrashRequest = z.infer<typeof bulkTrashRequestSchema>
+
+/**
+ * 일괄 삭제의 응답. 일부가 없어도 나머지는 삭제한다.
+ *
+ * - `trashed`: 지금 휴지통에 있는 것. 이미 휴지통이던 것도 여기 든다.
+ * - `notFound`: 없거나 내 것이 아닌 것. 둘을 구분하지 않는다.
+ */
+export const bulkTrashResponseSchema = z.object({
+  trashed: z.array(z.uuid()),
+  notFound: z.array(z.uuid()),
+})
+
+export type BulkTrashResponse = z.infer<typeof bulkTrashResponseSchema>
+
 /** 휴지통 비우기의 응답. 완전히 지운 콘텐츠의 수다 (library.md LIB-9). */
 export const emptyTrashResponseSchema = z.object({
   deleted: z.number().int().min(0),
@@ -172,6 +195,7 @@ export const emptyTrashResponseSchema = z.object({
 export type EmptyTrashResponse = z.infer<typeof emptyTrashResponseSchema>
 
 export const contentJsonSchema = toResponseJsonSchema(contentSchema)
+export const bulkTrashResponseJsonSchema = toResponseJsonSchema(bulkTrashResponseSchema)
 export const emptyTrashResponseJsonSchema = toResponseJsonSchema(emptyTrashResponseSchema)
 export const createContentResponseJsonSchema = toResponseJsonSchema(createContentResponseSchema)
 export const listContentsResponseJsonSchema = toResponseJsonSchema(listContentsResponseSchema)

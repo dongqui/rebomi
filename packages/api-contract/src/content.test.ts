@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BULK_TRASH_MAX_IDS,
   CONTENT_LIST_DEFAULT_SORT,
   CONTENT_SAVE_LIMITS,
   ERROR_CODES,
+  bulkTrashRequestSchema,
+  bulkTrashResponseSchema,
   contentJsonSchema,
   contentSchema,
   createContentRequestSchema,
@@ -274,5 +277,30 @@ describe('emptyTrashResponseSchema (LIB-9)', () => {
 
   it('휴지통에 있지 않은 콘텐츠를 지우려 할 때의 에러 코드가 있다', () => {
     expect(ERROR_CODES.NOT_IN_TRASH).toBe('NOT_IN_TRASH')
+  })
+})
+
+describe('bulkTrashRequestSchema (LIB-8)', () => {
+  const id = (n: number) => `0b0e7c7e-7b1f-4d0a-9d55-${String(n).padStart(12, '0')}`
+
+  it('ID를 1개부터 상한까지 받는다', () => {
+    expect(bulkTrashRequestSchema.parse({ ids: [id(1)] })).toEqual({ ids: [id(1)] })
+    const full = Array.from({ length: BULK_TRASH_MAX_IDS }, (_, n) => id(n))
+    expect(bulkTrashRequestSchema.parse({ ids: full }).ids).toHaveLength(BULK_TRASH_MAX_IDS)
+    expect(BULK_TRASH_MAX_IDS).toBe(100)
+  })
+
+  it('빈 목록, 상한을 넘는 목록, UUID가 아닌 값을 거부한다', () => {
+    const over = Array.from({ length: BULK_TRASH_MAX_IDS + 1 }, (_, n) => id(n))
+    expect(bulkTrashRequestSchema.safeParse({ ids: [] }).success).toBe(false)
+    expect(bulkTrashRequestSchema.safeParse({ ids: over }).success).toBe(false)
+    expect(bulkTrashRequestSchema.safeParse({ ids: ['nope'] }).success).toBe(false)
+    expect(bulkTrashRequestSchema.safeParse({}).success).toBe(false)
+  })
+
+  it('응답은 삭제한 ID와 찾지 못한 ID다', () => {
+    const value = { trashed: [id(1)], notFound: [id(2)] }
+    expect(bulkTrashResponseSchema.parse(value)).toEqual(value)
+    expect(bulkTrashResponseSchema.safeParse({ trashed: [id(1)] }).success).toBe(false)
   })
 })
