@@ -24,7 +24,8 @@ export type SessionStatus = 'checking' | 'signed-in' | 'signed-out' | 'unreachab
 export type Session = {
   status: SessionStatus
   /** 제공자의 신원 토큰으로 로그인한다. 실패하면 `ApiError` 를 던진다. */
-  signIn(provider: AuthProvider, idToken: string): Promise<void>
+  /** `name` 은 제공자가 신원 토큰 밖에서 준 이름이다 (Apple의 첫 로그인). */
+  signIn(provider: AuthProvider, idToken: string, name?: string): Promise<void>
   signOut(): Promise<void>
   /** `unreachable` 에서 세션 복구를 다시 시도한다. */
   retry(): void
@@ -72,14 +73,15 @@ export function SessionProvider({ client, tokens, children }: Props) {
   useEffect(
     () =>
       tokens.subscribe((next) => {
-        if (next === null) setStatus((current) => (current === 'signed-in' ? 'signed-out' : current))
+        if (next === null)
+          setStatus((current) => (current === 'signed-in' ? 'signed-out' : current))
       }),
     [tokens],
   )
 
   const signIn = useCallback(
-    async (provider: AuthProvider, idToken: string) => {
-      await client.login(provider, idToken)
+    async (provider: AuthProvider, idToken: string, name?: string) => {
+      await client.login(provider, idToken, name ? { name } : {})
       setStatus('signed-in')
     },
     [client],

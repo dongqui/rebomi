@@ -146,6 +146,21 @@ describe('로그인', () => {
     expect(storage.value).toBe('refresh-1')
   })
 
+  it('제공자가 따로 준 이름이 있으면 로그인 요청에 함께 보낸다', async () => {
+    const { session, requests } = fakeApp(() => loggedIn)
+    session.start()
+    await settled(session)
+
+    await session.signIn('apple', 'provider-id-token', '김리보')
+
+    expect(requests).toEqual([
+      expect.objectContaining({
+        path: '/auth/login',
+        body: { provider: 'apple', idToken: 'provider-id-token', session: 'body', name: '김리보' },
+      }),
+    ])
+  })
+
   it('서버가 거부하면 던지고 로그아웃 상태로 남는다', async () => {
     const { session, storage } = fakeApp(() => ({
       status: 401,
@@ -225,9 +240,10 @@ describe('사용 중', () => {
 
 describe('로그아웃', () => {
   it('갱신 토큰을 서버에 보내 폐기하고 저장소에서 지운다', async () => {
-    const { session, storage, requests } = fakeApp((request) =>
-      request.path === '/auth/refresh' ? refreshed : { status: 204 },
-    'stored-refresh')
+    const { session, storage, requests } = fakeApp(
+      (request) => (request.path === '/auth/refresh' ? refreshed : { status: 204 }),
+      'stored-refresh',
+    )
     session.start()
     await settled(session)
 

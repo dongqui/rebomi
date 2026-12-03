@@ -21,7 +21,7 @@ export type LoginMethod = {
 export type LoginMethodDeps = {
   /** 브라우저 창에서 제공자의 신원 토큰을 받는다. */
   browserLogin(provider: AuthProvider): Promise<BrowserLoginResult>
-  signIn(provider: AuthProvider, idToken: string): Promise<void>
+  signIn(provider: AuthProvider, idToken: string, name?: string): Promise<void>
 }
 
 /** 브라우저 창에서 신원 토큰을 받지 못했다(제공자나 중계의 실패). */
@@ -41,7 +41,7 @@ function browserMethod(provider: AuthProvider, deps: LoginMethodDeps): LoginMeth
       const result = await deps.browserLogin(provider)
       if (result.kind === 'cancelled') return 'cancelled'
       if (result.kind === 'failed') throw new BrowserLoginFailed()
-      await deps.signIn(provider, result.idToken)
+      await deps.signIn(provider, result.idToken, result.name ?? undefined)
       return 'signed-in'
     },
   }

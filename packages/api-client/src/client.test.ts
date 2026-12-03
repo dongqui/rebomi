@@ -254,6 +254,21 @@ describe('login()', () => {
     expect(error.code).toBe('INVALID_PROVIDER_TOKEN')
     expect(state.current).toBeNull()
   })
+
+  it('제공자가 따로 준 이름이 있으면 함께 보낸다. 200자를 넘으면 잘라 보낸다', async () => {
+    const spy = stubFetch(() =>
+      Promise.resolve(
+        json({ accessToken: 'access', expiresIn: 900, refreshToken: 'refresh', user: USER }),
+      ),
+    )
+    const client = createApiClient({ baseUrl: 'http://api.test' })
+
+    await client.login('apple', 'id-token', { name: '김리보' })
+    await client.login('apple', 'id-token', { name: 'x'.repeat(250) })
+
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toMatchObject({ name: '김리보' })
+    expect(bodyOf(spy.mock.calls[1]?.[1])).toMatchObject({ name: 'x'.repeat(200) })
+  })
 })
 
 describe('액세스 토큰 자동 갱신', () => {

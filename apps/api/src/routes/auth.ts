@@ -127,7 +127,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
           .send(errorBody(ERROR_CODES.INVALID_PROVIDER_TOKEN, '로그인 정보를 확인할 수 없습니다'))
       }
 
-      const user = await findOrCreateUser(db, body.provider, identity)
+      const user = await findOrCreateUser(db, body.provider, identity, body.name)
       if (user === 'email_not_verified') {
         request.log.warn({ provider: body.provider }, 'auth: identity without verified email')
         return reply

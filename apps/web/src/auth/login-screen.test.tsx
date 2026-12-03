@@ -70,6 +70,19 @@ describe('LoginScreen', () => {
     expect(loginRequests(requests)[0]).toMatchObject({
       body: { provider: 'apple', idToken: 'apple-id-token', session: 'cookie' },
     })
+    expect(loginRequests(requests)[0]).not.toHaveProperty('body.name')
+  })
+
+  it('Apple이 첫 로그인에 준 이름을 로그인 요청에 함께 보낸다', async () => {
+    const user = { name: { firstName: '리보', lastName: '김' }, email: 'a@example.com' }
+    const { requests } = setup([apple({ idToken: 'apple-id-token', user })])
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Apple로 로그인' }))
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/app'))
+    expect(loginRequests(requests)[0]).toMatchObject({
+      body: { provider: 'apple', idToken: 'apple-id-token', name: '김리보' },
+    })
   })
 
   it('Apple 로그인 창을 닫으면 취소했다고 알리고 서버에 로그인을 보내지 않는다', async () => {
@@ -108,7 +121,9 @@ describe('LoginScreen', () => {
       }),
     ])
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/Google 로그인을 불러오지 못했습니다/)
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /Google 로그인을 불러오지 못했습니다/,
+    )
   })
 
   it.each([

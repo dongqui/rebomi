@@ -1,4 +1,4 @@
-import type { AuthProvider, AuthUser } from '@rebomi/api-contract'
+import { ACCOUNT_NAME_MAX_LENGTH, type AuthProvider, type AuthUser } from '@rebomi/api-contract'
 import { and, eq, gt, isNull, schema, type Db } from '@rebomi/db'
 import type { ProviderIdentity } from './providers.js'
 import { REFRESH_TOKEN_TTL_SECONDS } from './tokens.js'
@@ -19,10 +19,27 @@ const refreshExpiry = (now: Date): Date =>
  * insert는 모두 on conflict do nothing 이다. 같은 신원의 첫 로그인이 동시에 와도
  * 유일 제약 위반으로 실패하지 않고 먼저 들어간 행을 같이 쓴다.
  */
+/**
+ * 제공자가 준 이름을 계정 이름의 길이 규칙(mypage.md §5: 앞뒤 공백을 떼고 1~50자)에 맞춘다.
+ * 넘치면 잘라 쓰고, 남는 것이 없으면 null이다 — 이름 때문에 로그인을 막지 않는다.
+ */
+export function accountNameFrom(raw: string | null | undefined): string | null {
+  if (raw === null || raw === undefined) return null
+  // 글자 단위로 자른다. 코드 단위로 자르면 이모지나 일부 한자가 반으로 갈린다.
+  const name = [...raw.trim()].slice(0, ACCOUNT_NAME_MAX_LENGTH).join('').trim()
+  return name === '' ? null : name
+}
+
+/**
+ * `suppliedName` 은 클라이언트가 로그인 요청에 실어 보낸 이름이다(Apple). 신원 토큰에 이름이
+ * 없을 때만 쓴다. 어느 쪽이든 **계정을 새로 만들 때만** 저장한다 — 사용자가 고친 이름이
+ * 로그인할 때마다 되돌아가면 안 된다 (mypage.md §5).
+ */
 export async function findOrCreateUser(
   db: Db,
   provider: AuthProvider,
   identity: ProviderIdentity,
+  suppliedName?: string,
 ): Promise<AuthUser | 'email_not_verified'> {
   const byIdentity = (): Promise<AuthUser | undefined> =>
     db.drizzle
@@ -41,7 +58,9 @@ export async function findOrCreateUser(
   const email = identity.email.trim().toLowerCase()
 
   await db.drizzle.transaction(async (tx) => {
-    await tx.insert(users).values({ email }).onConflictDoNothing()
+    // 같은 이메일의 계정이 이미 있으면 아무것도 넣지 않는다 — 이름도 그대로다.
+    const name = accountNameFrom(identity.name ?? suppliedName)
+    await tx.insert(users).values({ email, name }).onConflictDoNothing()
     const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email))
     if (!user) throw new Error('방금 넣은 사용자를 찾을 수 없습니다')
 

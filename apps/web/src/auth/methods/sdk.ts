@@ -10,7 +10,8 @@ export type GoogleIdApi = {
 /** Sign in with Apple JS에서 우리가 쓰는 부분 (`AppleID.auth`). */
 export type AppleAuthApi = {
   init(options: { clientId: string; scope: string; redirectURI: string; usePopup: boolean }): void
-  signIn(): Promise<{ authorization: { id_token: string } }>
+  /** `user` 는 이름을 요청했고 이 Apple 계정의 첫 로그인일 때만 온다. */
+  signIn(): Promise<{ authorization: { id_token: string }; user?: unknown }>
 }
 
 declare global {

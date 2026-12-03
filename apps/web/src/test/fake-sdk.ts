@@ -29,7 +29,7 @@ export function fakeGoogleSdk(credential: string | undefined = 'google-id-token'
 }
 
 /** Sign in with Apple JS 흉내. `outcome` 이 Error류면 `signIn()` 이 그것으로 거부된다. */
-export function fakeAppleSdk(outcome: { idToken: string } | { error: string }): {
+export function fakeAppleSdk(outcome: { idToken: string; user?: unknown } | { error: string }): {
   sdk: AppleAuthApi
   inits: Parameters<AppleAuthApi['init']>[0][]
 } {
@@ -43,7 +43,7 @@ export function fakeAppleSdk(outcome: { idToken: string } | { error: string }): 
       },
       signIn: () =>
         'idToken' in outcome
-          ? Promise.resolve({ authorization: { id_token: outcome.idToken } })
+          ? Promise.resolve({ authorization: { id_token: outcome.idToken }, user: outcome.user })
           : // Apple의 스크립트는 Error가 아니라 `{ error }` 객체로 거부한다.
             Promise.reject({ error: outcome.error }),
     },

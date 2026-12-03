@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { appleUserName } from '../apple-name'
 import { useSession } from '../session'
 import type { AppleAuthApi } from './sdk'
 import type { LoginMethod, LoginMethodProps } from './types'
@@ -38,7 +39,13 @@ export function createAppleMethod({ clientId, redirectUri, loadSdk }: Options): 
       loadSdk().then(
         (loaded) => {
           if (cancelled) return
-          loaded.init({ clientId, scope: 'email', redirectURI: redirectUri(), usePopup: true })
+          // 이름은 계정을 처음 만들 때 채운다 (mypage.md MY-2). Apple은 첫 로그인에만 준다.
+          loaded.init({
+            clientId,
+            scope: 'name email',
+            redirectURI: redirectUri(),
+            usePopup: true,
+          })
           setSdk(loaded)
         },
         () => {
@@ -57,8 +64,11 @@ export function createAppleMethod({ clientId, redirectUri, loadSdk }: Options): 
     async function start(loaded: AppleAuthApi) {
       setWaiting(true)
       let idToken: string
+      let name: string | null
       try {
-        idToken = (await loaded.signIn()).authorization.id_token
+        const result = await loaded.signIn()
+        idToken = result.authorization.id_token
+        name = appleUserName(result.user)
       } catch (error) {
         const code = appleErrorCode(error)
         fail(
@@ -70,7 +80,7 @@ export function createAppleMethod({ clientId, redirectUri, loadSdk }: Options): 
       } finally {
         setWaiting(false)
       }
-      attempt(() => signIn('apple', idToken))
+      attempt(() => signIn('apple', idToken, name ?? undefined))
     }
 
     return (

@@ -122,6 +122,8 @@ function newEmail(): string {
 
 type IdTokenOptions = {
   email?: string | null
+  /** 신원 토큰의 `name`. Google이 프로필 범위를 받았을 때 넣는다. */
+  name?: string
   emailVerified?: boolean | string
   subject?: string
   audience?: string
@@ -135,6 +137,7 @@ async function idToken(provider: AuthProvider, options: IdTokenOptions = {}): Pr
   const issuedAt = Math.floor(clock.getTime() / 1000)
   const claims: Record<string, unknown> = {}
   if (options.email !== null) claims.email = options.email ?? newEmail()
+  if (options.name !== undefined) claims.name = options.name
   if (options.emailVerified !== undefined || options.email !== null) {
     claims.email_verified = options.emailVerified ?? true
   }
@@ -376,6 +379,118 @@ describe('계정 묶기', () => {
       .from(schema.users)
       .where(eq(schema.users.email, identity.email))
     expect(users).toHaveLength(1)
+  })
+})
+
+describe('가입할 때 제공자가 준 이름 (MY-2)', () => {
+  /** 로그인 요청에 이름을 실어 보낸다 (Apple). */
+  async function loginWithName(
+    app: FastifyInstance,
+    provider: AuthProvider,
+    name: unknown,
+    options: IdTokenOptions = {},
+  ) {
+    const response = await post(app, '/auth/login', {
+      provider,
+      idToken: await idToken(provider, options),
+      name,
+    })
+    return response
+  }
+
+  const nameOf = async (userId: string): Promise<string | null> => {
+    const [row] = await db.drizzle
+      .select({ name: schema.users.name })
+      .from(schema.users)
+      .where(eq(schema.users.id, userId))
+    return row!.name
+  }
+
+  it('Google로 처음 가입하면 신원 토큰의 이름이 계정의 이름이 된다', async () => {
+    const app = newApp()
+
+    const { user } = await loginOk(app, 'google', { name: '김리보' })
+
+    expect(await nameOf(user.id)).toBe('김리보')
+  })
+
+  it('Apple로 처음 가입하면서 이름을 함께 보내면 그 이름이 저장된다', async () => {
+    const app = newApp()
+
+    const response = await loginWithName(app, 'apple', '  Rebo Kim ')
+
+    expect(response.statusCode).toBe(200)
+    expect(await nameOf(loginResponseSchema.parse(response.json()).user.id)).toBe('Rebo Kim')
+  })
+
+  it('제공자가 이름을 주지 않으면 이름은 비어 있고 로그인은 된다', async () => {
+    const app = newApp()
+
+    const { user } = await loginOk(app, 'apple')
+
+    expect(await nameOf(user.id)).toBeNull()
+  })
+
+  it('신원 토큰에 이름이 있으면 요청에 실린 이름은 보지 않는다', async () => {
+    const app = newApp()
+
+    const response = await loginWithName(app, 'google', '가짜 이름', { name: '진짜 이름' })
+
+    expect(await nameOf(loginResponseSchema.parse(response.json()).user.id)).toBe('진짜 이름')
+  })
+
+  it('이름을 고친 뒤 다시 로그인해도 고친 이름이 그대로다', async () => {
+    const app = newApp()
+    const email = newEmail()
+    const subject = crypto.randomUUID()
+    const { user } = await loginOk(app, 'google', { email, subject, name: '처음 이름' })
+    await db.drizzle
+      .update(schema.users)
+      .set({ name: '고친 이름' })
+      .where(eq(schema.users.id, user.id))
+
+    const again = await loginOk(app, 'google', { email, subject, name: '처음 이름' })
+
+    expect(again.user.id).toBe(user.id)
+    expect(await nameOf(user.id)).toBe('고친 이름')
+  })
+
+  it('이름 없이 가입한 계정은 나중에 이름이 와도 채우지 않는다. 같은 이메일의 다른 제공자도 그렇다', async () => {
+    const app = newApp()
+    const email = newEmail()
+    const subject = crypto.randomUUID()
+    const { user } = await loginOk(app, 'google', { email, subject })
+
+    await loginOk(app, 'google', { email, subject, name: '나중 이름' })
+    const apple = await loginWithName(app, 'apple', '애플 이름', { email })
+
+    expect(loginResponseSchema.parse(apple.json()).user.id).toBe(user.id)
+    expect(await nameOf(user.id)).toBeNull()
+  })
+
+  it('50자를 넘는 이름은 잘라 저장하고 로그인을 막지 않는다', async () => {
+    const app = newApp()
+
+    const { user } = await loginOk(app, 'google', { name: `${'가'.repeat(49)} ${'나'.repeat(20)}` })
+
+    // 49자 + 공백에서 잘리고, 끝의 공백은 뗀다.
+    expect(await nameOf(user.id)).toBe('가'.repeat(49))
+  })
+
+  it('공백뿐인 이름은 비운다', async () => {
+    const app = newApp()
+
+    const response = await loginWithName(app, 'apple', '   ')
+
+    expect(response.statusCode).toBe(200)
+    expect(await nameOf(loginResponseSchema.parse(response.json()).user.id)).toBeNull()
+  })
+
+  it('요청에 실린 이름이 문자열이 아니거나 200자를 넘으면 요청을 거부한다', async () => {
+    const app = newApp()
+
+    expect((await loginWithName(app, 'apple', 'x'.repeat(201))).statusCode).toBe(400)
+    expect((await loginWithName(app, 'apple', { firstName: 'Rebo' })).statusCode).toBe(400)
   })
 })
 

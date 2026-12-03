@@ -41,14 +41,14 @@ describe('startAppLogin', () => {
       redirect_uri: 'https://rebomi.app/login/app/return',
       response_type: 'id_token',
       response_mode: 'form_post',
-      scope: 'openid email',
+      scope: 'openid email profile',
       nonce: NONCE,
       state: `google.${STATE}`,
       prompt: 'select_account',
     })
   })
 
-  it('Apple 로그인 주소로 보낸다 — 이메일을 요청하므로 form_post다', () => {
+  it('Apple 로그인 주소로 보낸다 — 이름과 이메일을 요청하므로 form_post다', () => {
     const response = start({ provider: 'apple', state: STATE, nonce: NONCE })
 
     expect(response.status).toBe(302)
@@ -59,7 +59,7 @@ describe('startAppLogin', () => {
       redirect_uri: 'https://rebomi.app/login/app/return',
       response_type: 'code id_token',
       response_mode: 'form_post',
-      scope: 'email',
+      scope: 'name email',
       nonce: NONCE,
       state: `apple.${STATE}`,
     })
@@ -98,11 +98,11 @@ describe('returnAppLogin', () => {
     })
   })
 
-  it('Apple이 보낸 신원 토큰을 넘긴다 — code와 user는 넘기지 않는다', async () => {
+  it('Apple이 보낸 신원 토큰을 넘긴다 — code는 넘기지 않고, 첫 로그인의 이름은 한 줄로 넘긴다', async () => {
     const response = await post({
       id_token: 'a.jwt.token',
       code: 'apple-code',
-      user: '{"name":{"firstName":"A"}}',
+      user: '{"name":{"firstName":"Rebo","lastName":"Kim"},"email":"a@example.com"}',
       state: `apple.${STATE}`,
     })
 
@@ -111,7 +111,39 @@ describe('returnAppLogin', () => {
       provider: 'apple',
       id_token: 'a.jwt.token',
       state: STATE,
+      name: 'Rebo Kim',
     })
+  })
+
+  it.each([
+    ['user가 없다 (두 번째 로그인부터)', {}],
+    ['user가 JSON이 아니다', { user: 'not json' }],
+    ['이름이 비어 있다', { user: '{"name":{"firstName":" ","lastName":""}}' }],
+  ])('Apple 이름을 못 읽어도 로그인은 넘긴다: %s', async (_name, extra) => {
+    const response = await post({ id_token: 'a.jwt.token', state: `apple.${STATE}`, ...extra })
+
+    expect(Object.fromEntries(appLink(response).params)).toEqual({
+      provider: 'apple',
+      id_token: 'a.jwt.token',
+      state: STATE,
+    })
+  })
+
+  it('Google 응답의 user 값은 보지 않는다 — Google의 이름은 신원 토큰에 있다', async () => {
+    const response = await post({
+      id_token: 'g.jwt.token',
+      user: '{"name":{"firstName":"X"}}',
+      state: `google.${STATE}`,
+    })
+
+    expect(appLink(response).params.has('name')).toBe(false)
+  })
+
+  it('너무 긴 이름은 200자로 잘라 넘긴다', async () => {
+    const user = JSON.stringify({ name: { firstName: 'x'.repeat(300) } })
+    const response = await post({ id_token: 'a.jwt.token', user, state: `apple.${STATE}` })
+
+    expect(appLink(response).params.get('name')).toBe('x'.repeat(200))
   })
 
   it('사용자가 취소하면 제공자의 오류 값을 넘긴다', async () => {

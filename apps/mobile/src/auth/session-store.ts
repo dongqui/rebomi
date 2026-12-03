@@ -18,7 +18,8 @@ export type SessionStore = {
   /** `unreachable` 에서 세션 복구를 다시 시도한다. */
   retry(): void
   /** 제공자의 신원 토큰으로 로그인한다. 실패하면 `ApiError` 를 던진다. */
-  signIn(provider: AuthProvider, idToken: string): Promise<void>
+  /** `name` 은 제공자가 신원 토큰 밖에서 준 이름이다 (Apple의 첫 로그인). */
+  signIn(provider: AuthProvider, idToken: string, name?: string): Promise<void>
   signOut(): Promise<void>
 }
 
@@ -83,8 +84,8 @@ export function createSessionStore({ client, tokens }: Options): SessionStore {
     },
     start: restore,
     retry: restore,
-    async signIn(provider, idToken) {
-      await client.login(provider, idToken)
+    async signIn(provider, idToken, name) {
+      await client.login(provider, idToken, name ? { name } : {})
       // 로그인하는 사이에 끝난 복구가 이 상태를 덮지 않게 한다.
       attempt++
       setStatus('signed-in')
