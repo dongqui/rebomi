@@ -20,6 +20,11 @@ const light = {
   brand: 'rgb(28,25,20)',
   onBrand: 'rgb(245,242,234)',
   dangerText: 'rgb(228,41,57)',
+  /** 누르면 어디로 가는 글자와 그 옅은 바탕 (디자인의 `--rb-brand-text`, `--rb-brand-weak`). */
+  link: 'rgb(39,63,199)',
+  linkWeak: 'rgba(39,63,199,0.1)',
+  /** 검색 결과에서 일치한 글자의 바탕. */
+  mark: 'rgba(39,63,199,0.14)',
   /** 시트 뒤를 가리는 막. */
   scrim: 'rgba(0,0,0,0.4)',
 }
@@ -40,6 +45,9 @@ const dark: Colors = {
   brand: 'rgb(245,240,230)',
   onBrand: 'rgb(26,24,21)',
   dangerText: 'rgb(250,97,109)',
+  link: 'rgb(157,180,255)',
+  linkWeak: 'rgba(157,180,255,0.14)',
+  mark: 'rgba(157,180,255,0.2)',
   scrim: 'rgba(0,0,0,0.6)',
 }
 

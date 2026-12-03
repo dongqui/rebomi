@@ -1,7 +1,7 @@
 import type { ExtractionLevel } from '@rebomi/api-contract'
 
 /**
- * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈과 탭은 RebomiMobile의 것이다.
+ * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈·검색과 탭은 RebomiMobile의 것이다.
  * 기기 언어가 한국어면 한국어, 아니면 영어.
  *
  * 웹(`apps/web/src/shell/copy.ts`)과 같은 뜻의 문구는 같은 말로 맞춘다. 두 곳이 문구를
@@ -23,7 +23,7 @@ const ko = {
   unreachable: '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.',
   retry: '다시 시도',
   signOut: '로그아웃',
-  tabs: { nav: '주요 메뉴', home: '홈' },
+  tabs: { nav: '주요 메뉴', home: '홈', search: '검색' },
   settings: { title: '설정', close: '닫기' },
   home: {
     recent: '최근 저장',
@@ -38,6 +38,44 @@ const ko = {
     refreshFailed: '새로 받아 오지 못했어요.',
     metadataPending: '처리 중',
     metadataFailed: '페이지 정보를 가져오지 못했어요',
+  },
+  search: {
+    /** 검색창의 자리표시이자 이름, 그리고 입력 전 화면의 제목. */
+    placeholder: '어떤 내용을 찾고 있나요?',
+    clear: '검색어 지우기',
+    results: '검색 결과',
+    // 디자인은 "떠오르는 내용을 문장으로 적어 보세요"다. 뜻으로 찾는 검색이 생길 때 그 문구로 바꾼다.
+    idleDesc: '제목이나 주소, 본문에 있던 단어로 찾아요.',
+    searching: '찾고 있어요',
+    found: (count: number) => `${count}개를 찾았어요`,
+    more: '결과 더 보기',
+    moreFailed: '결과를 더 받지 못했어요.',
+    noMatch: '맞는 콘텐츠를 찾지 못했어요',
+    emptyLine1: '다른 표현으로 다시 찾아보세요.',
+    emptyLine2: '제목이나 주소의 일부만 입력해도 돼요.',
+    failed: '검색하지 못했어요',
+    errLine1: '연결에 잠깐 문제가 생겼어요.',
+    errLine2: '잠시 후 다시 시도해주세요.',
+    tooLong: '검색어가 너무 길어요',
+    tooLongDesc: (maxTerms: number) => `단어를 ${maxTerms}개까지 줄여서 다시 찾아보세요.`,
+    /** 일치 근거의 이름표. */
+    related: '관련 문장',
+    titleMatch: '제목이 일치해요',
+    titleWords: (words: string[]) =>
+      `${words.map((word) => `‘${word}’`).join(', ')} 단어가 제목에 있어요`,
+    urlMatch: '주소가 일치해요',
+    noteMatch: '메모가 일치해요',
+    summaryMatch: 'AI 요약이 일치해요',
+    open: '원문 보기',
+    deleteLong: '삭제하기',
+    deleteLabel: (title: string) => `삭제하기: ${title}`,
+    deleteTitle: '이 콘텐츠를 삭제할까요?',
+    deleteDesc: '휴지통으로 옮겨요. 30일 안에 복구할 수 있어요.',
+    cancel: '취소',
+    trashed: '휴지통으로 옮겼어요',
+    undo: '되돌리기',
+    deleteFailed: '삭제하지 못했어요. 다시 시도해 주세요.',
+    undoFailed: '되돌리지 못했어요. 다시 시도해 주세요.',
   },
   /** 추출 수준 (capture.md CAP-7). */
   extraction: {
@@ -85,7 +123,7 @@ const en: Strings = {
   unreachable: 'We couldn’t reach the server. Please try again in a moment.',
   retry: 'Try again',
   signOut: 'Sign out',
-  tabs: { nav: 'Main menu', home: 'Home' },
+  tabs: { nav: 'Main menu', home: 'Home', search: 'Search' },
   settings: { title: 'Settings', close: 'Close' },
   home: {
     recent: 'Recently saved',
@@ -100,6 +138,40 @@ const en: Strings = {
     refreshFailed: 'We couldn’t refresh the list.',
     metadataPending: 'Processing',
     metadataFailed: 'Couldn’t fetch the page details',
+  },
+  search: {
+    placeholder: 'What are you looking for?',
+    clear: 'Clear search',
+    results: 'Search results',
+    idleDesc: 'Search by words from the title, URL, or text.',
+    searching: 'Searching',
+    found: (count) => `${count} found`,
+    more: 'More results',
+    moreFailed: 'We couldn’t load more results.',
+    noMatch: 'No matching items',
+    emptyLine1: 'Try different words.',
+    emptyLine2: 'Part of a title or URL works too.',
+    failed: 'Search didn’t work',
+    errLine1: 'There was a brief connection problem.',
+    errLine2: 'Please try again in a moment.',
+    tooLong: 'That search is too long',
+    tooLongDesc: (maxTerms) => `Use up to ${maxTerms} words and try again.`,
+    related: 'Related sentence',
+    titleMatch: 'Title match',
+    titleWords: (words) => `${words.map((word) => `‘${word}’`).join(', ')} in the title`,
+    urlMatch: 'URL match',
+    noteMatch: 'Note match',
+    summaryMatch: 'AI summary match',
+    open: 'Open original',
+    deleteLong: 'Delete',
+    deleteLabel: (title) => `Delete: ${title}`,
+    deleteTitle: 'Delete this item?',
+    deleteDesc: 'It moves to the trash. You can restore it within 30 days.',
+    cancel: 'Cancel',
+    trashed: 'Moved to trash',
+    undo: 'Undo',
+    deleteFailed: 'We couldn’t delete that. Please try again.',
+    undoFailed: 'We couldn’t undo that. Please try again.',
   },
   extraction: { full: 'Full text', partial: 'Partial text', metadata_only: 'Metadata only' },
   summary: {

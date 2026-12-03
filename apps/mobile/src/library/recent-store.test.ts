@@ -359,3 +359,20 @@ describe('구독', () => {
     expect(listener).not.toHaveBeenCalled()
   })
 })
+
+describe('다른 화면에서 지운 항목', () => {
+  it('목록에서 빠지고 서버에는 묻지 않는다', async () => {
+    const a = content()
+    const b = content()
+    const { store, all } = await setup(() => page([a, b]))
+    store.start()
+    await settled(store)
+    const sent = all.length
+
+    store.remove(a.id)
+    store.remove('5d2f3f0e-4a3e-4c58-9a0b-999999999999')
+
+    expect(store.getState().items).toEqual([b])
+    expect(all).toHaveLength(sent)
+  })
+})

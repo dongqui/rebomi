@@ -21,6 +21,12 @@ export const HomeIcon = (props: Props) => (
   <Line d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" {...props} />
 )
 
+export const SearchIcon = (props: Props) => (
+  <Line d="M10.5 3a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM16 16l5 5" {...props} />
+)
+
+export const CloseIcon = (props: Props) => <Line d="M6 6l12 12M18 6L6 18" {...props} />
+
 /** 설정 (조절 막대 두 줄). */
 export const SettingsIcon = (props: Props) => (
   <Line
