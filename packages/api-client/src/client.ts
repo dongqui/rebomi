@@ -2,6 +2,7 @@ import {
   ERROR_CODES,
   HEALTH_ACCEPTED_STATUSES,
   apiErrorBodySchema,
+  accountSchema,
   contentSchema,
   createContentResponseSchema,
   bulkTrashResponseSchema,
@@ -13,6 +14,7 @@ import {
   searchResponseSchema,
   type AuthProvider,
   type AuthUser,
+  type Account,
   type Content,
   type CreateContentRequest,
   type CreateContentResponse,
@@ -124,6 +126,15 @@ export type ApiClient = {
    * 메모는 검색 대상이다. 없거나 내 것이 아니거나 휴지통에 있으면 `NOT_FOUND` 를 던진다.
    */
   saveNote(id: string, note: string): Promise<Content>
+  /** 내 계정 정보: 이름(없으면 null), 이메일, 요금제 이름. */
+  getAccount(): Promise<Account>
+  /**
+   * 내 이름을 고친다 (앞뒤 공백을 떼고 1~50자). 바뀐 계정 정보를 돌려준다.
+   *
+   * 거부되면 `VALIDATION_FAILED` 코드의 `ApiError` 를 던지고, `details[0].code` 가
+   * 빈 이름은 `too_small`, 긴 이름은 `too_big` 이다.
+   */
+  updateAccountName(name: string): Promise<Account>
   /** 콘텐츠의 메모를 지운다. 바뀐 콘텐츠를 돌려준다. 메모가 없어도 오류가 아니다. */
   deleteNote(id: string): Promise<Content>
   /**
@@ -418,6 +429,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     // 검색어는 주소가 아니라 본문으로 보낸다 — 주소는 서버 로그에 남는다.
     searchContents: (body) =>
       request('/search', searchResponseSchema, { method: 'POST', body, authenticated: true }),
+    getAccount: () => request('/me', accountSchema, { authenticated: true }),
+    updateAccountName: (name) =>
+      request('/me/name', accountSchema, { method: 'PUT', body: { name }, authenticated: true }),
     saveNote: (id, note) =>
       request(`/contents/${encodeURIComponent(id)}/note`, contentSchema, {
         method: 'PUT',

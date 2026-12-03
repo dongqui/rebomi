@@ -17,6 +17,8 @@ import {
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: text('email').notNull().unique(),
+  /** 사용자가 보는 자기 이름 (mypage.md MY-2~3). 없으면 null이다. 다른 사용자에게 보이지 않는다. */
+  name: text('name'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
