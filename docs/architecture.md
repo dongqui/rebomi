@@ -219,7 +219,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - 응답(`importSchema`)은 `{ id, createdAt, total, registered, duplicates, skipped, processed }`. `total = registered + duplicates + skipped`이고 `imports` 테이블에 남는다. `processed`는 저장하지 않고 조회할 때 센다(그 가져오기의 콘텐츠 가운데 `metadata_status`가 `pending`이 아닌 수) — 진행 상태는 `processed / registered`다.
   - 거부: 형식 표시(`<!DOCTYPE NETSCAPE-Bookmark-file-1>`)가 없으면 400 `NOT_BOOKMARKS_FILE`, 형식은 맞는데 가져올 주소가 없으면 400 `NO_BOOKMARKS_FOUND`. 둘 다 아무것도 만들지 않는다. 남의 가져오기 조회는 404.
   - **가져온 폴더 목록과 필터 (구현됨, library LIB-6):** `GET /contents/folders`는 `{ folders: [{ path, count }] }`를 준다 — 보관함(`saved`)에 콘텐츠가 하나라도 있는 폴더만, 경로의 글자순으로. 휴지통의 콘텐츠는 세지 않으므로 다 지운 폴더는 목록에서 빠진다. 페이지를 나누지 않는다. `GET /contents`의 `folder`에 그 `path`를 넣으면 그 폴더의 콘텐츠만 온다(정확히 같은 경로만 — 하위 폴더는 포함하지 않는다). 다른 조건·정렬·커서와 함께 쓴다. 폴더 경로는 1,000자까지 저장한다(넘으면 잘라 저장).
-  - 가져오기를 유료 사용자로 제한하는 것은 아직 없다(Issue #97). 실행하면 `import_executed` 이벤트가 남는다(§6).
+  - **유료 사용자만 한다 (구현됨, Issue #97, billing BILL-2).** 요청을 받자마자 `planAt`으로 요금제를 정하고, 유료가 아니면 파일을 읽지 않고 403 `PAID_PLAN_REQUIRED`를 낸다. 횟수·개수 제한은 없다. 이미 가져온 콘텐츠와 가져오기 기록은 무료가 돼도 그대로이고 `GET /imports/:id`도 요금제를 보지 않는다. 거부하면 `import_blocked`, 실행하면 `import_executed` 이벤트가 남는다(§6).
 - **내 계정 API (`GET /me` · `PUT /me/name`, 구현됨, mypage MY-2~5):** 응답은 `{ id, email, name, plan }`이다. 대상은 늘 액세스 토큰의 사용자이고 경로에 사용자 ID가 없다. `name`은 `users.name`이며 정한 적이 없으면 null이다 — 대신 무엇을 보여줄지는 화면이 정한다. 이름 수정은 본문 `{ name }` — 앞뒤 공백을 뗀 뒤 1~50자(`ACCOUNT_NAME_MAX_LENGTH`)이고, 어기면 400 `VALIDATION_FAILED`이며 `details[0].code`가 빈 이름은 `too_small`, 긴 이름은 `too_big`이다. `plan`은 `free`/`trial`/`paid`이고 §7의 규칙으로 정한다(가입 직후는 `trial`). 가입할 때 제공자의 이름을 저장하는 것은 아직 없다(Issue #53).
 - **메모 API (`PUT` · `DELETE /contents/:id/note`, 구현됨, library LIB-5):** 한 줄 메모를 `contents.note`에 둔다(없으면 null). 계약의 콘텐츠에 `note`로 실린다. 저장은 본문 `{ note }` — 앞뒤 공백을 뗀 뒤 1~200자(`CONTENT_NOTE_MAX_LENGTH`)이고 줄바꿈을 받지 않는다. 어기면 400 `VALIDATION_FAILED`. 둘 다 바뀐 콘텐츠를 준다. 없는 메모를 지워도 오류가 아니다. 휴지통의 콘텐츠는 단건 조회와 같게 404다. 메모는 삭제·복구·다시 저장을 거쳐도 그대로이고, 콘텐츠를 완전히 지우면 함께 지워진다.
 - **일괄 삭제 API (`POST /contents/bulk-trash`, 구현됨, library LIB-8):** 본문 `{ ids }`로 1~100개(`api-contract`의 `BULK_TRASH_MAX_IDS`, 목록 한 페이지의 상한과 같다)를 받아 한 번에 휴지통으로 보낸다. 응답은 `{ trashed, notFound }`다. 없거나 남의 것인 ID는 바꾸지 않고 `notFound`로 알리며 나머지는 삭제한다 — 일부 때문에 전체를 실패시키지 않는다. 이미 휴지통인 것은 삭제 시각을 그대로 두고 `trashed`에 넣는다. 개수가 넘거나 UUID가 아닌 값이 섞이면 400이고 아무것도 바뀌지 않는다. 복구는 하나씩 한다.
@@ -327,6 +327,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   | `search_executed` | 검색을 실행했을 때(다음 쪽 포함) | 없음 | `resultCount`(그 쪽의 개수), `hasMore`, `offset`(0이면 새 검색), `termCount`, `queryLength` |
   | `search_result_opened` | 검색 결과에서 원문을 열었을 때 — 클라이언트가 `POST /events`로 알린다 | 그 콘텐츠 | `position`(보이는 목록에서의 순위, 1부터) |
   | `import_executed` | 북마크 가져오기를 실행했을 때 | 없음 | `total`, `registered`, `duplicates`, `skipped` |
+  | `import_blocked` | 무료·체험 사용자의 가져오기가 거부됐을 때 | 없음 | `plan`(`free`/`trial`) |
   | `resurfacing_stopped` | 콘텐츠의 재노출을 중단했을 때(이미 중단한 것이면 남기지 않는다) | 그 콘텐츠 | 없음 |
   | `resurfacing_frequency_changed` | 재노출 빈도가 바뀌었을 때 | 없음 | `from`, `to` |
   | `content_trashed` | 실제로 휴지통으로 갔을 때(이미 휴지통이면 남기지 않는다) | 그 콘텐츠 | `bulk`(일괄 삭제인지) |
@@ -352,7 +353,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 
 한도는 클라이언트가 아니라 서버에서만 집행한다. 클라이언트는 남은 한도를 표시할 뿐이다. 한도와 초과 시의 동작은 [billing](features/billing.md) §5에 있다(2026-11-30 결정).
 
-**요금제 상태와 AI 처리 수 (구현됨, Issue #96).** 집행은 아직 없다 — 가져오기(#97)와 AI 처리(#98)가 붙인다.
+**요금제 상태와 AI 처리 수 (구현됨, Issue #96).** 가져오기의 집행은 있다(Issue #97, §5). AI 처리의 집행은 아직 없다(#98).
 
 - **요금제는 저장하지 않고 그때그때 정한다.** 저장하는 것은 사실 둘이다: `users.trial_started_at`(가입 시각, 기본 `now()`)과 `users.paid_since`(유료가 된 시각, 아니면 null). `@rebomi/core`의 `planAt(state, now)`가 유료 → 체험(시작에서 14일 미만, `TRIAL_DAYS`) → 무료 순으로 정한다. 체험이 끝났다고 행을 고치는 잡이 없다. `paid_since`는 결제(#99)가 넣고 구독이 끝나면 비운다.
 - **체험이 생기기 전에 가입한 계정**은 컬럼이 생긴 시각(마이그레이션 적용 시각)부터 14일을 센다(2026-12-03 결정 — 그때 실사용자가 없었다).

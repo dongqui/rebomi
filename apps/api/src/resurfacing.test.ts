@@ -65,7 +65,8 @@ function newApp(): FastifyInstance {
 async function newUser(): Promise<{ id: string; token: string }> {
   const [user] = await db.drizzle
     .insert(users)
-    .values({ email: `resurfacing-${randomUUID()}@example.com` })
+    // 폴더 테스트가 북마크를 가져온다 — 가져오기는 유료만 한다.
+    .values({ email: `resurfacing-${randomUUID()}@example.com`, paidSince: new Date() })
     .returning()
   createdUserIds.push(user!.id)
   return { id: user!.id, token: await signAccessToken(JWT_SECRET, user!.id, new Date()) }

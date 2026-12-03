@@ -55,8 +55,9 @@ afterAll(async () => {
   await db.close()
 })
 
-function newApp(jobs: JobQueue = noJobs): FastifyInstance {
+function newApp(jobs: JobQueue = noJobs, now?: () => Date): FastifyInstance {
   const app = buildApp({
+    now,
     db,
     corsOrigins: ['http://localhost:3000'],
     auth: { jwtSecret: JWT_SECRET, verifiers: {}, secureCookies: false },
@@ -66,10 +67,17 @@ function newApp(jobs: JobQueue = noJobs): FastifyInstance {
   return app
 }
 
-async function newUser(): Promise<{ id: string; token: string }> {
+async function newUser(
+  plan: { trialStartedAt?: Date; paidSince?: Date | null } = {},
+): Promise<{ id: string; token: string }> {
   const [user] = await db.drizzle
     .insert(users)
-    .values({ email: `imports-${randomUUID()}@example.com` })
+    .values({
+      email: `imports-${randomUUID()}@example.com`,
+      trialStartedAt: plan.trialStartedAt,
+      // 가져오기는 유료만 한다 — 따로 말하지 않으면 유료 사용자다.
+      paidSince: plan.paidSince === undefined ? new Date('2026-01-01T00:00:00Z') : plan.paidSince,
+    })
     .returning()
   createdUserIds.push(user!.id)
   return { id: user!.id, token: await signAccessToken(JWT_SECRET, user!.id, new Date()) }
@@ -550,7 +558,7 @@ describe('GET /imports/:id — 진행 상태 (IMP-4)', () => {
     const app = newApp()
     const [user] = await db.drizzle
       .insert(users)
-      .values({ email: `imports-gone-${randomUUID()}@example.com` })
+      .values({ email: `imports-gone-${randomUUID()}@example.com`, paidSince: new Date() })
       .returning()
     const token = await signAccessToken(JWT_SECRET, user!.id, new Date())
     const created = await uploadOk(app, token, file(link('https://example.com/g', 'g')))
@@ -706,5 +714,101 @@ describe('가져온 폴더 목록과 폴더 필터 (LIB-6)', () => {
     })
     expect(empty.statusCode).toBe(400)
     expect((await folders(app, null)).statusCode).toBe(401)
+  })
+})
+
+describe('POST /imports — 유료 사용자만 (BILL-2)', () => {
+  const FILE = file(link('https://example.com/paid-only', 'a'))
+  const blockedEvents = async (userId: string) =>
+    (await db.drizzle.select().from(events).where(eq(events.userId, userId)))
+      .filter((row) => row.type === 'import_blocked')
+      .map((row) => row.properties)
+
+  it('체험 사용자의 요청은 403 PAID_PLAN_REQUIRED이고 아무것도 만들지 않는다', async () => {
+    const user = await newUser({ trialStartedAt: new Date(), paidSince: null })
+
+    const response = await upload(newApp(), user.token, FILE)
+
+    expect(response.statusCode).toBe(403)
+    expect(errorCode(response)).toBe('PAID_PLAN_REQUIRED')
+    expect(await db.drizzle.$count(contents, eq(contents.userId, user.id))).toBe(0)
+    expect(await db.drizzle.$count(imports, eq(imports.userId, user.id))).toBe(0)
+  })
+
+  it('체험이 끝난 무료 사용자의 요청도 거부된다', async () => {
+    const user = await newUser({
+      trialStartedAt: new Date('2026-01-01T00:00:00Z'),
+      paidSince: null,
+    })
+
+    const response = await upload(newApp(), user.token, FILE)
+
+    expect(response.statusCode).toBe(403)
+    expect(errorCode(response)).toBe('PAID_PLAN_REQUIRED')
+    expect(await db.drizzle.$count(contents, eq(contents.userId, user.id))).toBe(0)
+  })
+
+  it('거부는 파일보다 먼저다 — 형식이 틀린 파일이어도 PAID_PLAN_REQUIRED다', async () => {
+    const user = await newUser({ paidSince: null })
+
+    const response = await upload(newApp(), user.token, '<html>북마크가 아님</html>')
+
+    expect(errorCode(response)).toBe('PAID_PLAN_REQUIRED')
+  })
+
+  it('유료 사용자는 횟수 제한 없이 가져온다', async () => {
+    const app = newApp()
+    const user = await newUser()
+
+    for (const n of [1, 2, 3]) {
+      const result = await uploadOk(app, user.token, file(link(`https://example.com/n${n}`, 'n')))
+      expect(result.registered).toBe(1)
+    }
+    expect(await db.drizzle.$count(contents, eq(contents.userId, user.id))).toBe(3)
+  })
+
+  it('무료가 된 뒤에도 이미 가져온 콘텐츠와 가져오기 기록은 남는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const created = await uploadOk(app, user.token, FILE)
+
+    await db.drizzle
+      .update(users)
+      .set({ paidSince: null, trialStartedAt: new Date('2026-01-01T00:00:00Z') })
+      .where(eq(users.id, user.id))
+
+    expect((await upload(app, user.token, FILE)).statusCode).toBe(403)
+    expect(await db.drizzle.$count(contents, eq(contents.userId, user.id))).toBe(1)
+    expect((await getImport(app, user.token, created.id)).statusCode).toBe(200)
+  })
+
+  it('무료·체험 사용자의 시도가 그때의 요금제와 함께 기록된다 (계측)', async () => {
+    const trial = await newUser({ trialStartedAt: new Date(), paidSince: null })
+    const free = await newUser({
+      trialStartedAt: new Date('2026-01-01T00:00:00Z'),
+      paidSince: null,
+    })
+    const paid = await newUser()
+    const app = newApp()
+
+    await upload(app, trial.token, FILE)
+    await upload(app, free.token, FILE)
+    await upload(app, paid.token, FILE)
+
+    expect(await blockedEvents(trial.id)).toEqual([{ plan: 'trial' }])
+    expect(await blockedEvents(free.id)).toEqual([{ plan: 'free' }])
+    expect(await blockedEvents(paid.id)).toEqual([])
+  })
+
+  it('요금제는 주입한 시각으로 판정한다 — 체험 마지막 날에도 거부된다', async () => {
+    const user = await newUser({
+      trialStartedAt: new Date('2026-06-01T00:00:00Z'),
+      paidSince: null,
+    })
+    const app = newApp(noJobs, () => new Date('2026-06-14T23:00:00Z'))
+
+    await upload(app, user.token, FILE)
+
+    expect(await blockedEvents(user.id)).toEqual([{ plan: 'trial' }])
   })
 })

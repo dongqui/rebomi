@@ -31,6 +31,11 @@ export const ERROR_CODES = {
   NOT_BOOKMARKS_FILE: 'NOT_BOOKMARKS_FILE',
   /** 북마크 파일은 맞는데 가져올 수 있는 http(s) 주소가 하나도 없음. 서버가 400으로 낸다. */
   NO_BOOKMARKS_FOUND: 'NO_BOOKMARKS_FOUND',
+  /**
+   * 유료 요금제에서만 되는 기능을 무료·체험 사용자가 요청함 (billing.md BILL-2). 서버가
+   * 403으로 낸다. 클라이언트는 유료 기능이라고 안내한다.
+   */
+  PAID_PLAN_REQUIRED: 'PAID_PLAN_REQUIRED',
   /** 짧은 시간에 너무 많이 요청함. 서버가 429로 낸다. 잠시 뒤 다시 보내면 된다. */
   RATE_LIMITED: 'RATE_LIMITED',
   /** 그 밖의 클라이언트 잘못(415 등). 서버가 해당 4xx로 낸다. */
