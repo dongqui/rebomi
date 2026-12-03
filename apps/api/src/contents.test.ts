@@ -728,6 +728,143 @@ describe('POST /contents', () => {
     })
   })
 
+  describe('공유 텍스트를 함께 받는 저장 — 추출 수준 "일부" (CAP-3, CAP-4)', () => {
+    const SHARED = '앱에서 공유로 넘어온 글의 일부다.'
+    const BODY = '페이지에서 직접 읽은 본문 전체다.'
+    const share = (app: FastifyInstance, token: string, path: string, extra: object) =>
+      save(app, token, { url: `https://example.com/${path}`, source: 'mobile', ...extra })
+    const levelOf = async (id: string) => (await rowOf(id))?.extractionLevel
+
+    it('공유 텍스트와 함께 저장하면 추출 수준이 partial이고 텍스트가 저장된다', async () => {
+      const app = newApp()
+      const user = await newUser()
+
+      const response = await share(app, user.token, 'shared', { sharedText: SHARED })
+
+      expect(response.statusCode).toBe(201)
+      const { status, content } = createContentResponseSchema.parse(response.json())
+      expect(status).toBe('created')
+      expect(content.extractionLevel).toBe('partial')
+      expect(await bodyOf(content.id)).toBe(SHARED)
+      // 제목·이미지를 채우려면 처리 잡이 필요하다.
+      expect(await queuedJobsFor(content.id)).toHaveLength(1)
+      expect(JSON.stringify(response.json())).not.toContain(SHARED)
+    })
+
+    it('본문이 함께 오면 full이고 본문이 저장된다', async () => {
+      const app = newApp()
+      const user = await newUser()
+
+      const response = await share(app, user.token, 'both', { sharedText: SHARED, body: BODY })
+
+      const { content } = createContentResponseSchema.parse(response.json())
+      expect(content.extractionLevel).toBe('full')
+      expect(await bodyOf(content.id)).toBe(BODY)
+    })
+
+    it('공백뿐인 공유 텍스트는 없는 것으로 본다', async () => {
+      const app = newApp()
+      const user = await newUser()
+
+      const response = await share(app, user.token, 'blank-shared', { sharedText: '  \n ' })
+
+      const { content } = createContentResponseSchema.parse(response.json())
+      expect(content.extractionLevel).toBe('metadata_only')
+      expect(await bodyOf(content.id)).toBeNull()
+    })
+
+    it('상한을 넘는 공유 텍스트는 400이다', async () => {
+      const app = newApp()
+      const user = await newUser()
+
+      const response = await share(app, user.token, 'too-long', {
+        sharedText: 'a'.repeat(CONTENT_SAVE_LIMITS.sharedText + 1),
+      })
+
+      expect(response.statusCode).toBe(400)
+    })
+
+    describe('이미 저장한 URL을 다시 저장 (capture.md §5 중복 규칙)', () => {
+      it('기존이 metadata_only이면 공유 텍스트를 받아 partial로 올린다 — 응답은 duplicate다', async () => {
+        const app = newApp()
+        const user = await newUser()
+        const first = await saveOk(app, user.token, 'https://example.com/up-partial')
+
+        const response = await share(app, user.token, 'up-partial', { sharedText: SHARED })
+
+        expect(response.statusCode).toBe(200)
+        const { status, content } = createContentResponseSchema.parse(response.json())
+        expect(status).toBe('duplicate')
+        expect(content.id).toBe(first.content.id)
+        expect(content.extractionLevel).toBe('partial')
+        expect(await bodyOf(content.id)).toBe(SHARED)
+        expect(await contentCount(user.id)).toBe(1)
+        expect(await queuedJobsFor(content.id)).toHaveLength(1)
+      })
+
+      it('기존이 partial이면 공유 텍스트로는 아무것도 바꾸지 않는다', async () => {
+        const app = newApp()
+        const user = await newUser()
+        const first = createContentResponseSchema.parse(
+          (await share(app, user.token, 'keep-partial', { sharedText: SHARED })).json(),
+        )
+
+        await share(app, user.token, 'keep-partial', { sharedText: '다른 글', title: '새 제목' })
+
+        expect(await levelOf(first.content.id)).toBe('partial')
+        expect(await bodyOf(first.content.id)).toBe(SHARED)
+        expect((await rowOf(first.content.id))?.title).toBeNull()
+      })
+
+      it('기존이 partial인데 본문이 오면 본문으로 바꾸고 full로 올린다', async () => {
+        const app = newApp()
+        const user = await newUser()
+        const first = createContentResponseSchema.parse(
+          (await share(app, user.token, 'partial-to-full', { sharedText: SHARED })).json(),
+        )
+
+        const response = await share(app, user.token, 'partial-to-full', { body: BODY })
+
+        const { status, content } = createContentResponseSchema.parse(response.json())
+        expect(status).toBe('duplicate')
+        expect(content.id).toBe(first.content.id)
+        expect(content.extractionLevel).toBe('full')
+        expect(await bodyOf(content.id)).toBe(BODY)
+      })
+
+      it('기존이 full이면 공유 텍스트로 낮추지 않는다', async () => {
+        const app = newApp()
+        const user = await newUser()
+        const first = createContentResponseSchema.parse(
+          (await share(app, user.token, 'keep-full', { body: BODY })).json(),
+        )
+
+        await share(app, user.token, 'keep-full', { sharedText: SHARED })
+
+        expect(await levelOf(first.content.id)).toBe('full')
+        expect(await bodyOf(first.content.id)).toBe(BODY)
+      })
+
+      it('휴지통의 URL을 공유 텍스트와 함께 다시 저장하면 되살리면서 텍스트도 받는다', async () => {
+        const app = newApp()
+        const user = await newUser()
+        const first = await saveOk(app, user.token, 'https://example.com/trashed-share')
+        await app.inject({
+          method: 'POST',
+          url: `/contents/${first.content.id}/trash`,
+          headers: { authorization: `Bearer ${user.token}` },
+        })
+
+        const response = await share(app, user.token, 'trashed-share', { sharedText: SHARED })
+
+        const { status, content } = createContentResponseSchema.parse(response.json())
+        expect(status).toBe('restored')
+        expect(content.extractionLevel).toBe('partial')
+        expect(await bodyOf(content.id)).toBe(SHARED)
+      })
+    })
+  })
+
   describe('이미 저장한 URL을 본문과 함께 다시 저장', () => {
     const BODY = '확장이 페이지에서 직접 읽은 본문이다.'
     const again = (app: FastifyInstance, token: string, path: string, extra: object) =>
