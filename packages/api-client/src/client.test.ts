@@ -953,6 +953,41 @@ describe('saveNote() · deleteNote()', () => {
   })
 })
 
+describe('exportData()', () => {
+  const FILE = {
+    format: 'rebomi-export',
+    version: 1,
+    exportedAt: '2026-12-03T00:00:00.000Z',
+    contents: [
+      {
+        url: 'https://example.com/a',
+        title: '제목',
+        savedAt: '2026-12-01T09:00:00.000Z',
+        note: null,
+        summary: '요약',
+        summaryPoints: ['하나'],
+      },
+    ],
+  }
+
+  it('/me/export 를 토큰과 함께 GET하고 내보낸 데이터를 돌려준다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json(FILE)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.exportData()).toEqual(FILE)
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/me/export')
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('모양이 다르면 MALFORMED_RESPONSE', async () => {
+    stubFetch(() => Promise.resolve(json({ ...FILE, version: 2 })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await expect(client.exportData()).rejects.toMatchObject({ code: 'MALFORMED_RESPONSE' })
+  })
+})
+
 describe('getAccount() · updateAccountName()', () => {
   const ACCOUNT = {
     id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',

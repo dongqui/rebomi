@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ACCOUNT_NAME_MAX_LENGTH,
   accountSchema,
+  dataExportSchema,
   planStatusSchema,
   updateAccountNameRequestSchema,
 } from './account.js'
@@ -91,5 +92,37 @@ describe('planStatusSchema', () => {
 
   it('trial 과 ai 는 빠질 수 없다', () => {
     expect(planStatusSchema.safeParse({ plan: 'free' }).success).toBe(false)
+  })
+})
+
+describe('dataExportSchema', () => {
+  const item = {
+    url: 'https://example.com/a',
+    title: null,
+    savedAt: '2026-12-01T09:00:00.000Z',
+    note: null,
+    summary: null,
+    summaryPoints: [],
+  }
+  const file = {
+    format: 'rebomi-export',
+    version: 1,
+    exportedAt: '2026-12-03T00:00:00.000Z',
+    contents: [
+      item,
+      { ...item, title: '제목', note: '메모', summary: '요약', summaryPoints: ['a'] },
+    ],
+  }
+
+  it('내보낸 파일의 모양을 받는다. 콘텐츠가 없어도 된다', () => {
+    expect(dataExportSchema.parse(file)).toEqual(file)
+    expect(dataExportSchema.parse({ ...file, contents: [] }).contents).toEqual([])
+  })
+
+  it('다른 형식·버전과 저장일이 없는 항목은 거부한다', () => {
+    expect(dataExportSchema.safeParse({ ...file, format: 'other' }).success).toBe(false)
+    expect(dataExportSchema.safeParse({ ...file, version: 2 }).success).toBe(false)
+    const noDate = { ...item, savedAt: undefined }
+    expect(dataExportSchema.safeParse({ ...file, contents: [noDate] }).success).toBe(false)
   })
 })

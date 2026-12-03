@@ -48,6 +48,42 @@ export type UpdateAccountLocaleRequest = z.infer<typeof updateAccountLocaleReque
 
 export const accountJsonSchema = toResponseJsonSchema(accountSchema)
 
+/** 내보낸 파일의 형식 버전. 항목의 뜻이 바뀌면 올린다. */
+export const DATA_EXPORT_VERSION = 1
+
+/**
+ * 내보낸 콘텐츠 하나 (account.md ACC-4): 링크, 제목, 저장일, 메모, 요약.
+ *
+ * - `url` 은 사용자가 저장한 그대로다.
+ * - `summary` 는 "한눈에 보기", `summaryPoints` 는 "좀 더 보기"다. 요약이 없으면 null과
+ *   빈 배열이다.
+ */
+export const dataExportItemSchema = z.object({
+  url: z.string(),
+  title: z.string().nullable(),
+  savedAt: z.iso.datetime(),
+  note: z.string().nullable(),
+  summary: z.string().nullable(),
+  summaryPoints: z.array(z.string()),
+})
+export type DataExportItem = z.infer<typeof dataExportItemSchema>
+
+/**
+ * 내 데이터 내보내기 (`GET /me/export`). 응답 본문이 곧 내려받는 JSON 파일이다.
+ *
+ * 보관함의 콘텐츠 전부가 저장일이 최근인 것부터 들어 있다. 휴지통의 콘텐츠는 없다.
+ * 요금제와 무관하게 받을 수 있다.
+ */
+export const dataExportSchema = z.object({
+  format: z.literal('rebomi-export'),
+  version: z.literal(DATA_EXPORT_VERSION),
+  exportedAt: z.iso.datetime(),
+  contents: z.array(dataExportItemSchema),
+})
+export type DataExport = z.infer<typeof dataExportSchema>
+
+export const dataExportJsonSchema = toResponseJsonSchema(dataExportSchema)
+
 /**
  * 내 요금제와 AI 처리 수 (`GET /me/plan`, billing.md §6).
  *

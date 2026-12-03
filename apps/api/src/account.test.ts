@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { ACCOUNT_NAME_MAX_LENGTH, accountSchema, type Account } from '@rebomi/api-contract'
+import {
+  ACCOUNT_NAME_MAX_LENGTH,
+  accountSchema,
+  dataExportSchema,
+  type Account,
+  type DataExport,
+} from '@rebomi/api-contract'
 import { createDb, eq, inArray, schema, type Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -108,6 +114,145 @@ describe('GET /me — 내 계정 정보 (MY-2, MY-4, MY-5)', () => {
     await db.drizzle.delete(schema.users).where(eq(schema.users.id, user.id))
 
     const res = await getMe(app, user.token)
+
+    expect(res.statusCode).toBe(401)
+    expect(res.json<ErrorBody>().error.code).toBe('UNAUTHORIZED')
+  })
+})
+
+describe('GET /me/export — 데이터 내보내기 (ACC-4)', () => {
+  const NOW = new Date('2026-12-03T10:20:30.000Z')
+
+  function exportApp(): FastifyInstance {
+    const app = buildApp({
+      db,
+      corsOrigins: ['http://localhost:3000'],
+      auth: { jwtSecret: JWT_SECRET, verifiers: {}, secureCookies: false },
+      jobs: noJobs,
+      now: () => NOW,
+    })
+    apps.push(app)
+    return app
+  }
+
+  const getExport = (app: FastifyInstance, token: string | null) =>
+    app.inject({ method: 'GET', url: '/me/export', headers: auth(token) })
+
+  async function save(
+    userId: string,
+    slug: string,
+    values: Partial<typeof schema.contents.$inferInsert> = {},
+  ): Promise<void> {
+    const url = `https://example.com/${slug}`
+    await db.drizzle.insert(schema.contents).values({
+      userId,
+      url,
+      normalizedUrl: url,
+      domain: 'example.com',
+      source: 'web',
+      resurfacingIncluded: true,
+      ...values,
+    })
+  }
+
+  it('보관함의 모든 콘텐츠가 저장일이 최근인 것부터 든 JSON 파일을 받는다', async () => {
+    const app = exportApp()
+    const user = await newUser()
+    await save(user.id, 'old', {
+      title: '옛 글',
+      note: '다시 읽기',
+      summary: '한눈에 보기',
+      summaryPoints: ['하나', '둘', '셋'],
+      summaryStatus: 'done',
+      savedAt: new Date('2026-11-01T00:00:00.000Z'),
+    })
+    await save(user.id, 'new', { savedAt: new Date('2026-12-01T00:00:00.000Z') })
+
+    const res = await getExport(app, user.token)
+
+    expect(res.statusCode).toBe(200)
+    expect(res.headers['content-type']).toContain('application/json')
+    expect(res.headers['content-disposition']).toBe(
+      'attachment; filename="rebomi-export-2026-12-03.json"',
+    )
+    const body = res.json<DataExport>()
+    expect(dataExportSchema.parse(body)).toEqual(body)
+    expect(body).toEqual({
+      format: 'rebomi-export',
+      version: 1,
+      exportedAt: NOW.toISOString(),
+      contents: [
+        {
+          url: 'https://example.com/new',
+          title: null,
+          savedAt: '2026-12-01T00:00:00.000Z',
+          note: null,
+          summary: null,
+          summaryPoints: [],
+        },
+        {
+          url: 'https://example.com/old',
+          title: '옛 글',
+          savedAt: '2026-11-01T00:00:00.000Z',
+          note: '다시 읽기',
+          summary: '한눈에 보기',
+          summaryPoints: ['하나', '둘', '셋'],
+        },
+      ],
+    })
+  })
+
+  it('휴지통의 콘텐츠는 넣지 않는다', async () => {
+    const app = exportApp()
+    const user = await newUser()
+    await save(user.id, 'kept')
+    await save(user.id, 'trashed', { archiveState: 'trashed', trashedAt: new Date() })
+
+    const body = (await getExport(app, user.token)).json<DataExport>()
+
+    expect(body.contents.map((item) => item.url)).toEqual(['https://example.com/kept'])
+  })
+
+  it('다른 사용자의 데이터가 섞이지 않는다', async () => {
+    const app = exportApp()
+    const mine = await newUser()
+    const other = await newUser()
+    await save(mine.id, 'mine')
+    await save(other.id, 'theirs', { note: '남의 메모' })
+
+    const body = (await getExport(app, mine.token)).json<DataExport>()
+
+    expect(body.contents.map((item) => item.url)).toEqual(['https://example.com/mine'])
+    expect(JSON.stringify(body)).not.toContain('남의 메모')
+  })
+
+  it('저장한 것이 없으면 빈 목록이다', async () => {
+    const app = exportApp()
+    const user = await newUser()
+
+    const res = await getExport(app, user.token)
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json<DataExport>().contents).toEqual([])
+  })
+
+  it('체험이 끝난 무료 사용자도 받는다', async () => {
+    const app = exportApp()
+    const user = await newUser()
+    await db.drizzle
+      .update(schema.users)
+      .set({ trialStartedAt: new Date('2026-01-01T00:00:00.000Z') })
+      .where(eq(schema.users.id, user.id))
+    await save(user.id, 'free')
+
+    const res = await getExport(app, user.token)
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json<DataExport>().contents).toHaveLength(1)
+  })
+
+  it('로그인하지 않으면 401 UNAUTHORIZED', async () => {
+    const res = await getExport(exportApp(), null)
 
     expect(res.statusCode).toBe(401)
     expect(res.json<ErrorBody>().error.code).toBe('UNAUTHORIZED')
