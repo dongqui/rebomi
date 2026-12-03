@@ -2,6 +2,7 @@ import {
   ERROR_CODES,
   accountJsonSchema,
   planStatusJsonSchema,
+  updateAccountLocaleRequestSchema,
   updateAccountNameRequestSchema,
   type Account,
   type PlanStatus,
@@ -21,7 +22,13 @@ import { errorBody } from '../errors.js'
 type UserRow = typeof schema.users.$inferSelect
 
 function toAccount(row: UserRow, now: Date): Account {
-  return { id: row.id, email: row.email, name: row.name, plan: planAt(row, now) }
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    plan: planAt(row, now),
+    locale: row.locale,
+  }
 }
 
 export type AccountRouteDeps = {
@@ -103,6 +110,25 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
               },
       }
       return reply.status(200).send(status)
+    },
+  )
+
+  /**
+   * `PUT /me/locale` — 화면 언어를 알린다 (`ko` / `en`, summary.md SUM-2). 바뀐 계정 정보를
+   * 돌려준다. 이후에 만드는 요약부터 이 언어다. 같은 값을 다시 보내도 된다.
+   */
+  app.put(
+    '/me/locale',
+    { preHandler: app.requireAuth, schema: { response } },
+    async (request, reply) => {
+      const { locale } = updateAccountLocaleRequestSchema.parse(request.body)
+      const [row] = await db.drizzle
+        .update(schema.users)
+        .set({ locale })
+        .where(eq(schema.users.id, request.userId))
+        .returning()
+      if (!row) return reply.status(401).send(gone())
+      return reply.status(200).send(toAccount(row, now()))
     },
   )
 

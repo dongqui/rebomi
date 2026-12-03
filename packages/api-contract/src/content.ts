@@ -44,6 +44,16 @@ export const contentSchema = z.object({
   linkState: linkStateSchema,
   extractionLevel: extractionLevelSchema,
   summaryStatus: summaryStatusSchema,
+  /**
+   * 요약의 첫 단계 "한눈에 보기": 1~3문장 (summary.md SUM-1). `summaryStatus` 가 `done` 일
+   * 때만 값이 있다. 요약을 만든 시점의 화면 언어로 쓰여 있다.
+   */
+  summary: z.string().nullable(),
+  /**
+   * 요약의 둘째 단계 "좀 더 보기": 핵심 포인트 3~5개 (summary.md SUM-7). 본문이 짧아 만들지
+   * 않았거나 요약이 없으면 빈 배열이다 — 비어 있으면 좀 더 보기를 보이지 않는다.
+   */
+  summaryPoints: z.array(z.string()),
   metadataStatus: metadataStatusSchema,
   resurfacingIncluded: z.boolean(),
   /** 사용자가 단 한 줄 메모. 없으면 null. */

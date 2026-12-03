@@ -84,6 +84,8 @@ export const saved = (
       linkState: 'ok',
       extractionLevel: 'full',
       summaryStatus: 'pending',
+      summary: null,
+      summaryPoints: [],
       metadataStatus: 'pending',
       resurfacingIncluded: true,
       note: null,

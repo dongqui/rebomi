@@ -8,11 +8,13 @@ export { InvalidUrlError } from './errors.js'
 export { EVENT_RETENTION_DAYS, EVENT_TYPES, REUSE_EVENT_TYPES, type EventType } from './events.js'
 export {
   CONTENT_PROCESS_RETRY,
+  CONTENT_SUMMARIZE_RETRY,
   DIRECT_SAVE_JOB_PRIORITY,
   DOMAIN_FETCH_INTERVAL_MS,
   QUEUES,
   importJobPriority,
   type ContentProcessPayload,
+  type ContentSummarizePayload,
   type QueueName,
 } from './jobs.js'
 export {
@@ -28,6 +30,18 @@ export {
   type PlanName,
   type PlanState,
 } from './plan.js'
+export {
+  DEFAULT_LOCALE,
+  LOCALES,
+  SUMMARY_INPUT_MAX_CHARS,
+  SUMMARY_POINTS_MAX,
+  SUMMARY_POINTS_MIN,
+  SUMMARY_POINTS_MIN_CHARS,
+  normalizeSummaryPoints,
+  summaryInputOf,
+  wantsSummaryPoints,
+  type Locale,
+} from './summary.js'
 export { domainOf, normalizeUrl } from './url.js'
 export {
   RESURFACING_CONFIRM_QUIET_DAYS,

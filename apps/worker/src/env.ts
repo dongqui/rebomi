@@ -6,6 +6,13 @@ config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)), quiet: 
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
+  /**
+   * 요약 LLM(Gemini)의 API 키. 없으면 워커는 뜨지만 요약을 만들지 않는다 — 요약 잡은 큐에
+   * 쌓여 있다가 키가 생기면 처리된다.
+   */
+  GEMINI_API_KEY: z.string().optional(),
+  /** 요약 모델. 없으면 기본 모델을 쓴다. */
+  SUMMARY_MODEL: z.string().optional(),
 })
 
 export type Env = z.infer<typeof schema>

@@ -79,7 +79,13 @@ describe('GET /me — 내 계정 정보 (MY-2, MY-4, MY-5)', () => {
     expect(res.statusCode).toBe(200)
     const body = res.json<Account>()
     expect(accountSchema.parse(body)).toEqual(body)
-    expect(body).toEqual({ id: user.id, email: user.email, name: null, plan: 'trial' })
+    expect(body).toEqual({
+      id: user.id,
+      email: user.email,
+      name: null,
+      plan: 'trial',
+      locale: null,
+    })
   })
 
   it('저장된 이름을 돌려준다', async () => {
@@ -121,6 +127,7 @@ describe('PUT /me/name — 이름 수정 (MY-3)', () => {
       email: user.email,
       name: '새 이름',
       plan: 'trial',
+      locale: null,
     })
     expect((await getMe(app, user.token)).json<Account>().name).toBe('새 이름')
   })
@@ -186,5 +193,63 @@ describe('PUT /me/name — 이름 수정 (MY-3)', () => {
 
     expect((await getMe(app, other.token)).json<Account>().name).toBe('남')
     expect((await getMe(app, me.token)).json<Account>().name).toBe('바꾼 나')
+  })
+})
+
+describe('PUT /me/locale — 화면 언어 (SUM-2)', () => {
+  const putLocale = (app: FastifyInstance, token: string | null, payload: unknown) =>
+    app.inject({
+      method: 'PUT',
+      url: '/me/locale',
+      payload: payload as object,
+      headers: auth(token),
+    })
+
+  it('알려 준 적이 없으면 null이고, 알리면 저장되어 다음 조회에 나온다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    expect((await getMe(app, user.token)).json<Account>().locale).toBeNull()
+
+    const res = await putLocale(app, user.token, { locale: 'en' })
+
+    expect(res.statusCode).toBe(200)
+    expect(accountSchema.parse(res.json()).locale).toBe('en')
+    expect((await getMe(app, user.token)).json<Account>().locale).toBe('en')
+  })
+
+  it('같은 값을 다시 보내도 되고 다른 값으로 바꿀 수 있다', async () => {
+    const app = newApp()
+    const user = await newUser()
+
+    await putLocale(app, user.token, { locale: 'ko' })
+    expect((await putLocale(app, user.token, { locale: 'ko' })).statusCode).toBe(200)
+    expect((await putLocale(app, user.token, { locale: 'en' })).json<Account>().locale).toBe('en')
+  })
+
+  it('지원하지 않는 언어는 400 VALIDATION_FAILED이고 바뀌지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    await putLocale(app, user.token, { locale: 'ko' })
+
+    for (const payload of [{ locale: 'ja' }, { locale: '' }, {}]) {
+      const res = await putLocale(app, user.token, payload)
+      expect(res.statusCode).toBe(400)
+      expect(res.json<ErrorBody>().error.code).toBe('VALIDATION_FAILED')
+    }
+    expect((await getMe(app, user.token)).json<Account>().locale).toBe('ko')
+  })
+
+  it('다른 사용자의 언어는 바뀌지 않는다', async () => {
+    const app = newApp()
+    const mine = await newUser()
+    const other = await newUser()
+
+    await putLocale(app, mine.token, { locale: 'en' })
+
+    expect((await getMe(app, other.token)).json<Account>().locale).toBeNull()
+  })
+
+  it('로그인하지 않으면 401이다', async () => {
+    expect((await putLocale(newApp(), null, { locale: 'ko' })).statusCode).toBe(401)
   })
 })

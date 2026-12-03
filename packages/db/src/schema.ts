@@ -20,6 +20,8 @@ import {
  * `@rebomi/core` 의 `RESURFACING_FREQUENCIES` 에 있다 — 어긋나면 apps 의 타입체크가 잡는다.
  */
 export const RESURFACING_FREQUENCIES = ['off', 'weekly', 'thrice_weekly', 'daily'] as const
+/** 화면 언어. 같은 목록이 `@rebomi/core` 의 `LOCALES` 에 있다. */
+export const LOCALES = ['ko', 'en'] as const
 /** 콘텐츠별로 사용자가 직접 정한 재노출 여부: 포함 / 중단. */
 export const RESURFACING_CHOICES = ['included', 'stopped'] as const
 /** 재노출 카드를 처리한 액션: 나중에 다시 보기 / 재노출 중단 / 삭제하기. */
@@ -49,6 +51,11 @@ export const users = pgTable(
      * 체험이 생기기 전에 가입한 계정은 이 컬럼이 생긴 시각부터 센다.
      */
     trialStartedAt: timestamp('trial_started_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * 화면 언어 (`ko` / `en`). 클라이언트가 알려 준다. 요약을 이 언어로 만든다
+     * (summary.md SUM-2). 아직 받지 못했으면 null이고 한국어로 본다.
+     */
+    locale: text('locale', { enum: LOCALES }),
     /** 유료가 된 시각. 유료가 아니면 null이다. 결제가 넣고 구독이 끝나면 비운다. */
     paidSince: timestamp('paid_since', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -58,7 +65,31 @@ export const users = pgTable(
       'users_resurfacing_frequency_check',
       sql`${table.resurfacingFrequency} in ('off', 'weekly', 'thrice_weekly', 'daily')`,
     ),
+    check('users_locale_check', sql`${table.locale} is null or ${table.locale} in ('ko', 'en')`),
   ],
+)
+
+/**
+ * LLM 호출의 기록 — 건당 비용을 재기 위한 것이다 (summary.md §6, billing.md §8). 성공한
+ * 호출마다 한 행이다. 본문도 요약도 싣지 않는다: 모델, 토큰 수, 비용뿐이다.
+ * 콘텐츠나 계정이 지워져도 비용 기록은 남는다(참조만 비운다).
+ */
+export const llmCalls = pgTable(
+  'llm_calls',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    contentId: uuid('content_id').references(() => contents.id, { onDelete: 'set null' }),
+    /** 무엇을 위한 호출인가. 지금은 `summary` 하나다. */
+    purpose: text('purpose').notNull(),
+    model: text('model').notNull(),
+    inputTokens: integer('input_tokens').notNull(),
+    outputTokens: integer('output_tokens').notNull(),
+    /** 비용. 100만분의 1달러 단위의 정수다. */
+    costMicroUsd: integer('cost_micro_usd').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('llm_calls_created_at_idx').on(table.createdAt)],
 )
 
 /**
@@ -148,6 +179,15 @@ export const contents = pgTable(
       .notNull()
       .default('metadata_only'),
     summaryStatus: text('summary_status', { enum: SUMMARY_STATUSES }).notNull().default('pending'),
+    /** 요약의 첫 단계 "한눈에 보기": 1~3문장 (summary.md SUM-1). 요약이 끝나야 값이 있다. */
+    summary: text('summary'),
+    /**
+     * 요약의 둘째 단계 "좀 더 보기": 핵심 포인트 3~5개 (summary.md SUM-7). 본문이 짧아 만들지
+     * 않았으면 빈 배열이고, 요약이 없으면 null이다.
+     */
+    summaryPoints: jsonb('summary_points').$type<string[]>(),
+    /** 요약을 만든 언어. 화면 언어를 바꿔도 이미 만든 요약은 다시 만들지 않는다. */
+    summaryLanguage: text('summary_language', { enum: LOCALES }),
     metadataStatus: text('metadata_status', { enum: METADATA_STATUSES })
       .notNull()
       .default('pending'),

@@ -1004,6 +1004,8 @@ describe('POST /contents', () => {
       'resurfacingIncluded',
       'savedAt',
       'source',
+      'summary',
+      'summaryPoints',
       'summaryStatus',
       'title',
       'url',
@@ -2048,5 +2050,40 @@ describe('PUT·DELETE /contents/:id/note — 한 줄 메모 (LIB-5)', () => {
 
     expect(revived.status).toBe('restored')
     expect(revived.content.note).toBe('남는 메모')
+  })
+})
+
+describe('요약 필드 (SUM-1, SUM-7)', () => {
+  it('요약된 콘텐츠는 한눈에 보기와 핵심 포인트가 조회와 목록에 나온다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'summarized', {
+      extractionLevel: 'full',
+      summaryStatus: 'done',
+      summary: '한눈에 보는 요약이다.',
+      summaryPoints: ['하나', '둘', '셋'],
+      summaryLanguage: 'ko',
+    })
+
+    const one = contentSchema.parse((await getOne(app, user.token, id)).json())
+    const listed = (await listOk(app, user.token)).items.find((item) => item.id === id)
+
+    expect(one).toMatchObject({
+      summaryStatus: 'done',
+      summary: '한눈에 보는 요약이다.',
+      summaryPoints: ['하나', '둘', '셋'],
+    })
+    expect(listed?.summary).toBe('한눈에 보는 요약이다.')
+  })
+
+  it('요약이 없는 콘텐츠는 summary가 null이고 핵심 포인트가 빈 배열이다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'not-summarized')
+
+    const one = contentSchema.parse((await getOne(app, user.token, id)).json())
+
+    expect(one.summary).toBeNull()
+    expect(one.summaryPoints).toEqual([])
   })
 })

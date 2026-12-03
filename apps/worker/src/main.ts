@@ -5,11 +5,18 @@ import { loadEnv } from './env.js'
 import { fetchPage } from './fetch-page.js'
 import { startWorker } from './index.js'
 import { createContentProcessHandler } from './jobs/content-process.js'
+import { createContentSummarizeHandler } from './jobs/content-summarize.js'
+import { createGeminiSummarizer } from './summarizer/gemini.js'
 import { createResurfacingRoundsHandler } from './jobs/resurfacing-rounds.js'
 
 const env = loadEnv()
 const db = createDb(env.DATABASE_URL)
 const log = (message: string, context?: unknown) => console.log(message, context ?? '')
+
+const geminiApiKey = env.GEMINI_API_KEY?.trim()
+if (!geminiApiKey) {
+  log('worker: GEMINI_API_KEY가 없어 요약을 만들지 않는다. 요약 잡은 큐에 쌓인다.')
+}
 
 const worker = await startWorker({
   connectionString: env.DATABASE_URL,
@@ -22,8 +29,23 @@ const worker = await startWorker({
       fetchPage: throttleByDomain((url) => fetchPage(url), {
         minIntervalMs: DOMAIN_FETCH_INTERVAL_MS,
       }),
+      enqueueSummary: async (contentId) => {
+        await worker.sendContentSummarize({ contentId })
+      },
       log,
     }),
+  },
+  contentSummarize: {
+    handler: geminiApiKey
+      ? createContentSummarizeHandler({
+          db,
+          summarizer: createGeminiSummarizer({
+            apiKey: geminiApiKey,
+            model: env.SUMMARY_MODEL?.trim() || undefined,
+          }),
+          log,
+        })
+      : undefined,
   },
   resurfacingRounds: { handler: createResurfacingRoundsHandler({ db, log }) },
 })
