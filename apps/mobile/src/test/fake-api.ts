@@ -9,6 +9,8 @@ import {
 
 export type FakeRequest = {
   path: string
+  /** 주소의 질의 값 (`cursor` 등). */
+  query: Record<string, string>
   method: string
   body: unknown
   authorization: string | null
@@ -74,6 +76,7 @@ export function fakeApp(
   vi.stubGlobal('fetch', (input: string, init: RequestInit = {}) => {
     const request: FakeRequest = {
       path: new URL(input).pathname,
+      query: Object.fromEntries(new URL(input).searchParams),
       method: init.method ?? 'GET',
       body: typeof init.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
       authorization: new Headers(init.headers).get('authorization'),

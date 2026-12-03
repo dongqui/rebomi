@@ -1,0 +1,122 @@
+import { ApiError } from '@rebomi/api-client'
+import type { Content } from '@rebomi/api-contract'
+import { describe, expect, it } from 'vitest'
+import { stringsFor } from '../strings'
+import { factsOf, failReasonOf, formatSaved, summaryViewOf } from './labels'
+
+const ko = stringsFor('ko')
+const en = stringsFor('en')
+
+/** 기기 시간대와 무관하게 같은 날·다른 날을 만들려고 현지 시각으로 만든다. */
+const local = (day: number, hour = 12, minute = 0, second = 0) =>
+  new Date(2026, 11, day, hour, minute, second)
+const NOW = local(10, 15, 0)
+
+export function content(patch: Partial<Content> = {}): Content {
+  return {
+    id: '5d2f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',
+    url: 'https://example.com/post',
+    title: '글 제목',
+    description: null,
+    domain: 'example.com',
+    imageUrl: null,
+    savedAt: local(10, 14, 55).toISOString(),
+    source: 'web',
+    archiveState: 'saved',
+    linkState: 'ok',
+    extractionLevel: 'full',
+    summaryStatus: 'done',
+    summary: '한눈에 보기',
+    summaryPoints: [],
+    metadataStatus: 'done',
+    resurfacingIncluded: true,
+    note: null,
+    ...patch,
+  }
+}
+
+describe('formatSaved', () => {
+  it.each([
+    [local(10, 14, 59, 30), '방금', 'Just now'],
+    [local(10, 14, 55), '5분 전', '5 minutes ago'],
+    [local(10, 13, 59), '1시간 전', '1 hour ago'],
+    [local(10, 9, 0), '6시간 전', '6 hours ago'],
+    [local(9, 23, 50), '어제', 'Yesterday'],
+    [local(8, 9, 0), '2일 전', '2 days ago'],
+    [local(4, 9, 0), '6일 전', '6 days ago'],
+    [local(3, 9, 0), '2026. 12. 3.', 'Dec 3, 2026'],
+  ])('%s', (saved, korean, english) => {
+    expect(formatSaved(saved.toISOString(), NOW, ko)).toBe(korean)
+    expect(formatSaved(saved.toISOString(), NOW, en)).toBe(english)
+  })
+
+  it('1분 전은 영어에서 단수다', () => {
+    expect(formatSaved(local(10, 14, 59).toISOString(), local(10, 15, 0), en)).toBe('1 minute ago')
+  })
+
+  it('시계가 어긋나 미래로 보이는 저장일도 "방금"이다', () => {
+    expect(formatSaved(local(10, 15, 3).toISOString(), NOW, ko)).toBe('방금')
+  })
+})
+
+describe('summaryViewOf', () => {
+  it('요약이 있으면 상태와 상관없이 요약이다', () => {
+    expect(summaryViewOf(content({ summaryStatus: 'plan_required' }))).toEqual({
+      kind: 'summary',
+      text: '한눈에 보기',
+    })
+  })
+
+  it.each(['pending', 'failed', 'plan_required', 'limit_waiting'] as const)(
+    '요약이 없고 상태가 %s 면 그 상태다',
+    (summaryStatus) => {
+      expect(summaryViewOf(content({ summary: null, summaryStatus }))).toEqual({
+        kind: summaryStatus,
+      })
+    },
+  )
+
+  it('본문이 없어 요약하지 않은 콘텐츠는 페이지 설명이 그 자리에 온다. 설명도 없으면 그렇다고 알린다', () => {
+    const none = { summary: null, summaryStatus: 'no_content' } as const
+    expect(summaryViewOf(content({ ...none, description: '페이지가 밝힌 설명' }))).toEqual({
+      kind: 'description',
+      text: '페이지가 밝힌 설명',
+    })
+    expect(summaryViewOf(content(none))).toEqual({ kind: 'no_content' })
+  })
+})
+
+describe('factsOf', () => {
+  it('출처 · 저장일 · 추출 수준을 적는다', () => {
+    expect(factsOf(content(), NOW, ko)).toEqual(['example.com', '5분 전', '본문 확보'])
+    expect(factsOf(content({ extractionLevel: 'metadata_only' }), NOW, en)).toEqual([
+      'example.com',
+      '5 minutes ago',
+      'Metadata only',
+    ])
+  })
+
+  it('처리 상태는 끝나지 않았을 때만 따로 붙는다 — 추출 수준과 섞지 않는다', () => {
+    expect(factsOf(content({ metadataStatus: 'pending' }), NOW, ko)).toEqual([
+      'example.com',
+      '5분 전',
+      '본문 확보',
+      '처리 중',
+    ])
+    expect(factsOf(content({ metadataStatus: 'failed' }), NOW, ko).at(-1)).toBe(
+      '페이지 정보를 가져오지 못했어요',
+    )
+  })
+})
+
+describe('failReasonOf', () => {
+  it('서버에 닿지 못한 것과 그 밖의 실패를 가른다', () => {
+    expect(failReasonOf(new ApiError({ code: 'NETWORK', message: 'offline', status: null }))).toBe(
+      'unreachable',
+    )
+    expect(failReasonOf(new ApiError({ code: 'INTERNAL', message: 'boom', status: 500 }))).toBe(
+      'failed',
+    )
+    expect(failReasonOf(new Error('?'))).toBe('failed')
+  })
+})

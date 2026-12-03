@@ -1,0 +1,79 @@
+import { ApiError } from '@rebomi/api-client'
+import { ERROR_CODES, type Content } from '@rebomi/api-contract'
+import type { Strings } from '../strings'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate())
+
+/**
+ * 저장일을 지금으로부터의 거리로 적는다: "방금 · 5분 전 · 3시간 전 · 어제 · 2일 전".
+ * 달력으로 7일이 넘으면 날짜로 적는다. 날짜 경계는 기기의 시간대 기준이다.
+ *
+ * 웹의 `formatSaved` 와 같은 규칙이다. 웹은 `Intl.RelativeTimeFormat` 을 쓰지만 앱의
+ * 자바스크립트 엔진(Hermes)에는 그것이 없어 문구를 직접 만든다.
+ */
+export function formatSaved(savedAt: string, now: Date, strings: Strings): string {
+  const saved = new Date(savedAt)
+  const days = Math.round((startOfDay(now).getTime() - startOfDay(saved).getTime()) / DAY_MS)
+  if (days >= 7) return strings.saved.date(saved)
+  if (days === 1) return strings.saved.yesterday
+  if (days > 1) return strings.saved.days(days)
+
+  // 같은 날이다. 시계가 어긋나 미래로 보이는 것도 "방금"이다.
+  const minutes = Math.floor((now.getTime() - saved.getTime()) / 60_000)
+  if (minutes < 1) return strings.saved.justNow
+  if (minutes < 60) return strings.saved.minutes(minutes)
+  return strings.saved.hours(Math.floor(minutes / 60))
+}
+
+/**
+ * 요약 자리에 무엇을 보일지 (summary.md SUM-3~5, §5). 웹의 `summaryViewOf` 와 같은 규칙이다.
+ *
+ * 요약이 있으면 상태와 상관없이 요약이다. 없으면 요약 상태가 정하고, 본문이 없는 콘텐츠는
+ * 페이지가 밝힌 설명이 그 자리에 온다.
+ */
+export type SummaryView =
+  | { kind: 'summary'; text: string }
+  | { kind: 'description'; text: string }
+  | { kind: 'pending' | 'failed' | 'no_content' | 'plan_required' | 'limit_waiting' }
+
+export function summaryViewOf(content: Content): SummaryView {
+  if (content.summary !== null && content.summary !== '') {
+    return { kind: 'summary', text: content.summary }
+  }
+  switch (content.summaryStatus) {
+    case 'pending':
+    case 'failed':
+    case 'plan_required':
+    case 'limit_waiting':
+      return { kind: content.summaryStatus }
+    default:
+      return content.description !== null && content.description !== ''
+        ? { kind: 'description', text: content.description }
+        : { kind: 'no_content' }
+  }
+}
+
+/**
+ * 콘텐츠의 한 줄 정보: 출처 · 저장일 · 추출 수준, 그리고 끝나지 않은 처리 상태.
+ *
+ * 추출 수준과 처리 상태는 서로 다른 축이다 — 처리 상태는 끝나지 않았을 때만 따로 붙는다.
+ */
+export function factsOf(content: Content, now: Date, strings: Strings): string[] {
+  const facts = [
+    content.domain,
+    formatSaved(content.savedAt, now, strings),
+    strings.extraction[content.extractionLevel],
+  ]
+  if (content.metadataStatus === 'pending') facts.push(strings.home.metadataPending)
+  if (content.metadataStatus === 'failed') facts.push(strings.home.metadataFailed)
+  return facts
+}
+
+/** 목록을 받지 못한 이유. 문구는 화면이 고른다. */
+export type FailReason = 'unreachable' | 'failed'
+
+export function failReasonOf(error: unknown): FailReason {
+  return error instanceof ApiError && error.code === ERROR_CODES.NETWORK ? 'unreachable' : 'failed'
+}
