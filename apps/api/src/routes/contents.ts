@@ -1,12 +1,15 @@
 import {
   CONTENT_LIST_DEFAULT_SORT,
   ERROR_CODES,
+  bulkTrashRequestSchema,
+  bulkTrashResponseJsonSchema,
   contentJsonSchema,
   createContentRequestSchema,
   createContentResponseJsonSchema,
   emptyTrashResponseJsonSchema,
   listContentsQuerySchema,
   listContentsResponseJsonSchema,
+  type BulkTrashResponse,
   type Content,
   type ContentListSort,
   type CreateContentResponse,
@@ -14,7 +17,7 @@ import {
   type ListContentsResponse,
 } from '@rebomi/api-contract'
 import { InvalidUrlError, domainOf, normalizeUrl } from '@rebomi/core'
-import { and, eq, ne, schema, sql, type Db, type SQL } from '@rebomi/db'
+import { and, eq, inArray, ne, schema, sql, type Db, type SQL } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 import type { JobQueue } from '../jobs.js'
@@ -415,6 +418,45 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
       .returning()
     return row
   })
+
+  /**
+   * `POST /contents/bulk-trash` — 여러 콘텐츠를 한 번에 휴지통으로 보낸다 (library.md LIB-8).
+   *
+   * 한 UPDATE 문으로 바꾼다. 없거나 남의 것인 ID는 바꾸지 않고 `notFound` 로 알린다 —
+   * 전체를 실패시키지 않는다. 이미 휴지통인 것은 삭제 시각을 그대로 두고 `trashed` 에 넣는다.
+   * 복구는 하나씩 한다 (`POST /contents/:id/restore`).
+   */
+  app.post(
+    '/contents/bulk-trash',
+    {
+      preHandler: app.requireAuth,
+      schema: { response: { 200: bulkTrashResponseJsonSchema } as Record<number, unknown> },
+    },
+    async (request, reply) => {
+      const ids = [...new Set(bulkTrashRequestSchema.parse(request.body).ids)]
+      const mine = and(eq(contents.userId, request.userId), inArray(contents.id, ids))
+
+      const result = await db.transaction(async (tx) => {
+        await tx.drizzle
+          .update(contents)
+          .set({ archiveState: 'trashed', trashedAt: sql`now()` })
+          .where(and(mine, eq(contents.archiveState, 'saved')))
+        // 방금 바꾼 것과 이미 휴지통이던 것. 여기 없는 ID는 없거나 남의 것이다.
+        return tx.drizzle
+          .select({ id: contents.id })
+          .from(contents)
+          .where(and(mine, eq(contents.archiveState, 'trashed')))
+      })
+
+      const trashed = result.map((row) => row.id)
+      const found = new Set(trashed)
+      const response: BulkTrashResponse = {
+        trashed,
+        notFound: ids.filter((id) => !found.has(id)),
+      }
+      return reply.status(200).send(response)
+    },
+  )
 
   /**
    * `DELETE /contents/trash` — 휴지통 비우기 (library.md LIB-9).

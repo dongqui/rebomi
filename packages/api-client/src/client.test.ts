@@ -894,3 +894,18 @@ describe('emptyTrash()', () => {
     expect((await caught(client.emptyTrash())).code).toBe('MALFORMED_RESPONSE')
   })
 })
+
+describe('trashContents()', () => {
+  it('고른 ID를 일괄 삭제 경로로 POST하고 결과를 돌려준다', async () => {
+    const result = { trashed: [CONTENT.id], notFound: [] }
+    const spy = stubFetch(() => Promise.resolve(json(result)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.trashContents([CONTENT.id])).toEqual(result)
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/contents/bulk-trash')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('POST')
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ ids: [CONTENT.id] })
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+})

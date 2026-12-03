@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   CONTENT_SAVE_LIMITS,
   contentSchema,
+  bulkTrashResponseSchema,
   createContentResponseSchema,
   emptyTrashResponseSchema,
   listContentsResponseSchema,
@@ -1637,5 +1638,122 @@ describe('CORS', () => {
 
     expect(response.statusCode).toBe(204)
     expect(String(response.headers['access-control-allow-methods'])).toContain('DELETE')
+  })
+})
+
+const bulkTrash = (app: FastifyInstance, token: string | null, payload: unknown) =>
+  app.inject({
+    method: 'POST',
+    url: '/contents/bulk-trash',
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    payload: payload as object,
+  })
+
+describe('POST /contents/bulk-trash — 일괄 삭제 (LIB-8)', () => {
+  it('고른 콘텐츠를 한 번에 휴지통으로 보내고, 고르지 않은 것은 그대로다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const a = await insertContent(user.id, 'bulk-a', { linkState: 'dead' })
+    const b = await insertContent(user.id, 'bulk-b')
+    const kept = await insertContent(user.id, 'bulk-kept')
+    const started = Date.now()
+
+    const response = await bulkTrash(app, user.token, { ids: [a, b] })
+
+    expect(response.statusCode).toBe(200)
+    const body = bulkTrashResponseSchema.parse(response.json())
+    expect(body.trashed.sort()).toEqual([a, b].sort())
+    expect(body.notFound).toEqual([])
+    expect(idsOf(await listOk(app, user.token))).toEqual([kept])
+    expect(idsOf(await listOk(app, user.token, '?archiveState=trashed')).sort()).toEqual(
+      [a, b].sort(),
+    )
+    const row = await rowOf(a)
+    expect(row).toMatchObject({ archiveState: 'trashed', linkState: 'dead' })
+    expect(Math.abs(row.trashedAt!.getTime() - started)).toBeLessThan(60_000)
+  })
+
+  it('일괄 삭제한 콘텐츠는 복구 API로 보관함에 돌아온다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const a = await insertContent(user.id, 'bulk-restore')
+    await bulkTrash(app, user.token, { ids: [a] })
+
+    const restored = await actOk(app, user.token, a, 'restore')
+
+    expect(restored.archiveState).toBe('saved')
+    expect(idsOf(await listOk(app, user.token))).toEqual([a])
+  })
+
+  it('다른 사용자의 콘텐츠와 없는 ID는 바꾸지 않고 notFound로 알리며, 내 것은 삭제한다', async () => {
+    const app = newApp()
+    const alice = await newUser()
+    const bob = await newUser()
+    const mine = await insertContent(alice.id, 'bulk-mine')
+    const theirs = await insertContent(bob.id, 'bulk-theirs')
+    const before = await rowOf(theirs)
+    const missing = randomUUID()
+
+    const response = await bulkTrash(app, alice.token, { ids: [mine, theirs, missing] })
+
+    expect(response.statusCode).toBe(200)
+    const body = bulkTrashResponseSchema.parse(response.json())
+    expect(body.trashed).toEqual([mine])
+    expect(body.notFound.sort()).toEqual([theirs, missing].sort())
+    expect(await rowOf(theirs)).toEqual(before)
+    expect(response.body).not.toContain(bob.id)
+  })
+
+  it('이미 휴지통인 것은 삭제 시각을 바꾸지 않고 trashed에 넣는다. 같은 ID가 겹쳐도 한 번이다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const old = await insertContent(user.id, 'bulk-old', {
+      archiveState: 'trashed',
+      trashedAt: new Date(Date.UTC(2026, 0, 1)),
+    })
+    const fresh = await insertContent(user.id, 'bulk-fresh')
+    const before = await rowOf(old)
+
+    const response = await bulkTrash(app, user.token, { ids: [old, fresh, fresh] })
+
+    const body = bulkTrashResponseSchema.parse(response.json())
+    expect(body.trashed.sort()).toEqual([old, fresh].sort())
+    expect(await rowOf(old)).toEqual(before)
+  })
+
+  it.each([
+    ['빈 목록', { ids: [] }],
+    ['UUID가 아닌 값', { ids: ['not-a-uuid'] }],
+    ['ids 없음', {}],
+    ['상한 초과', { ids: Array.from({ length: 101 }, () => randomUUID()) }],
+  ])('%s 은(는) 400 VALIDATION_FAILED다', async (_name, payload) => {
+    const app = newApp()
+    const user = await newUser()
+
+    const response = await bulkTrash(app, user.token, payload)
+
+    expect(response.statusCode).toBe(400)
+    expect(errorCode(response)).toBe('VALIDATION_FAILED')
+  })
+
+  it('잘못된 값이 섞이면 아무것도 바꾸지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'bulk-untouched')
+
+    await bulkTrash(app, user.token, { ids: [id, 'not-a-uuid'] })
+
+    expect((await rowOf(id)).archiveState).toBe('saved')
+  })
+
+  it('인증 없는 요청은 401이고 바뀌지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'bulk-anon')
+
+    const response = await bulkTrash(app, null, { ids: [id] })
+
+    expect(response.statusCode).toBe(401)
+    expect((await rowOf(id)).archiveState).toBe('saved')
   })
 })
