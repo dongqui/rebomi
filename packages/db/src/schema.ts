@@ -252,6 +252,10 @@ export const waitlistResponses = pgTable(
     frustrationOther: text('frustration_other'),
     wantedHelp: text('wanted_help', { enum: WAITLIST_WANTED_HELPS }),
     wantedHelpOther: text('wanted_help_other'),
+    /** 방문자가 타고 온 주소의 유입 파라미터 (waitlist.md WAIT-13). 없으면 null. */
+    utmSource: text('utm_source'),
+    utmMedium: text('utm_medium'),
+    utmCampaign: text('utm_campaign'),
     /** 앞뒤 공백을 떼고 소문자로 넣는다. */
     email: text('email'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

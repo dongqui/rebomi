@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { fakeApi, type FakeRequest, type FakeResponse } from '@/test/fake-api'
 import { JoinButton, WaitlistProvider } from './waitlist'
+import type { LandingUtm } from './locale'
 
 const saved: FakeResponse = { status: 204 }
 const UUID =
@@ -22,6 +23,7 @@ function setup(
     locale?: WaitlistLocale
     headline?: WaitlistHeadline
     hero?: WaitlistHero
+    utm?: LandingUtm
   } = {},
 ) {
   let nth = 0
@@ -36,6 +38,7 @@ function setup(
       locale={options.locale ?? 'en'}
       headline={options.headline ?? 'progress'}
       hero={options.hero ?? 'none'}
+      utm={options.utm}
     >
       <p>page content</p>
       <JoinButton />
@@ -351,7 +354,7 @@ describe('이메일', () => {
     const app = setup()
     await answerAll(app)
 
-    const notice = within(app.dialog()).getByText(/We collect your email and survey answers/)
+    const notice = within(app.dialog()).getByText(/We collect your email, your survey answers/)
 
     expect(notice.textContent).toContain('one year')
     expect(notice.textContent).toContain('projectn.contact@gmail.com')
@@ -558,5 +561,30 @@ describe('모바일 키보드', () => {
     await app.open()
 
     expect(overlay(app).style.height).toBe('')
+  })
+})
+
+describe('유입 파라미터 (WAIT-13)', () => {
+  const utm = { utmSource: 'reddit', utmMedium: 'cpc', utmCampaign: 'launch-1' }
+
+  it('유입 파라미터가 있으면 답을 저장할 때마다, 이메일을 낼 때도 함께 보낸다', async () => {
+    const app = setup({ utm })
+    await answerAll(app)
+    await app.user.type(within(app.dialog()).getByLabelText('Email'), 'me@example.com{Enter}')
+
+    await waitFor(() => expect(app.bodies().at(-1)).toMatchObject({ email: 'me@example.com' }))
+    expect(app.bodies().length).toBeGreaterThan(1)
+    for (const body of app.bodies()) expect(body).toMatchObject(utm)
+  })
+
+  it('없으면 싣지 않고 등록은 그대로 된다', async () => {
+    const app = setup()
+    await answerAll(app)
+    await app.user.type(within(app.dialog()).getByLabelText('Email'), 'me@example.com{Enter}')
+
+    await waitFor(() => expect(app.bodies().at(-1)).toMatchObject({ email: 'me@example.com' }))
+    for (const body of app.bodies()) {
+      expect(Object.keys(body as object).some((key) => key.startsWith('utm'))).toBe(false)
+    }
   })
 })

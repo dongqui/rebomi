@@ -144,3 +144,29 @@ describe('PUT /api/waitlist/responses/:id', () => {
     expect(await rowOf(id)).toBeUndefined()
   })
 })
+
+describe('유입 파라미터 (WAIT-13)', () => {
+  it('유입 파라미터와 함께 등록하면 그 값이 응답과 함께 남는다', async () => {
+    const id = newId()
+    const utm = { utmSource: 'reddit', utmMedium: 'cpc', utmCampaign: 'launch-1' }
+
+    const response = await put(id, { ...first, ...utm, email: 'utm-web@example.com' })
+
+    expect(response.status).toBe(204)
+    expect(await rowOf(id)).toMatchObject({ ...utm, email: 'utm-web@example.com' })
+  })
+
+  it('파라미터가 없으면 비어 있고 등록은 그대로 된다', async () => {
+    const id = newId()
+
+    const response = await put(id, { ...first, email: 'plain-web@example.com' })
+
+    expect(response.status).toBe(204)
+    expect(await rowOf(id)).toMatchObject({
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
+      email: 'plain-web@example.com',
+    })
+  })
+})

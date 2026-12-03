@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from 'react'
 import { COPY, type LandingCopy } from './copy'
+import type { LandingUtm } from './locale'
 import { createResponseSaver } from './response-saver'
 import { Button, IconButton, TextButton } from '@/ui/buttons'
 
@@ -69,12 +70,15 @@ export function WaitlistProvider({
   locale,
   headline,
   hero,
+  utm = {},
   children,
 }: {
   client: Pick<ApiClient, 'saveWaitlistResponse'>
   locale: WaitlistLocale
   headline: WaitlistHeadline
   hero: WaitlistHero
+  /** 방문자가 타고 온 주소의 유입 파라미터. 모든 저장에 함께 싣는다 (WAIT-13). */
+  utm?: LandingUtm
   children: ReactNode
 }) {
   const copy = COPY[locale]
@@ -112,7 +116,7 @@ export function WaitlistProvider({
 
   /** 지금까지의 답 전체를 보낸다. "기타"에 적은 글은 그 질문의 답이 기타일 때만 싣는다. */
   const save = (next: Answers, withEmail?: string): Promise<void> => {
-    const body: SaveWaitlistResponseRequest = { locale, headline, hero, ...next }
+    const body: SaveWaitlistResponseRequest = { locale, headline, hero, ...utm, ...next }
     for (const question of QUESTIONS) {
       const text = others[question]?.trim()
       if (next[question] === OTHER && text) body[`${question}Other`] = text
@@ -334,7 +338,9 @@ function Dialog({
       className="fixed inset-0 z-40 flex items-center justify-center bg-dim"
       // 키보드가 올라오면 화면에 고정된 것은 키보드 뒤로 깔린다. 보이는 영역에 맞춰 줄여서
       // 아래의 버튼까지 키보드 위에 붙인다.
-      style={visible === null ? undefined : { top: visible.top, height: visible.height, bottom: 'auto' }}
+      style={
+        visible === null ? undefined : { top: visible.top, height: visible.height, bottom: 'auto' }
+      }
       onKeyDown={onKeyDown}
     >
       <div
@@ -461,7 +467,10 @@ function QuestionStep({
                       const input = otherInput.current
                       input?.focus({ preventScroll: true })
                       // 칸이 화면 밖이나 키보드 뒤에 있으면 보이는 곳까지만 올린다.
-                      setTimeout(() => input?.scrollIntoView?.({ block: 'nearest' }), REVEAL_DELAY_MS)
+                      setTimeout(
+                        () => input?.scrollIntoView?.({ block: 'nearest' }),
+                        REVEAL_DELAY_MS,
+                      )
                     })
                   }
                 }}

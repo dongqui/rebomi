@@ -74,6 +74,8 @@ export type WaitlistHero = z.infer<typeof waitlistHeroSchema>
 export const WAITLIST_EMAIL_MAX_LENGTH = 254
 /** "기타"에 직접 적는 글의 최대 길이. */
 export const WAITLIST_OTHER_MAX_LENGTH = 500
+/** 유입 파라미터(utm) 한 값의 최대 길이. 넘는 값은 보내는 쪽이 잘라 보낸다. */
+export const WAITLIST_UTM_MAX_LENGTH = 100
 
 /** "기타"에 적은 글. 앞뒤 공백을 떼고, 비어 있으면 보내지 않은 것과 같다. */
 const otherText = z
@@ -92,6 +94,14 @@ const otherText = z
  *
  * `…Other` 는 그 질문의 답이 `other` 일 때만 뜻이 있다. 다른 답과 함께 오면 서버가 버린다.
  */
+/** 유입 파라미터 한 값. 앞뒤 공백을 떼고, 비어 있으면 보내지 않은 것과 같다. */
+const utmText = z
+  .string()
+  .trim()
+  .max(WAITLIST_UTM_MAX_LENGTH)
+  .transform((text) => (text === '' ? undefined : text))
+  .optional()
+
 export const saveWaitlistResponseRequestSchema = z.object({
   locale: waitlistLocaleSchema,
   headline: waitlistHeadlineSchema,
@@ -104,6 +114,13 @@ export const saveWaitlistResponseRequestSchema = z.object({
   frustrationOther: otherText,
   wantedHelp: waitlistWantedHelpSchema.optional(),
   wantedHelpOther: otherText,
+  /**
+   * 방문자가 타고 온 주소의 유입 파라미터 (`utm_source` · `utm_medium` · `utm_campaign`,
+   * WAIT-13). 없으면 보내지 않는다. 개인을 가리키는 값이 아니다.
+   */
+  utmSource: utmText,
+  utmMedium: utmText,
+  utmCampaign: utmText,
   /** 앞뒤 공백을 떼고 소문자로 바꾼 뒤 형식을 본다. */
   email: z.string().trim().toLowerCase().pipe(z.email().max(WAITLIST_EMAIL_MAX_LENGTH)).optional(),
 })
@@ -135,5 +152,8 @@ export function waitlistAnswersOf(body: SavedWaitlistResponse) {
     frustrationOther: other('frustration'),
     wantedHelp: body.wantedHelp ?? null,
     wantedHelpOther: other('wantedHelp'),
+    utmSource: body.utmSource ?? null,
+    utmMedium: body.utmMedium ?? null,
+    utmCampaign: body.utmCampaign ?? null,
   }
 }
