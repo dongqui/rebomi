@@ -5,9 +5,11 @@ import {
   searchTermsOf,
   type SearchResponse,
 } from '@rebomi/api-contract'
+import { EVENT_TYPES } from '@rebomi/core'
 import type { Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
+import { recordEvents } from '../events.js'
 import { keywordSearch } from '../search/keyword.js'
 import { toContent } from './contents.js'
 
@@ -82,12 +84,33 @@ export function registerSearchRoutes(app: FastifyInstance, deps: SearchRouteDeps
           .send(errorBody(ERROR_CODES.VALIDATION_FAILED, '요청이 올바르지 않습니다'))
       }
 
+      const terms = uniqueTerms(body.query)
       const found = await keywordSearch(db, {
         userId: request.userId,
-        terms: uniqueTerms(body.query),
+        terms,
         limit: body.limit,
         offset,
       })
+
+      // 계측: 검색 실행과 결과 수. 검색어 원문은 남기지 않는다 — 단어 수와 길이만 남긴다.
+      await recordEvents(
+        db,
+        [
+          {
+            userId: request.userId,
+            type: EVENT_TYPES.SEARCH_EXECUTED,
+            properties: {
+              resultCount: found.items.length,
+              hasMore: found.hasMore,
+              // 0이면 새 검색, 그보다 크면 같은 검색의 다음 쪽이다.
+              offset,
+              termCount: terms.length,
+              queryLength: body.query.length,
+            },
+          },
+        ],
+        request.log,
+      )
 
       const next = offset + body.limit
       const response: SearchResponse = {

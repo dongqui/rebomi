@@ -480,6 +480,40 @@ describe('메모 근거 (LIB-5)', () => {
   })
 })
 
+describe('계측 — 결과에서 원문 열기', () => {
+  const events = (requests: FakeRequest[]) =>
+    requests.filter((r) => r.path === '/events').map((r) => r.body)
+
+  it('원문을 열면 그 콘텐츠와 순위를 알린다', async () => {
+    const items = [result({ title: '첫째' }), result({ title: '둘째' })]
+    const fake = await setup({ search: () => found(items) })
+    await search('글')
+    await screen.findAllByRole('article')
+
+    // jsdom은 새 탭을 열지 않는다. 링크의 기본 동작은 그대로 둔다.
+    fireEvent.click(screen.getByRole('link', { name: /둘째/ }))
+
+    await waitFor(() =>
+      expect(events(fake.requests)).toEqual([
+        { type: 'search_result_opened', contentId: items[1]!.content.id, position: 2 },
+      ]),
+    )
+  })
+
+  it('알리지 못해도 화면은 그대로다', async () => {
+    const fake = await setup({ search: () => found([result({ title: '첫째' })]) })
+    await search('글')
+    await screen.findAllByRole('article')
+
+    // `/events` 는 이 테스트의 가짜 서버에 없어 404가 온다.
+    fireEvent.click(screen.getByRole('link', { name: /첫째/ }))
+
+    await waitFor(() => expect(events(fake.requests)).toHaveLength(1))
+    expect(articles()).toHaveLength(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
 describe('보관하기는 없다', () => {
   it('결과에는 원문 보기와 더 보기(삭제)만 있고 보관 버튼이 없다', async () => {
     const { requests } = await setup({ search: () => found([result({ title: '찾은 글' })]) })

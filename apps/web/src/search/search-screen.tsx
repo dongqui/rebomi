@@ -133,10 +133,12 @@ function RowMenu({ onDelete }: { onDelete: () => void }) {
 function ResultRow({
   result,
   now,
+  onOpen,
   onDelete,
 }: {
   result: SearchResult
   now: Date
+  onOpen: () => void
   onDelete: () => void
 }) {
   const copy = useCopy()
@@ -156,6 +158,11 @@ function ResultRow({
           href={content.url}
           target="_blank"
           rel="noreferrer"
+          // 새 탭으로 여는 가운데 클릭도 원문을 연 것이다.
+          onClick={onOpen}
+          onAuxClick={(event) => {
+            if (event.button === 1) onOpen()
+          }}
           aria-label={copy.home.openLabel(title)}
           className="inline-flex h-8 items-center rounded-[10px] bg-link-weak px-3 text-[13px] leading-[1.252] font-semibold text-link hover:opacity-80"
         >
@@ -255,11 +262,12 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
               : copy.search.found(view.items.length)}
           </h1>
 
-          {view.items.map((result) => (
+          {view.items.map((result, index) => (
             <ResultRow
               key={result.content.id}
               result={result}
               now={now}
+              onOpen={() => search.opened(result, index + 1)}
               onDelete={() => setDeleting(result)}
             />
           ))}

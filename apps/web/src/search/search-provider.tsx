@@ -17,7 +17,10 @@ import { useCopy } from '@/shell/locale-context'
 import { useToast } from '@/ui/toast'
 import { useSearchQuery } from './query'
 
-export type SearchClient = Pick<ApiClient, 'searchContents' | 'trashContent' | 'restoreContent'>
+export type SearchClient = Pick<
+  ApiClient,
+  'searchContents' | 'trashContent' | 'restoreContent' | 'recordEvent'
+>
 
 /** 검색하지 못한 이유. `invalid` 는 서버가 검색어를 받지 않은 것이라 다시 보내도 같다. */
 export type SearchFailure = 'invalid' | 'unreachable'
@@ -44,6 +47,8 @@ type SearchContextValue = {
   retry(): void
   /** 휴지통으로 보낸다. 확인은 부르는 쪽이 받는다. */
   trash(result: SearchResult): void
+  /** 결과에서 원문을 열었다고 알린다. `position` 은 보이는 목록에서의 순위(1부터)다. */
+  opened(result: SearchResult, position: number): void
 }
 
 const SearchContext = createContext<SearchContextValue | null>(null)
@@ -202,6 +207,16 @@ export function SearchProvider({
     [client, library, toast, copy, putContent],
   )
 
+  const opened = useCallback(
+    ({ content }: SearchResult, position: number) => {
+      // 지표를 위한 기록이다. 실패해도 원문은 열리고, 사용자에게 알리지 않는다.
+      client
+        .recordEvent({ type: 'search_result_opened', contentId: content.id, position })
+        .catch(() => {})
+    },
+    [client],
+  )
+
   const view = useMemo((): SearchView => {
     if (query === '') return { kind: 'idle' }
     if (current === null) return { kind: 'loading' }
@@ -224,8 +239,9 @@ export function SearchProvider({
       loadMore,
       retry,
       trash,
+      opened,
     }),
-    [query, submit, view, nextCursor, loadingMore, currentMore, loadMore, retry, trash],
+    [query, submit, view, nextCursor, loadingMore, currentMore, loadMore, retry, trash, opened],
   )
 
   return <SearchContext.Provider value={value}>{children}</SearchContext.Provider>

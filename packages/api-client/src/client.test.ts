@@ -973,3 +973,23 @@ describe('getAccount() · updateAccountName()', () => {
     await expect(client.getAccount()).rejects.toMatchObject({ code: 'MALFORMED_RESPONSE' })
   })
 })
+
+describe('recordEvent()', () => {
+  const EVENT = {
+    type: 'search_result_opened',
+    contentId: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',
+    position: 2,
+  } as const
+
+  it('/events 로 POST하고 본문 없는 204를 받는다', async () => {
+    const spy = stubFetch(() => Promise.resolve(new Response(null, { status: 204 })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await expect(client.recordEvent(EVENT)).resolves.toBeUndefined()
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/events')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('POST')
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual(EVENT)
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+})
