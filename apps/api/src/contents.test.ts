@@ -386,6 +386,7 @@ describe('POST /contents', () => {
     // 행만 남으면 그 콘텐츠는 영원히 "처리 중"이고, 다시 저장해도 중복이라 고칠 길이 없다.
     const app = newApp({
       enqueueContentProcess: () => Promise.reject(new Error('queue down')),
+      enqueueImportProcess: () => Promise.resolve(),
     })
     const user = await newUser()
 
@@ -568,6 +569,7 @@ describe('POST /contents', () => {
     it('큐에 넣지 못하면 본문도 남지 않는다', async () => {
       const app = newApp({
         enqueueContentProcess: () => Promise.reject(new Error('queue down')),
+        enqueueImportProcess: () => Promise.resolve(),
       })
       const user = await newUser()
 

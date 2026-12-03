@@ -12,6 +12,7 @@ export {
   type ContentProcessHandler,
 } from './jobs/content-process.js'
 export { fetchPage, FetchPageError, type FetchedPage } from './fetch-page.js'
+export { throttleByDomain, type DomainThrottleOptions } from './domain-throttle.js'
 
 export type JobLogger = (message: string, context?: unknown) => void
 

@@ -15,6 +15,7 @@ let apps: FastifyInstance[] = []
 /** 이 경로는 큐를 쓰지 않는다. */
 const noJobs: JobQueue = {
   enqueueContentProcess: () => Promise.reject(new Error('큐를 쓰면 안 됩니다')),
+  enqueueImportProcess: () => Promise.reject(new Error('큐를 쓰면 안 됩니다')),
 }
 
 beforeAll(() => {

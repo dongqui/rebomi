@@ -19,12 +19,16 @@ const JWT_SECRET = 'test-secret-test-secret-test-secret-0123'
 
 const { contents, events, imports, users } = schema
 
-/** 가져오기는 잡을 넣지 않는다 — 처리는 따로 진행된다. 넣으면 테스트가 진다. */
+/** 가져오기는 직접 저장의 잡을 쓰지 않는다 — 가져온 것의 잡은 따로 넣는다. */
 const noJobs: JobQueue = {
-  enqueueContentProcess: () => Promise.reject(new Error('가져오기는 잡을 넣지 않는다')),
+  enqueueContentProcess: () => Promise.reject(new Error('가져오기는 직접 저장의 잡을 넣지 않는다')),
+  enqueueImportProcess: () => Promise.resolve(),
 }
 /** 직접 저장도 하는 테스트용. */
-const okJobs: JobQueue = { enqueueContentProcess: () => Promise.resolve() }
+const okJobs: JobQueue = {
+  enqueueContentProcess: () => Promise.resolve(),
+  enqueueImportProcess: () => Promise.resolve(),
+}
 
 let db: Db
 const createdUserIds: string[] = []
@@ -394,6 +398,103 @@ describe('POST /imports — Chrome 북마크 HTML 가져오기 (IMP-1~4, 7, 9)',
       expect(response.statusCode).toBe(401)
       expect(errorCode(response)).toBe('UNAUTHORIZED')
     })
+  })
+})
+
+describe('가져온 콘텐츠의 처리 잡 (IMP-6)', () => {
+  /** 넣으라고 받은 콘텐츠 ID를 순서대로 적어 두는 큐. */
+  function recordingJobs(): { jobs: JobQueue; calls: string[][] } {
+    const calls: string[][] = []
+    return {
+      calls,
+      jobs: {
+        enqueueContentProcess: () => Promise.resolve(),
+        enqueueImportProcess: (_tx, contentIds) => {
+          calls.push([...contentIds])
+          return Promise.resolve()
+        },
+      },
+    }
+  }
+
+  it('등록한 콘텐츠의 잡을 최근 북마크부터 넣는다', async () => {
+    const { jobs, calls } = recordingJobs()
+    const app = newApp(jobs)
+    const user = await newUser()
+
+    await uploadOk(
+      app,
+      user.token,
+      file(
+        link('https://example.com/1-oldest', '가장 오래된', 1500000000),
+        link('https://example.com/2-newest', '가장 최근', 1700000000),
+        link('https://example.com/3-middle', '중간', 1600000000),
+      ),
+    )
+
+    const [oldest, newest, middle] = await contentsOf(user.id)
+    expect(calls).toEqual([[newest!.id, middle!.id, oldest!.id]])
+  })
+
+  it('저장일이 같으면 파일에 나온 순서대로 넣는다', async () => {
+    const { jobs, calls } = recordingJobs()
+    const app = newApp(jobs)
+    const user = await newUser()
+
+    await uploadOk(
+      app,
+      user.token,
+      file(
+        link('https://example.com/b-first', '먼저', 1600000000),
+        link('https://example.com/a-second', '나중', 1600000000),
+      ),
+    )
+
+    const [second, first] = await contentsOf(user.id)
+    expect(calls).toEqual([[first!.id, second!.id]])
+  })
+
+  it('이미 저장한 URL의 잡은 넣지 않는다', async () => {
+    const { jobs, calls } = recordingJobs()
+    const app = newApp(jobs)
+    const user = await newUser()
+    const html = file(link('https://example.com/once', '한 번', 1600000000))
+
+    await uploadOk(app, user.token, html)
+    await uploadOk(
+      app,
+      user.token,
+      file(
+        link('https://example.com/once', '한 번', 1600000000),
+        link('https://example.com/new', '새것', 1600000001),
+      ),
+    )
+
+    expect(calls).toHaveLength(2)
+    expect(calls[0]).toHaveLength(1)
+    expect(calls[1]).toHaveLength(1)
+    expect(calls[1]![0]).not.toBe(calls[0]![0])
+  })
+
+  it('잡을 넣지 못하면 가져오기 기록도 콘텐츠도 남지 않는다', async () => {
+    // 행만 남으면 그 콘텐츠는 영원히 "처리 중"이고, 다시 가져와도 중복이라 고칠 길이 없다.
+    const app = newApp({
+      enqueueContentProcess: () => Promise.resolve(),
+      enqueueImportProcess: () => Promise.reject(new Error('queue down')),
+    })
+    const user = await newUser()
+
+    const response = await upload(
+      app,
+      user.token,
+      file(link('https://example.com/lost', '남지 않는다')),
+    )
+
+    expect(response.statusCode).toBe(500)
+    expect(await contentsOf(user.id)).toHaveLength(0)
+    expect(await db.drizzle.select().from(imports).where(eq(imports.userId, user.id))).toHaveLength(
+      0,
+    )
   })
 })
 

@@ -1,4 +1,6 @@
+import { DOMAIN_FETCH_INTERVAL_MS } from '@rebomi/core'
 import { createDb } from '@rebomi/db'
+import { throttleByDomain } from './domain-throttle.js'
 import { loadEnv } from './env.js'
 import { fetchPage } from './fetch-page.js'
 import { startWorker } from './index.js'
@@ -12,8 +14,15 @@ const worker = await startWorker({
   connectionString: env.DATABASE_URL,
   log,
   contentProcess: {
-    // 주소 차단을 푸는 옵션은 넘기지 않는다 — 내부망으로는 나가지 않는다.
-    handler: createContentProcessHandler({ db, fetchPage: (url) => fetchPage(url), log }),
+    handler: createContentProcessHandler({
+      db,
+      // 주소 차단을 푸는 옵션은 넘기지 않는다 — 내부망으로는 나가지 않는다.
+      // 같은 도메인으로는 간격을 두고 요청한다 (대량 가져오기 — import.md IMP-6).
+      fetchPage: throttleByDomain((url) => fetchPage(url), {
+        minIntervalMs: DOMAIN_FETCH_INTERVAL_MS,
+      }),
+      log,
+    }),
   },
 })
 
