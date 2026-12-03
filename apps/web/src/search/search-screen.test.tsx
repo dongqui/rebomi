@@ -44,6 +44,7 @@ function content(overrides: Partial<Content> = {}): Content {
     summaryStatus: 'pending',
     metadataStatus: 'done',
     resurfacingIncluded: true,
+    note: null,
     ...overrides,
   }
 }
@@ -454,6 +455,28 @@ describe('결과', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('서버에 연결할 수 없어요')
     expect(articles()).toHaveLength(1)
+  })
+})
+
+describe('메모 근거 (LIB-5)', () => {
+  it('메모에서 일치했으면 본문보다 메모를 근거로 보이고 일치한 글자를 강조한다', async () => {
+    await setup({
+      search: () =>
+        found([
+          result({ title: '이력서 쓰는 법', note: '이직 준비할 때 다시 보기' }, [
+            match('note', '이직 준비할 때 다시 보기', '이직'),
+            match('body', '이직을 준비한다면 이력서부터 고친다.', '이직'),
+          ]),
+        ]),
+    })
+
+    await search('이직')
+
+    const article = await screen.findByRole('article')
+    expect(within(article).getByText('메모가 일치해요')).toBeDefined()
+    expect(article.textContent).toContain('이직 준비할 때 다시 보기')
+    expect(within(article).queryByText('관련 문장')).toBeNull()
+    expect([...article.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual(['이직'])
   })
 })
 

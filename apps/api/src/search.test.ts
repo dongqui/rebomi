@@ -302,6 +302,29 @@ describe('POST /search — 본문이 없는 콘텐츠', () => {
     })
   })
 
+  it('메모의 단어로 검색되고 메모가 근거로 온다 (LIB-5)', async () => {
+    const user = await newUser()
+    const id = await insertContent(user.id, {
+      title: '제목',
+      note: '이직 준비할 때 다시 볼 것',
+    })
+    await insertContent(user.id, { title: '다른 글' })
+
+    const found = await searchOk(newApp(), user.token, { query: '이직' })
+
+    expect(idsOf(found)).toEqual([id])
+    expect(highlighted(matchIn(found, id, 'note')!)).toEqual(['이직'])
+    expect(found.items[0]!.content.note).toBe('이직 준비할 때 다시 볼 것')
+  })
+
+  it('다른 사용자의 메모로는 검색되지 않는다', async () => {
+    const me = await newUser()
+    const other = await newUser()
+    await insertContent(other.id, { title: '남의 글', note: '비밀메모단어' })
+
+    expect(idsOf(await searchOk(newApp(), me.token, { query: '비밀메모단어' }))).toEqual([])
+  })
+
   it('설명으로 검색된다', async () => {
     const user = await newUser()
     const id = await insertContent(user.id, {

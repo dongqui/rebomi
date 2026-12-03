@@ -44,7 +44,9 @@ function Evidence({ matches }: { matches: SearchMatch[] }) {
       ? copy.search.titleMatch
       : match.field === 'url'
         ? copy.search.urlMatch
-        : copy.search.related
+        : match.field === 'note'
+          ? copy.search.noteMatch
+          : copy.search.related
   const words = match.field === 'title' ? matchedWords(match) : []
 
   return (

@@ -861,6 +861,7 @@ describe('POST /contents', () => {
       'imageUrl',
       'linkState',
       'metadataStatus',
+      'note',
       'resurfacingIncluded',
       'savedAt',
       'source',
@@ -1755,5 +1756,158 @@ describe('POST /contents/bulk-trash — 일괄 삭제 (LIB-8)', () => {
 
     expect(response.statusCode).toBe(401)
     expect((await rowOf(id)).archiveState).toBe('saved')
+  })
+})
+
+const putNote = (app: FastifyInstance, token: string | null, id: string, payload: unknown) =>
+  app.inject({
+    method: 'PUT',
+    url: `/contents/${id}/note`,
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    payload: payload as object,
+  })
+
+const deleteNote = (app: FastifyInstance, token: string | null, id: string) =>
+  app.inject({
+    method: 'DELETE',
+    url: `/contents/${id}/note`,
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  })
+
+describe('PUT·DELETE /contents/:id/note — 한 줄 메모 (LIB-5)', () => {
+  it('새로 저장한 콘텐츠의 메모는 null이다', async () => {
+    const app = newApp()
+    const user = await newUser()
+
+    const { content } = await saveOk(app, user.token, 'https://example.com/note-none')
+
+    expect(content.note).toBeNull()
+  })
+
+  it('메모를 저장하면 응답과 단건 조회·목록에 나오고 다른 값은 그대로다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'note-1', { title: '글' })
+    const before = contentSchema.parse((await getOne(app, user.token, id)).json())
+
+    const response = await putNote(app, user.token, id, { note: '  이직 준비할 때 다시 보기  ' })
+
+    expect(response.statusCode).toBe(200)
+    const after = contentSchema.parse(response.json())
+    expect(after).toEqual({ ...before, note: '이직 준비할 때 다시 보기' })
+    expect(contentSchema.parse((await getOne(app, user.token, id)).json())).toEqual(after)
+    expect((await listOk(app, user.token)).items[0]).toEqual(after)
+  })
+
+  it('다시 저장하면 메모가 바뀐다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'note-2', { note: '예전 메모' })
+
+    const response = await putNote(app, user.token, id, { note: '새 메모' })
+
+    expect(contentSchema.parse(response.json()).note).toBe('새 메모')
+    expect((await rowOf(id)).note).toBe('새 메모')
+  })
+
+  it('메모를 삭제하면 null이 된다. 없는 메모를 삭제해도 200이다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'note-3', { note: '지울 메모' })
+
+    const first = await deleteNote(app, user.token, id)
+    const second = await deleteNote(app, user.token, id)
+
+    expect(first.statusCode).toBe(200)
+    expect(contentSchema.parse(first.json()).note).toBeNull()
+    expect(second.statusCode).toBe(200)
+    expect((await rowOf(id)).note).toBeNull()
+  })
+
+  it.each([
+    ['빈 메모', { note: '' }],
+    ['공백뿐인 메모', { note: '   ' }],
+    ['200자를 넘는 메모', { note: '가'.repeat(201) }],
+    ['줄바꿈이 든 메모', { note: '첫 줄\n둘째 줄' }],
+    ['note 없음', {}],
+  ])('%s 은(는) 400 VALIDATION_FAILED이고 메모가 바뀌지 않는다', async (_name, payload) => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'note-invalid', { note: '원래 메모' })
+
+    const response = await putNote(app, user.token, id, payload)
+
+    expect(response.statusCode).toBe(400)
+    expect(errorCode(response)).toBe('VALIDATION_FAILED')
+    expect((await rowOf(id)).note).toBe('원래 메모')
+  })
+
+  it('200자 메모는 받는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'note-max')
+
+    const response = await putNote(app, user.token, id, { note: '가'.repeat(200) })
+
+    expect(response.statusCode).toBe(200)
+  })
+
+  it('다른 사용자의 콘텐츠에는 메모를 달거나 지울 수 없다 — 404이고 바뀌지 않는다', async () => {
+    const app = newApp()
+    const alice = await newUser()
+    const bob = await newUser()
+    const id = await insertContent(alice.id, 'note-other', { note: '앨리스의 메모' })
+
+    const put = await putNote(app, bob.token, id, { note: '밥의 메모' })
+    const del = await deleteNote(app, bob.token, id)
+
+    expect(put.statusCode).toBe(404)
+    expect(errorCode(put)).toBe('NOT_FOUND')
+    expect(del.statusCode).toBe(404)
+    expect((await rowOf(id)).note).toBe('앨리스의 메모')
+  })
+
+  it.each([randomUUID(), 'not-a-uuid'])('없는 ID "%s" 는 404다', async (id) => {
+    const app = newApp()
+    const user = await newUser()
+
+    expect((await putNote(app, user.token, id, { note: '메모' })).statusCode).toBe(404)
+    expect((await deleteNote(app, user.token, id)).statusCode).toBe(404)
+  })
+
+  it('휴지통의 콘텐츠는 단건 조회와 같게 404다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'note-trashed', { archiveState: 'trashed' })
+
+    expect((await putNote(app, user.token, id, { note: '메모' })).statusCode).toBe(404)
+    expect((await rowOf(id)).note).toBeNull()
+  })
+
+  it('인증 없는 요청은 401이다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'note-anon')
+
+    expect((await putNote(app, null, id, { note: '메모' })).statusCode).toBe(401)
+    expect((await deleteNote(app, null, id)).statusCode).toBe(401)
+    expect((await rowOf(id)).note).toBeNull()
+  })
+
+  it('메모는 삭제·복구와 다시 저장을 거쳐도 그대로다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const { content } = await saveOk(app, user.token, 'https://example.com/note-keeps')
+    await putNote(app, user.token, content.id, { note: '남는 메모' })
+
+    await actOk(app, user.token, content.id, 'trash')
+    const revived = createContentResponseSchema.parse(
+      (
+        await save(app, user.token, { url: 'https://example.com/note-keeps', source: 'web' })
+      ).json(),
+    )
+
+    expect(revived.status).toBe('restored')
+    expect(revived.content.note).toBe('남는 메모')
   })
 })

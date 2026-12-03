@@ -46,6 +46,8 @@ export const contentSchema = z.object({
   summaryStatus: summaryStatusSchema,
   metadataStatus: metadataStatusSchema,
   resurfacingIncluded: z.boolean(),
+  /** 사용자가 단 한 줄 메모. 없으면 null. */
+  note: z.string().nullable(),
 })
 
 export type Content = z.infer<typeof contentSchema>
@@ -163,6 +165,24 @@ export const listContentsResponseSchema = z.object({
 })
 
 export type ListContentsResponse = z.infer<typeof listContentsResponseSchema>
+
+/** 한 줄 메모의 상한(글자 수). 앞뒤 공백을 뗀 뒤에 센다. */
+export const CONTENT_NOTE_MAX_LENGTH = 200
+
+/**
+ * 메모 저장 요청 (library.md LIB-5). 한 줄이다 — 줄바꿈을 받지 않는다. 비우려면 저장이
+ * 아니라 삭제를 부른다.
+ */
+export const saveNoteRequestSchema = z.object({
+  note: z
+    .string()
+    .trim()
+    .min(1)
+    .max(CONTENT_NOTE_MAX_LENGTH)
+    .refine((note) => !/[\r\n\u2028\u2029]/u.test(note), { message: '메모는 한 줄입니다' }),
+})
+
+export type SaveNoteRequest = z.input<typeof saveNoteRequestSchema>
 
 /** 한 번에 일괄 삭제할 수 있는 콘텐츠의 수. 목록 한 페이지의 상한과 같다. */
 export const BULK_TRASH_MAX_IDS = 100

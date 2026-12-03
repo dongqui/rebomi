@@ -39,6 +39,7 @@ function content(overrides: Partial<Content> = {}): Content {
     summaryStatus: 'pending',
     metadataStatus: 'done',
     resurfacingIncluded: true,
+    note: null,
     ...overrides,
   }
 }

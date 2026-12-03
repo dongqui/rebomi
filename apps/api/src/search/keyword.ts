@@ -31,8 +31,8 @@ export type KeywordSearchResult = {
   hasMore: boolean
 }
 
-/** 제목·설명·주소·도메인. 인덱스 `contents_search_idx` 의 식과 같아야 인덱스를 쓴다. */
-const metaText = sql`array[${contents.title}, ${contents.description}, ${contents.url}, ${contents.domain}]`
+/** 제목·설명·주소·도메인·메모. 인덱스 `contents_search_idx` 의 식과 같아야 인덱스를 쓴다. */
+const metaText = sql`array[${contents.title}, ${contents.description}, ${contents.url}, ${contents.domain}, ${contents.note}]`
 
 const textArray = (values: string[]): SQL =>
   sql`array[${sql.join(
@@ -42,7 +42,7 @@ const textArray = (values: string[]): SQL =>
 
 /**
  * 그 사용자의 콘텐츠 가운데 모든 단어가 들어 있는 것을 관련도순으로 준다. 단어마다 제목·
- * 설명·주소·도메인·본문 어디에 있어도 된다. 휴지통은 빠진다.
+ * 설명·주소·도메인·메모·본문 어디에 있어도 된다. 휴지통은 빠진다.
  *
  * 단어는 글자 그대로 찾는다(`&@`). 검색 문법으로 해석하는 `&@~` 를 쓰지 않으므로 사용자가
  * 넣은 기호가 문법 오류가 되지 않는다.
@@ -106,6 +106,7 @@ export async function keywordSearch(
       >`pgroonga_highlight_html(${contents.description}, ${termArray})`,
       url: sql<string>`pgroonga_highlight_html(${contents.url}, ${termArray})`,
       domain: sql<string>`pgroonga_highlight_html(${contents.domain}, ${termArray})`,
+      note: sql<string | null>`pgroonga_highlight_html(${contents.note}, ${termArray})`,
       body: sql<
         string[] | null
       >`pgroonga_snippet_html(${contentBodies.text}, ${termArray}, ${BODY_SNIPPET_BYTES}::int)`,
@@ -131,6 +132,7 @@ type Highlighted = {
   description: string | null
   url: string
   domain: string
+  note: string | null
   body: string[] | null
 }
 
@@ -148,6 +150,8 @@ function matchesOf(found: Highlighted): SearchMatch[] {
   add('title', found.title)
   // 도메인은 주소의 일부다. 주소에서 못 찾았을 때만(국제화 도메인 등) 도메인을 보인다.
   if (!add('url', found.url)) add('url', found.domain)
+  // 메모는 사용자가 직접 쓴 말이라 페이지의 설명보다 앞에 둔다.
+  add('note', found.note)
   add('description', found.description)
   for (const snippet of (found.body ?? []).slice(0, BODY_SNIPPET_MAX)) add('body', snippet)
 

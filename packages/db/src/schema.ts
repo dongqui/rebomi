@@ -54,11 +54,12 @@ const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
 /**
  * 저장한 콘텐츠. 사용자당 정규화 URL 하나.
  *
- * 본문은 `content_bodies` 에 따로 둔다. 요약·임베딩·메모·가져온 폴더 컬럼은 각 기능의
+ * 본문은 `content_bodies` 에 따로 둔다. 요약·임베딩·가져온 폴더 컬럼은 각 기능의
  * Issue에서 추가한다.
  *
  * 키워드 검색 인덱스(`contents_search_idx`, `content_bodies_search_idx`)는 PGroonga
- * 인덱스라 여기 적을 수 없다. 마이그레이션 `0007_search_indexes` 에 직접 쓴 SQL로 있다.
+ * 인덱스라 여기 적을 수 없다. 마이그레이션 `0007_search_indexes` 와 `0012_content_note`(메모를 넣어 다시 만듦)에 직접 쓴
+ * SQL로 있다.
  */
 export const contents = pgTable(
   'contents',
@@ -76,6 +77,8 @@ export const contents = pgTable(
     description: text('description'),
     domain: text('domain').notNull(),
     imageUrl: text('image_url'),
+    /** 사용자가 단 한 줄 메모 (library.md LIB-5). 없으면 null. 검색 대상이다. */
+    note: text('note'),
     source: text('source', { enum: CONTENT_SOURCES }).notNull(),
     archiveState: text('archive_state', { enum: ARCHIVE_STATES }).notNull().default('saved'),
     /** 휴지통으로 보낸 시각. 휴지통에 있을 때만 값이 있다. 30일 뒤 영구 삭제의 기준이다. */
