@@ -42,8 +42,18 @@ export const searchRequestSchema = z.object({
 /** 클라이언트가 넘기는 검색 조건. */
 export type SearchRequest = z.input<typeof searchRequestSchema>
 
-/** 검색어가 일치한 곳. 도메인에서 일치한 것은 `url` 로 온다. `note` 는 사용자의 메모다. */
-export const searchMatchFieldSchema = z.enum(['title', 'url', 'description', 'note', 'body'])
+/**
+ * 검색어가 일치한 곳. 도메인에서 일치한 것은 `url` 로 온다. `note` 는 사용자의 메모,
+ * `summary` 는 AI 요약(한 줄 요약이나 핵심 포인트 하나)이다.
+ */
+export const searchMatchFieldSchema = z.enum([
+  'title',
+  'url',
+  'description',
+  'note',
+  'summary',
+  'body',
+])
 export type SearchMatchField = z.infer<typeof searchMatchFieldSchema>
 
 /**

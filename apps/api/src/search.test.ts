@@ -318,6 +318,41 @@ describe('POST /search — 본문이 없는 콘텐츠', () => {
     expect(found.items[0]!.content.note).toBe('이직 준비할 때 다시 볼 것')
   })
 
+  it('요약에만 있는 단어로 검색되고 요약이 근거로 온다 (SRCH-1)', async () => {
+    const user = await newUser()
+    const id = await insertContent(user.id, {
+      title: '제목',
+      summary: '도파민 단식의 효과를 정리한 글이다.',
+      summaryPoints: ['알림을 끄는 것부터 시작한다', '주말 하루는 화면 없이 보낸다'],
+      summaryStatus: 'done',
+    })
+    await insertContent(user.id, { title: '다른 글' })
+    const app = newApp()
+
+    const bySummary = await searchOk(app, user.token, { query: '도파민' })
+    expect(idsOf(bySummary)).toEqual([id])
+    expect(highlighted(matchIn(bySummary, id, 'summary')!)).toEqual(['도파민'])
+
+    // 핵심 포인트에만 있는 단어. 일치한 포인트 하나가 근거로 온다.
+    const byPoint = await searchOk(app, user.token, { query: '주말' })
+    expect(idsOf(byPoint)).toEqual([id])
+    expect(matchIn(byPoint, id, 'summary')).toEqual({
+      field: 'summary',
+      text: '주말 하루는 화면 없이 보낸다',
+      ranges: [{ start: 0, end: 2 }],
+    })
+  })
+
+  it('요약이 없는 콘텐츠는 요약 근거 없이 지금처럼 검색된다', async () => {
+    const user = await newUser()
+    const id = await insertContent(user.id, { title: '수면 위생 안내' })
+
+    const found = await searchOk(newApp(), user.token, { query: '수면' })
+
+    expect(idsOf(found)).toEqual([id])
+    expect(found.items[0]!.matches.map((match) => match.field)).toEqual(['title'])
+  })
+
   it('다른 사용자의 메모로는 검색되지 않는다', async () => {
     const me = await newUser()
     const other = await newUser()

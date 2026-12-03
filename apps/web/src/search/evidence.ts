@@ -22,8 +22,11 @@ export function segmentsOf(text: string, ranges: SearchMatch['ranges']): Segment
   return segments
 }
 
-/** 근거로 보일 순서. 사용자가 직접 쓴 메모가 먼저고, 그다음은 글의 내용에 가까운 것이다. */
-const PRIORITY: SearchMatchField[] = ['note', 'body', 'description', 'title', 'url']
+/**
+ * 근거로 보일 순서. 사용자가 직접 쓴 메모가 먼저고, 그다음은 글의 내용에 가까운 것이다.
+ * 원문이 요약보다 앞이다 — AI는 원본을 대체하지 않는다.
+ */
+const PRIORITY: SearchMatchField[] = ['note', 'body', 'summary', 'description', 'title', 'url']
 
 /** 결과 하나에서 화면에 보일 근거 하나를 고른다. */
 export function pickMatch(matches: SearchMatch[]): SearchMatch | null {
