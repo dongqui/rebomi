@@ -4,6 +4,6 @@ import { useAppStores } from '../../src/shell/app-stores'
 
 /** 홈 탭. */
 export default function Home() {
-  const { recent } = useAppStores()
-  return <HomeScreen store={recent} openUrl={openOriginal} />
+  const { recent, resurfacing } = useAppStores()
+  return <HomeScreen store={recent} resurfacing={resurfacing} openUrl={openOriginal} />
 }
