@@ -1,0 +1,42 @@
+/**
+ * 사용자 행동 이벤트의 종류 (product.md §8, architecture.md §6).
+ *
+ * 자체 DB의 `events` 테이블에 남긴다. api와 워커가 같은 이름을 쓰도록 한 곳에 둔다.
+ * 새 기능의 계측은 여기에 종류를 더하고 그 기능의 코드에서 기록한다.
+ */
+export const EVENT_TYPES = {
+  /** 저장 요청이 서버에 닿았다. 완료되지 않은 시도도 남는다. */
+  SAVE_ATTEMPTED: 'save_attempted',
+  /** 저장이 끝났다. 새 저장·이미 저장함·휴지통에서 되살림과 추출 수준이 함께 남는다. */
+  SAVE_COMPLETED: 'save_completed',
+  /** 검색을 실행했다. 검색어 원문은 남기지 않는다. */
+  SEARCH_EXECUTED: 'search_executed',
+  /** 검색 결과에서 원문을 열었다. 결과에서의 순위가 함께 남는다. */
+  SEARCH_RESULT_OPENED: 'search_result_opened',
+  /** 콘텐츠를 휴지통으로 보냈다(삭제). */
+  CONTENT_TRASHED: 'content_trashed',
+  /** 휴지통의 콘텐츠를 완전히 지웠다. */
+  CONTENT_DELETED: 'content_deleted',
+  /** 재노출 카드에서 원문을 열었다. 기록은 재노출 피드 작업이 한다. */
+  RESURFACING_ORIGINAL_OPENED: 'resurfacing_original_opened',
+  /** 재노출 카드에서 "나중에 다시 보기"를 눌렀다. 기록은 재노출 피드 작업이 한다. */
+  RESURFACING_SNOOZED: 'resurfacing_snoozed',
+  /** 재노출 카드를 펼쳐 요약을 읽고 5초 이상 머물렀다. 기록은 재노출 피드 작업이 한다. */
+  RESURFACING_SUMMARY_READ: 'resurfacing_summary_read',
+} as const
+
+export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES]
+
+/**
+ * "재활용"으로 세는 행동 (product.md §8 North Star). 삭제와 재노출 중단은 재활용이
+ * 아니라 정리 성공이다.
+ */
+export const REUSE_EVENT_TYPES: readonly EventType[] = [
+  EVENT_TYPES.SEARCH_RESULT_OPENED,
+  EVENT_TYPES.RESURFACING_ORIGINAL_OPENED,
+  EVENT_TYPES.RESURFACING_SNOOZED,
+  EVENT_TYPES.RESURFACING_SUMMARY_READ,
+]
+
+/** 이벤트를 보관하는 기간 (2026-11-30 결정: 1년). */
+export const EVENT_RETENTION_DAYS = 365

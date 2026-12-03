@@ -15,6 +15,7 @@ import {
   type AuthProvider,
   type AuthUser,
   type Account,
+  type RecordEventRequest,
   type Content,
   type CreateContentRequest,
   type CreateContentResponse,
@@ -126,6 +127,11 @@ export type ApiClient = {
    * 메모는 검색 대상이다. 없거나 내 것이 아니거나 휴지통에 있으면 `NOT_FOUND` 를 던진다.
    */
   saveNote(id: string, note: string): Promise<Content>
+  /**
+   * 서버를 거치지 않는 행동을 알린다 (지금은 검색 결과에서 원문을 연 것). 지표를 위한
+   * 기록이므로 부르는 쪽은 실패를 사용자에게 보이지 않는다.
+   */
+  recordEvent(event: RecordEventRequest): Promise<void>
   /** 내 계정 정보: 이름(없으면 null), 이메일, 요금제 이름. */
   getAccount(): Promise<Account>
   /**
@@ -429,6 +435,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     // 검색어는 주소가 아니라 본문으로 보낸다 — 주소는 서버 로그에 남는다.
     searchContents: (body) =>
       request('/search', searchResponseSchema, { method: 'POST', body, authenticated: true }),
+    recordEvent: (event) =>
+      request('/events', null, { method: 'POST', body: event, authenticated: true }),
     getAccount: () => request('/me', accountSchema, { authenticated: true }),
     updateAccountName: (name) =>
       request('/me/name', accountSchema, { method: 'PUT', body: { name }, authenticated: true }),

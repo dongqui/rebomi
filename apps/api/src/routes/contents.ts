@@ -18,13 +18,15 @@ import {
   type EmptyTrashResponse,
   type ListContentsResponse,
 } from '@rebomi/api-contract'
-import { InvalidUrlError, domainOf, normalizeUrl } from '@rebomi/core'
+import { EVENT_TYPES, InvalidUrlError, domainOf, normalizeUrl } from '@rebomi/core'
 import { and, eq, inArray, ne, schema, sql, type Db, type SQL } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
+import { recordEvents } from '../events.js'
 import type { JobQueue } from '../jobs.js'
 
 const { contents, contentBodies } = schema
+const CONTENT_SOURCES = schema.CONTENT_SOURCES
 
 type ContentRow = typeof contents.$inferSelect
 
@@ -35,6 +37,14 @@ type ContentRow = typeof contents.$inferSelect
 const SAVE_BODY_LIMIT_BYTES = 2 * 1024 * 1024
 
 /** 앞뒤 공백을 뗀다. 남는 것이 없으면 null. */
+/** 검증 전의 요청에서 출처만 읽는다. 계약에 있는 값이 아니면 null. */
+function sourceOf(body: unknown): string | null {
+  const source = (body as { source?: unknown } | null)?.source
+  return typeof source === 'string' && (CONTENT_SOURCES as readonly string[]).includes(source)
+    ? source
+    : null
+}
+
 function textOrNull(value: string | undefined): string | null {
   const text = value?.trim() ?? ''
   return text === '' ? null : text
@@ -143,8 +153,36 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
       },
     },
     async (request, reply) => {
+      // 계측: 저장 시도. 요청이 거부돼도(잘못된 주소 등) 시도는 남는다 — 저장 완료율의 분모다.
+      await recordEvents(
+        db,
+        [
+          {
+            userId: request.userId,
+            type: EVENT_TYPES.SAVE_ATTEMPTED,
+            properties: { source: sourceOf(request.body) },
+          },
+        ],
+        request.log,
+      )
+
       const body = createContentRequestSchema.parse(request.body)
       const url = body.url.trim()
+
+      /** 계측: 저장 완료. 결과(새 저장·이미 저장함·되살림)와 추출 수준을 남긴다. */
+      const completed = (status: CreateContentResponse['status'], row: ContentRow) =>
+        recordEvents(
+          db,
+          [
+            {
+              userId: request.userId,
+              type: EVENT_TYPES.SAVE_COMPLETED,
+              contentId: row.id,
+              properties: { status, source: body.source, extractionLevel: row.extractionLevel },
+            },
+          ],
+          request.log,
+        )
 
       let normalizedUrl: string
       let domain: string
@@ -207,6 +245,7 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
       })
 
       if (created) {
+        await completed('created', created)
         const response: CreateContentResponse = { status: 'created', content: toContent(created) }
         return reply.status(201).send(response)
       }
@@ -270,6 +309,7 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
         status: again.restored ? 'restored' : 'duplicate',
         content: toContent(again.row),
       }
+      await completed(response.status, again.row)
       return reply.status(200).send(response)
     },
   )
@@ -398,7 +438,24 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
         if (!UUID.test(id)) return notFound()
 
         const changed = await apply(id, request.userId)
-        if (changed) return reply.status(200).send(toContent(changed))
+        if (changed) {
+          // 계측: 삭제. 실제로 휴지통으로 간 때만 남긴다(이미 휴지통이면 남기지 않는다).
+          if (action === 'trash') {
+            await recordEvents(
+              db,
+              [
+                {
+                  userId: request.userId,
+                  type: EVENT_TYPES.CONTENT_TRASHED,
+                  contentId: changed.id,
+                  properties: { bulk: false },
+                },
+              ],
+              request.log,
+            )
+          }
+          return reply.status(200).send(toContent(changed))
+        }
 
         const [current] = await db.drizzle
           .select()
@@ -497,17 +554,31 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
       const ids = [...new Set(bulkTrashRequestSchema.parse(request.body).ids)]
       const mine = and(eq(contents.userId, request.userId), inArray(contents.id, ids))
 
+      let moved: { id: string }[] = []
       const result = await db.transaction(async (tx) => {
-        await tx.drizzle
+        moved = await tx.drizzle
           .update(contents)
           .set({ archiveState: 'trashed', trashedAt: sql`now()` })
           .where(and(mine, eq(contents.archiveState, 'saved')))
+          .returning({ id: contents.id })
         // 방금 바꾼 것과 이미 휴지통이던 것. 여기 없는 ID는 없거나 남의 것이다.
         return tx.drizzle
           .select({ id: contents.id })
           .from(contents)
           .where(and(mine, eq(contents.archiveState, 'trashed')))
       })
+
+      // 계측: 삭제. 이번에 휴지통으로 간 것만 콘텐츠마다 남긴다.
+      await recordEvents(
+        db,
+        moved.map((row) => ({
+          userId: request.userId,
+          type: EVENT_TYPES.CONTENT_TRASHED,
+          contentId: row.id,
+          properties: { bulk: true },
+        })),
+        request.log,
+      )
 
       const trashed = result.map((row) => row.id)
       const found = new Set(trashed)
@@ -538,6 +609,18 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
         .where(and(eq(contents.userId, request.userId), eq(contents.archiveState, 'trashed')))
         .returning({ id: contents.id })
 
+      // 계측: 완전 삭제. 콘텐츠마다 남긴다.
+      await recordEvents(
+        db,
+        gone.map((row) => ({
+          userId: request.userId,
+          type: EVENT_TYPES.CONTENT_DELETED,
+          contentId: row.id,
+          properties: { emptiedTrash: true },
+        })),
+        request.log,
+      )
+
       const response: EmptyTrashResponse = { deleted: gone.length }
       return reply.status(200).send(response)
     },
@@ -566,7 +649,22 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
         .delete(contents)
         .where(and(mine, eq(contents.archiveState, 'trashed')))
         .returning({ id: contents.id })
-      if (gone) return reply.status(204).send()
+      if (gone) {
+        // 계측: 완전 삭제.
+        await recordEvents(
+          db,
+          [
+            {
+              userId: request.userId,
+              type: EVENT_TYPES.CONTENT_DELETED,
+              contentId: gone.id,
+              properties: { emptiedTrash: false },
+            },
+          ],
+          request.log,
+        )
+        return reply.status(204).send()
+      }
 
       const [current] = await db.drizzle.select({ id: contents.id }).from(contents).where(mine)
       if (!current) return notFound()

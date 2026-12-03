@@ -75,6 +75,7 @@ export {
   type MetadataStatus,
   type SummaryStatus,
 } from './content.js'
+export { recordEventRequestSchema, type RecordEventRequest } from './event.js'
 export { ERROR_CODES, apiErrorBodySchema, type ApiErrorBody, type ErrorCode } from './error.js'
 export {
   HEALTH_ACCEPTED_STATUSES,

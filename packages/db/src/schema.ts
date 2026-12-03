@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   index,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -264,5 +265,36 @@ export const waitlistResponses = pgTable(
     check('waitlist_responses_save_intent_check', oneOf(table.saveIntent, WAITLIST_SAVE_INTENTS)),
     check('waitlist_responses_frustration_check', oneOf(table.frustration, WAITLIST_FRUSTRATIONS)),
     check('waitlist_responses_wanted_help_check', oneOf(table.wantedHelp, WAITLIST_WANTED_HELPS)),
+  ],
+)
+
+/**
+ * 사용자 행동 이벤트 (product.md §8, architecture.md §6). 지표는 이 표에서 집계한다.
+ *
+ * - `type` 은 `@rebomi/core` 의 `EVENT_TYPES` 다. 기능마다 종류가 늘어나므로 check 제약을
+ *   두지 않는다.
+ * - `content_id` 에는 참조 제약이 없다. 콘텐츠를 완전히 지워도 그 콘텐츠에 한 행동의
+ *   기록은 남아야 한다.
+ * - 본문, 검색어 원문, 제목, 주소는 `properties` 에 넣지 않는다 — 개수·순위·상태만 넣는다.
+ * - 계정을 지우면 함께 지워진다. 1년이 지난 것은 지운다.
+ */
+export const events = pgTable(
+  'events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    contentId: uuid('content_id'),
+    properties: jsonb('properties')
+      .$type<Record<string, string | number | boolean | null>>()
+      .notNull()
+      .default({}),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('events_user_id_occurred_at_idx').on(table.userId, table.occurredAt),
+    index('events_type_occurred_at_idx').on(table.type, table.occurredAt),
   ],
 )

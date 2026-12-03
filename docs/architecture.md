@@ -11,16 +11,16 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 
 | 경로 | 역할 | 기술 | 현재 상태 |
 | --- | --- | --- | --- |
-| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 내 계정 정보 조회·이름 수정(`GET /me`·`PUT /me/name`), 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 한 줄 메모(`PUT`·`DELETE /contents/:id/note`), 일괄 삭제(`POST /contents/bulk-trash`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
+| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 내 계정 정보 조회·이름 수정(`GET /me`·`PUT /me/name`), 행동 이벤트 기록(`POST /events` — §6), 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 한 줄 메모(`PUT`·`DELETE /contents/:id/note`), 일괄 삭제(`POST /contents/bulk-trash`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
 | `apps/worker` | 잡 컨슈머 + 스케줄러 | pg-boss 12, @mozilla/readability, linkedom | **구현됨(범위 작음).** `content-process` 큐를 소비해 페이지를 가져오고 제목·설명·이미지·본문을 채운다(§5). `noop` 큐와 1분 주기 스케줄. 요약·임베딩·링크 생존 확인·재노출 잡은 없음 |
 | `apps/web` | 웹 앱 | Next.js 16 (App Router), React 19 | **구현됨(범위 작음).** `/`는 누구에게나 보이는 대기 명단 랜딩이다(§8). 랜딩의 설문 응답을 받는 서버 경로 `/api/waitlist/responses/:id`가 있다(§8). 로그인 화면(`/login`, Google·Apple)과 세션 유지·로그아웃(§3). 모바일 앱의 로그인을 중계하는 경로 `/login/app/start`·`/login/app/return`이 있다(§3). 로그인해야 보이는 `/app`은 디자인(RebomiWeb)의 틀을 갖는다: 넓은 화면은 사이드바, 860px 이하는 상단 바, 상단의 검색창과 "링크 저장"(대화상자), 설정 자리의 메뉴(테마·로그아웃). 홈은 최근 저장 목록과 첫 사용 안내다(§5). 검색 화면(`/app/search`)은 키워드 검색 결과와 결과에서의 삭제·삭제 되돌리기다(§5). 재노출 카드, 보관함·정리·휴지통·설정 화면, 자세히 보기, 정렬, 요약 표시는 없음. 스타일은 Tailwind CSS 4이고 랜딩과 `/app`에 적용돼 있다 — 로그인 화면은 토큰의 배경·글꼴만 따른다. 화면 언어(ko/en)는 `/app`·`/login`에서 요청의 `Accept-Language`로 정하고(랜딩은 영어 고정), 테마는 `/app`에서 고른 값(기기 설정·라이트·다크)을 브라우저에 저장해 `<html data-theme>`로 적용한다(랜딩은 늘 기기 설정). 토큰은 `light-dark()`로 한 번만 정의한다(`apps/web/src/app/globals.css`) |
 | `apps/extension` | Chrome 확장 | Vite 8 + @crxjs/vite-plugin, MV3, React 19 | **원클릭 저장.** 팝업을 열면 웹 로그인을 재사용해(§3) 지금 탭의 제목·설명·대표 이미지·본문을 뽑아 저장하고 결과와 추출 수준을 보인다(§5). 권한은 `activeTab`·`scripting`과 API 오리진. background·상시 content script·단축키·우클릭 메뉴 없음 |
 | `apps/mobile` | iOS·Android | Expo SDK 58, React Native 0.88, expo-router | **로그인만.** 로그인 화면(디자인 RebomiLogin, Google·Apple — 시스템 브라우저 창에서 웹을 거친다), 세션 유지·로그아웃(§3). 로그인한 뒤에는 자리만 있는 화면 하나다. 화면은 `app/`(expo-router), 로직은 `src/`. 밝은/어두운 화면과 한국어/영어는 기기 설정을 따른다. 네이티브 프로젝트(`android/`·`ios/`)는 저장소에 두지 않고 `expo prebuild`로 만든다 — 앱 식별자 `app.rebomi`, 딥링크 scheme `rebomi`. Expo Go가 아니라 개발 빌드(`expo-dev-client`)로 띄운다. 홈·탭, 공유 수신(Share Extension·Share Intent), 푸시 없음. Android 에뮬레이터에서만 확인했다 — iOS는 빌드해 보지 않았다 |
 | `apps/e2e` | 연결 테스트 | Vitest | **구현됨(범위 작음).** 실제 api + worker + Postgres를 한 프로세스에 띄워 저장 → 목록(처리 중) → 워커 처리 → 목록(완료·추출 수준)을 `api-client`로 확인하는 테스트와, 본문과 함께 저장하면 워커가 페이지를 요청하지 않고 완료하는지 확인하는 테스트, 저장 → 보관 → 삭제 → 휴지통 목록 → 복구를 확인하는 테스트. 배포되지 않는다. api·worker는 이를 위해 `buildApp`·`startJobQueue`(api), `startWorker`·처리 핸들러(worker)를 패키지 입구로 내보낸다. 브라우저 E2E는 없음 |
 | `packages/api-contract` | 요청·응답 Zod 스키마 | Zod 4 | **구현됨(범위 작음).** health 응답, 공통 에러 코드·에러 바디, 로그인·갱신·로그아웃 계약, 콘텐츠·저장 요청/응답·목록 쿼리/응답 스키마, 검색 요청/응답(매칭 근거 포함) 스키마, 대기 명단 설문 응답 저장 요청과 답의 고정 키 |
-| `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `getAccount()`·`updateAccountName()`, `saveContent()`, `listContents()`, `getContent()`, `trashContent()`·`restoreContent()`, `saveNote()`·`deleteNote()`, `trashContents()`, `deleteContent()`·`emptyTrash()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
-| `packages/core` | 순수 도메인 로직 | — | **구현됨(범위 작음).** `normalizeUrl`(트래킹 파라미터 제거·정규화), `domainOf`, 큐 이름(`QUEUES`)·잡 페이로드 타입·재시도 정책(`CONTENT_PROCESS_RETRY`), 재노출 선정 규칙(`selectResurfacingRound` — §6) |
-| `packages/db` | Drizzle 스키마·마이그레이션 | Drizzle 0.45, pg | **골격만.** `users(id, email, name, created_at)`, `auth_identities`·`refresh_tokens`(§3), `contents`·`content_bodies`(§4), `waitlist_responses`(§8) 테이블, 키워드 검색용 PGroonga 인덱스 2개(§5), PGroonga·pgvector 확장 활성화 |
+| `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `getAccount()`·`updateAccountName()`, `recordEvent()`, `saveContent()`, `listContents()`, `getContent()`, `trashContent()`·`restoreContent()`, `saveNote()`·`deleteNote()`, `trashContents()`, `deleteContent()`·`emptyTrash()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
+| `packages/core` | 순수 도메인 로직 | — | **구현됨(범위 작음).** `normalizeUrl`(트래킹 파라미터 제거·정규화), `domainOf`, 큐 이름(`QUEUES`)·잡 페이로드 타입·재시도 정책(`CONTENT_PROCESS_RETRY`), 행동 이벤트의 종류(`EVENT_TYPES`·`REUSE_EVENT_TYPES` — §6), 재노출 선정 규칙(`selectResurfacingRound` — §6) |
+| `packages/db` | Drizzle 스키마·마이그레이션 | Drizzle 0.45, pg | **골격만.** `users(id, email, name, created_at)`, `auth_identities`·`refresh_tokens`(§3), `contents`·`content_bodies`(§4), `events`(§6), `waitlist_responses`(§8) 테이블, 키워드 검색용 PGroonga 인덱스 2개(§5), PGroonga·pgvector 확장 활성화 |
 | `packages/config` | tsconfig·eslint·prettier 공유 | — | 구현됨 |
 | `docker/` | Postgres 이미지(PGroonga + pgvector) | compose | 구현됨 |
 
@@ -255,6 +255,28 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - "나중에 다시 보기"는 마지막 재노출 뒤에 누른 것만 유효하다. 그 뒤 다시 재노출되면 14일 기준으로 돌아간다.
 - 고르는 순서는 재노출된 적 없는 것 → 오래전에 재노출된 것 → 오래전에 저장한 것이다(같으면 ID순 — 같은 입력이면 같은 회차). 문서에 순서 규칙이 없어 구현에서 정했다.
 - 같은 도메인이 2개를 채우면 그 도메인의 나머지는 건너뛰고 다음 후보로 자리를 채운다. 회차는 최대 5개(`RESURFACING_ROUND_SIZE`)이고 후보가 없으면 빈 배열이다.
+
+### 행동 이벤트 기록 (구현됨, Issue #71)
+
+지표(product §8)는 `events` 테이블에서 집계한다. 외부 분석 도구로 보내지 않는다.
+
+- **테이블:** `events(id, user_id, type, content_id, properties jsonb, occurred_at)`. `user_id`는 계정 삭제에 딸려 지워진다. `content_id`에는 참조 제약이 없다 — 콘텐츠를 완전히 지워도 그 콘텐츠에 한 행동의 기록은 남는다. `type`은 `packages/core`의 `EVENT_TYPES`이고 기능마다 늘어나므로 DB check 제약을 두지 않는다.
+- **기록 수단:** `apps/api/src/events.ts`의 `recordEvents(db, [...])`. **던지지 않는다** — 계측이 실패해도 저장·검색·삭제는 성공하고, 실패는 로그로만 남는다. 요청을 처리한 뒤 응답 전에 남긴다. 새 기능의 계측은 `EVENT_TYPES`에 종류를 더하고 그 기능의 코드에서 이 함수를 부른다.
+- **무엇이 남는가:**
+
+  | 종류 | 언제 | `content_id` | `properties` |
+  | --- | --- | --- | --- |
+  | `save_attempted` | 로그인한 저장 요청이 서버에 닿았을 때. 거부돼도 남는다 | 없음 | `source`(계약에 없는 값이면 null) |
+  | `save_completed` | 저장이 끝났을 때 | 그 콘텐츠 | `status`(`created`/`duplicate`/`restored`), `source`, `extractionLevel`(저장 직후의 값) |
+  | `search_executed` | 검색을 실행했을 때(다음 쪽 포함) | 없음 | `resultCount`(그 쪽의 개수), `hasMore`, `offset`(0이면 새 검색), `termCount`, `queryLength` |
+  | `search_result_opened` | 검색 결과에서 원문을 열었을 때 — 클라이언트가 `POST /events`로 알린다 | 그 콘텐츠 | `position`(보이는 목록에서의 순위, 1부터) |
+  | `content_trashed` | 실제로 휴지통으로 갔을 때(이미 휴지통이면 남기지 않는다) | 그 콘텐츠 | `bulk`(일괄 삭제인지) |
+  | `content_deleted` | 완전히 지웠을 때. 휴지통 비우기는 콘텐츠마다 | 그 콘텐츠 | `emptiedTrash` |
+
+- **무엇이 남지 않는가:** 본문, 공유 텍스트, **검색어 원문**(단어 수와 길이만), 제목, 설명, 주소·도메인, 메모, 이메일, IP·기기 정보. 서버에 닿지 못한 저장 시도(네트워크 오류)와 로그인하지 않은 요청도 남지 않는다. 첫 클릭까지 시간과 재검색은 따로 기록하지 않고 `search_executed`와 `search_result_opened`의 시각 차이·순서로 구한다.
+- **`POST /events` (`recordEventRequestSchema`):** 서버를 거치지 않는 행동만 받는다(지금은 `search_result_opened` 하나). 내 콘텐츠가 아니면 404이고 남기지 않는다. 서버가 스스로 남기는 종류는 400으로 거부한다. 성공은 본문 없는 204. 웹 검색 화면이 "원문 보기"를 누를 때(가운데 클릭 포함) 부르고, 실패해도 사용자에게 알리지 않는다.
+- **재활용 집계 (`countReuse(db, { from, to })`):** `REUSE_EVENT_TYPES`(검색 결과 원문 열기, 재노출 카드의 원문 열기·나중에 다시 보기·요약 읽기)를 사용자·콘텐츠·주 단위로 묶어 센다. 주는 UTC 기준 월요일 시작이다. 삭제는 재활용이 아니다. 재노출 쪽 세 종류는 이름만 있고 기록은 재노출 피드 작업(Issue #93)이 한다.
+- **보관:** 1년(`EVENT_RETENTION_DAYS`). `purgeExpiredEvents(db, now)`가 지난 것을 지운다. **이 함수를 주기적으로 부르는 잡은 아직 없다** — 워커에 주기 잡이 생길 때 건다(1년이 지난 기록이 생기기 전에).
 
 ## 7. 비용 통제와 사용량 집행
 
