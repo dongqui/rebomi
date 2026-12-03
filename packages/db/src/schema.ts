@@ -132,7 +132,16 @@ export const LINK_STATES = ['ok', 'dead'] as const
 /** 추출 수준: 본문 / 일부 / 메타데이터만. */
 export const EXTRACTION_LEVELS = ['full', 'partial', 'metadata_only'] as const
 /** AI 처리 상태(요약): 생성 중 / 완료 / 실패 / 본문 없음. */
-export const SUMMARY_STATUSES = ['pending', 'done', 'failed', 'no_content'] as const
+export const SUMMARY_STATUSES = [
+  'pending',
+  'done',
+  'failed',
+  'no_content',
+  /** 무료 요금제라 AI 처리를 하지 않았다 ("유료 기능"). 유료가 되면 처리한다. */
+  'plan_required',
+  /** AI 한도를 넘어 기다린다 ("한도 초과로 대기"). 한도가 돌아오면 처리한다. */
+  'limit_waiting',
+] as const
 /** 서버 측 메타데이터 수집의 처리 상태: 처리 중 / 완료 / 실패. */
 export const METADATA_STATUSES = ['pending', 'done', 'failed'] as const
 

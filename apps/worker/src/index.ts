@@ -7,6 +7,7 @@ import {
 } from '@rebomi/core'
 // pg-boss 12는 순수 ESM이고 default export가 없다.
 import { PgBoss, type JobWithMetadata } from 'pg-boss'
+import type { AiBacklogHandler } from './jobs/ai-backlog.js'
 import type { ContentProcessHandler } from './jobs/content-process.js'
 import type { ContentSummarizeHandler } from './jobs/content-summarize.js'
 import { createNoopHandler, type NoopPayload } from './jobs/noop.js'
@@ -19,6 +20,12 @@ export {
   type ContentProcessDeps,
   type ContentProcessHandler,
 } from './jobs/content-process.js'
+export {
+  createAiBacklogHandler,
+  type AiBacklogDeps,
+  type AiBacklogHandler,
+  type AiBacklogResult,
+} from './jobs/ai-backlog.js'
 export {
   createContentSummarizeHandler,
   type ContentSummarizeDeps,
@@ -76,6 +83,16 @@ export type StartWorkerOptions = {
     queue?: string
   }
   /**
+   * AI 처리를 기다리는 콘텐츠를 다시 보는 주기 실행 (billing.md §5). 넘기지 않으면 돌지 않는다.
+   */
+  aiBacklog?: {
+    handler: AiBacklogHandler
+    /** 기본은 `QUEUES.AI_BACKLOG`. */
+    queue?: string
+    /** 1시간 주기 스케줄 등록 여부. 기본 true. 테스트는 끄고 `sendAiBacklog` 로 직접 부른다. */
+    schedule?: boolean
+  }
+  /**
    * 재노출 회차를 만드는 주기 실행. 넘기지 않으면 돌지 않는다 — 운영(`main.ts`)은 항상 넘긴다.
    */
   resurfacingRounds?: {
@@ -94,6 +111,12 @@ export type StartWorkerOptions = {
  */
 const RESURFACING_ROUNDS_CRON = '*/15 * * * *'
 
+/**
+ * AI 대기 콘텐츠를 다시 보는 주기: 매시 5분. 유료의 월 한도는 매달 1일 0시(UTC)에 돌아오므로
+ * 달이 바뀌고 5분 뒤에 밀린 것이 처리되기 시작한다.
+ */
+const AI_BACKLOG_CRON = '5 * * * *'
+
 export type Worker = {
   readonly queue: string
   /** 콘텐츠 처리 큐 이름. 소비하지 않으면 null. */
@@ -109,6 +132,8 @@ export type Worker = {
     payload: ContentSummarizePayload,
     retry?: RetryOptions,
   ): Promise<string | null>
+  /** AI 대기 콘텐츠를 다시 보는 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
+  sendAiBacklog(): Promise<string | null>
   /** 재노출 회차 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
   sendResurfacingRounds(): Promise<string | null>
   stop(): Promise<void>
@@ -217,6 +242,30 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     }
   }
 
+  const aiBacklogQueue = options.aiBacklog ? (options.aiBacklog.queue ?? QUEUES.AI_BACKLOG) : null
+  if (options.aiBacklog && aiBacklogQueue) {
+    const handleBacklog = options.aiBacklog.handler
+
+    await boss.createQueue(aiBacklogQueue)
+    await boss.work(aiBacklogQueue, { pollingIntervalSeconds: 1, batchSize: 1 }, async (jobs) => {
+      // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다.
+      if (jobs.length === 0) return
+      try {
+        await handleBacklog()
+      } catch (error) {
+        log('worker: job failed', {
+          queue: aiBacklogQueue,
+          error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        })
+        throw error
+      }
+    })
+
+    if (options.aiBacklog.schedule ?? true) {
+      await boss.schedule(aiBacklogQueue, AI_BACKLOG_CRON, {})
+    }
+  }
+
   const resurfacingRoundsQueue = options.resurfacingRounds
     ? (options.resurfacingRounds.queue ?? QUEUES.RESURFACING_ROUNDS)
     : null
@@ -269,6 +318,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (!contentSummarizeQueue) throw new Error('요약 큐가 없는 워커입니다')
       return boss.send(contentSummarizeQueue, payload, { ...CONTENT_SUMMARIZE_RETRY, ...retry })
     },
+    sendAiBacklog: () => {
+      if (!aiBacklogQueue) throw new Error('AI 대기 큐를 소비하지 않는 워커입니다')
+      return boss.send(aiBacklogQueue, {})
+    },
     sendResurfacingRounds: () => {
       if (!resurfacingRoundsQueue) throw new Error('재노출 회차 큐를 소비하지 않는 워커입니다')
       return boss.send(resurfacingRoundsQueue, {})
@@ -279,6 +332,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       await boss.deleteQueue(queue)
       if (contentProcessQueue) await boss.deleteQueue(contentProcessQueue)
       if (contentSummarizeQueue) await boss.deleteQueue(contentSummarizeQueue)
+      if (aiBacklogQueue) {
+        await boss.unschedule(aiBacklogQueue).catch(() => {})
+        await boss.deleteQueue(aiBacklogQueue)
+      }
       if (resurfacingRoundsQueue) {
         await boss.unschedule(resurfacingRoundsQueue).catch(() => {})
         await boss.deleteQueue(resurfacingRoundsQueue)

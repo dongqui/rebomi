@@ -17,6 +17,7 @@ import {
   type FixtureServer,
 } from '../testing/fixture-server.js'
 import { ARTICLE_HTML, NO_BODY_HTML } from '../testing/pages.js'
+import { createAiBacklogHandler } from './ai-backlog.js'
 import { createContentProcessHandler } from './content-process.js'
 import { createContentSummarizeHandler } from './content-summarize.js'
 
@@ -26,7 +27,7 @@ import { createContentSummarizeHandler } from './content-summarize.js'
 
 const connectionString = process.env.DATABASE_URL
 
-const { contents, contentBodies, llmCalls, users } = schema
+const { aiUsage, contents, contentBodies, llmCalls, users } = schema
 
 let db: Db
 let server: FixtureServer
@@ -87,7 +88,9 @@ function fakeSummarizer(
   }
 }
 
-async function start(summarizer: Summarizer): Promise<Worker> {
+type StartOptions = { now?: () => Date; limits?: { trial: number; paid: number } }
+
+async function start(summarizer: Summarizer, options: StartOptions = {}): Promise<Worker> {
   const log = (message: string, context?: unknown) => void logs.push({ message, context })
   worker = await startWorker({
     connectionString: connectionString!,
@@ -107,7 +110,21 @@ async function start(summarizer: Summarizer): Promise<Worker> {
     },
     contentSummarize: {
       queue: `content-summarize-test-${randomUUID()}`,
-      handler: createContentSummarizeHandler({ db, summarizer, log }),
+      handler: createContentSummarizeHandler({ db, summarizer, log, ...options }),
+    },
+    aiBacklog: {
+      queue: `ai-backlog-test-${randomUUID()}`,
+      schedule: false,
+      handler: createAiBacklogHandler({
+        db,
+        enqueueSummary: async (contentId) => {
+          await worker!.sendContentSummarize({ contentId }, FAST_RETRY)
+        },
+        log,
+        // 다른 테스트 파일의 사용자를 건드리지 않게 이 파일이 만든 사용자만 본다.
+        userIds: createdUserIds,
+        ...options,
+      }),
     },
   })
   return worker
@@ -447,5 +464,243 @@ describe('콘텐츠 처리에서 요약까지', () => {
     await running.sendContentProcess({ contentId: id })
 
     expect((await settled(id)).summaryStatus).toBe('done')
+  })
+})
+
+describe('요금제에 따른 집행 (BILL-3)', () => {
+  const PAID_SINCE = new Date('2026-06-01T00:00:00Z')
+  const DECEMBER = new Date('2026-12-10T00:00:00Z')
+  const JANUARY = new Date('2027-01-01T00:05:00Z')
+  const LONG_AGO = new Date('2026-01-01T00:00:00Z')
+
+  async function newUser(values: Partial<typeof users.$inferInsert> = {}): Promise<string> {
+    const [user] = await db.drizzle
+      .insert(users)
+      .values({ email: `p-${randomUUID()}@example.com`, ...values })
+      .returning()
+    createdUserIds.push(user!.id)
+    return user!.id
+  }
+
+  /** `savedAt` 이 뒤일수록 최근에 저장한 것이다. */
+  async function addContent(
+    userId: string,
+    savedAt: Date,
+    values: Partial<typeof contents.$inferInsert> = {},
+  ): Promise<string> {
+    const url = `https://example.com/${randomUUID()}`
+    const [row] = await db.drizzle
+      .insert(contents)
+      .values({
+        userId,
+        url,
+        normalizedUrl: url,
+        title: '제목',
+        domain: 'example.com',
+        source: 'import',
+        resurfacingIncluded: false,
+        metadataStatus: 'done',
+        extractionLevel: 'full',
+        savedAt,
+        firstSavedAt: savedAt,
+        ...values,
+      })
+      .returning()
+    await db.drizzle.insert(contentBodies).values({ contentId: row!.id, text: LONG_TEXT })
+    return row!.id
+  }
+
+  const day = (n: number) => new Date(Date.UTC(2026, 10, n))
+
+  const usageOf = async (userId: string, period: string) => {
+    const [row] = await db.drizzle
+      .select()
+      .from(aiUsage)
+      .where(eq(aiUsage.userId, userId))
+      .then((rows) => rows.filter((usage) => usage.period === period))
+    return row?.count ?? 0
+  }
+
+  const statusesOf = async (ids: string[]) =>
+    Promise.all(ids.map(async (id) => (await contentOf(id)).summaryStatus))
+
+  const allSettled = (ids: string[]) =>
+    waitFor(
+      () => statusesOf(ids),
+      (statuses) => statuses.every((status) => status !== 'pending'),
+    )
+
+  it('무료 사용자의 콘텐츠는 LLM을 부르지 않고 "유료 기능"이 된다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm)
+    const userId = await newUser({ trialStartedAt: LONG_AGO })
+    const id = await addContent(userId, day(1))
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+
+    expect(await settled(id)).toMatchObject({ summaryStatus: 'plan_required', summary: null })
+    expect(llm.calls).toHaveLength(0)
+    expect(await callsOf(id)).toEqual([])
+  })
+
+  it('체험 사용자는 요약되고 체험 기간의 AI 처리 수가 오른다', async () => {
+    const running = await start(fakeSummarizer())
+    const userId = await newUser()
+    const id = await addContent(userId, day(1))
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+
+    expect((await settled(id)).summaryStatus).toBe('done')
+    expect(await usageOf(userId, 'trial')).toBe(1)
+  })
+
+  it('유료 사용자의 AI 처리 수는 그 달의 집계에 오른다', async () => {
+    const running = await start(fakeSummarizer(), { now: () => DECEMBER })
+    const userId = await newUser({ paidSince: PAID_SINCE })
+    const id = await addContent(userId, day(1))
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+    await settled(id)
+
+    expect(await usageOf(userId, '2026-12')).toBe(1)
+    expect(await usageOf(userId, 'trial')).toBe(0)
+  })
+
+  it('한도를 넘으면 LLM을 부르지 않고 "한도 초과로 대기"가 된다 — 대량 가져오기', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm, { limits: { trial: 3, paid: 3 } })
+    const userId = await newUser()
+    const ids: string[] = []
+    for (let n = 1; n <= 8; n += 1) ids.push(await addContent(userId, day(n)))
+
+    for (const id of ids) await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+    const statuses = await allSettled(ids)
+
+    expect(statuses.filter((status) => status === 'done')).toHaveLength(3)
+    expect(statuses.filter((status) => status === 'limit_waiting')).toHaveLength(5)
+    expect(llm.calls).toHaveLength(3)
+    expect(await usageOf(userId, 'trial')).toBe(3)
+    // 기다리는 콘텐츠는 지워지지 않고 메타데이터와 글이 그대로다.
+    const waiting = await contentOf(ids[statuses.indexOf('limit_waiting')]!)
+    expect(waiting).toMatchObject({ title: '제목', metadataStatus: 'done', summary: null })
+  })
+
+  it('요약에 실패하면 AI 처리 수에서 빠진다', async () => {
+    const llm = fakeSummarizer(() => {
+      throw new SummarizerError('permanent', 'http_400')
+    })
+    const running = await start(llm)
+    const userId = await newUser()
+    const id = await addContent(userId, day(1))
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+
+    expect((await settled(id)).summaryStatus).toBe('failed')
+    expect(await usageOf(userId, 'trial')).toBe(0)
+  })
+
+  it('글이 없는 콘텐츠와 링크 소멸 콘텐츠는 한도를 쓰지 않는다', async () => {
+    const running = await start(fakeSummarizer())
+    const userId = await newUser()
+    const dead = await addContent(userId, day(1), { linkState: 'dead' })
+
+    await running.sendContentSummarize({ contentId: dead }, FAST_RETRY)
+
+    expect((await settled(dead)).summaryStatus).toBe('no_content')
+    expect(await usageOf(userId, 'trial')).toBe(0)
+  })
+
+  it('유료 사용자의 밀린 콘텐츠는 달이 바뀌면 최근 것부터 자동으로 처리된다', async () => {
+    let at = DECEMBER
+    const llm = fakeSummarizer()
+    const running = await start(llm, { now: () => at, limits: { trial: 2, paid: 2 } })
+    const userId = await newUser({ paidSince: PAID_SINCE })
+    const ids: string[] = []
+    for (let n = 1; n <= 5; n += 1) ids.push(await addContent(userId, day(n)))
+    for (const id of ids) await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+    const december = await allSettled(ids)
+    expect(december.filter((status) => status === 'limit_waiting')).toHaveLength(3)
+
+    // 같은 달에는 다시 봐도 달라지지 않는다.
+    await running.sendAiBacklog()
+    await logged('worker: ai-backlog done')
+    expect(await statusesOf(ids)).toEqual(december)
+
+    at = JANUARY
+    logs = []
+    await running.sendAiBacklog()
+    await logged('worker: ai-backlog done')
+    const waitingBefore = ids.filter((_, index) => december[index] === 'limit_waiting')
+    const january = await waitFor(
+      () => statusesOf(waitingBefore),
+      (statuses) => statuses.filter((status) => status === 'done').length === 2,
+    )
+
+    // 1월 한도(2)만큼, 기다리던 것 가운데 최근에 저장한 둘이 처리된다.
+    expect(january).toEqual(
+      waitingBefore.map((_, index) =>
+        index >= waitingBefore.length - 2 ? 'done' : 'limit_waiting',
+      ),
+    )
+    expect(await usageOf(userId, '2027-01')).toBe(2)
+    expect(await usageOf(userId, '2026-12')).toBe(2)
+  })
+
+  it('무료에서 유료가 되면 그동안 처리하지 않은 것을 최근 것부터 한도 안에서 처리한다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm, { now: () => DECEMBER, limits: { trial: 2, paid: 2 } })
+    const userId = await newUser({ trialStartedAt: LONG_AGO })
+    const ids: string[] = []
+    for (let n = 1; n <= 3; n += 1) ids.push(await addContent(userId, day(n)))
+    for (const id of ids) await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+    expect(await allSettled(ids)).toEqual(['plan_required', 'plan_required', 'plan_required'])
+
+    await db.drizzle.update(users).set({ paidSince: PAID_SINCE }).where(eq(users.id, userId))
+    await running.sendAiBacklog()
+
+    const after = await waitFor(
+      () => statusesOf(ids),
+      (statuses) => statuses.filter((status) => status === 'done').length === 2,
+    )
+    // 가장 오래된 하나는 한도 밖이라 "한도 초과로 대기"로 바뀐다.
+    expect(after).toEqual(['limit_waiting', 'done', 'done'])
+  })
+
+  it('무료가 된 뒤에도 이전에 만든 요약은 그대로이고, 기다리던 것은 "유료 기능"이 된다', async () => {
+    const running = await start(fakeSummarizer(), { now: () => DECEMBER })
+    const userId = await newUser({ trialStartedAt: LONG_AGO })
+    const summarized = await addContent(userId, day(1), {
+      summaryStatus: 'done',
+      summary: '체험 때 만든 요약',
+      summaryPoints: ['하나', '둘', '셋'],
+    })
+    const waiting = await addContent(userId, day(2), { summaryStatus: 'limit_waiting' })
+
+    await running.sendAiBacklog()
+    await logged('worker: ai-backlog done')
+
+    expect(await contentOf(summarized)).toMatchObject({
+      summaryStatus: 'done',
+      summary: '체험 때 만든 요약',
+      summaryPoints: ['하나', '둘', '셋'],
+    })
+    expect((await contentOf(waiting)).summaryStatus).toBe('plan_required')
+  })
+
+  it('휴지통의 콘텐츠는 다시 처리하지 않는다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm, { now: () => DECEMBER })
+    const userId = await newUser({ paidSince: PAID_SINCE })
+    const trashed = await addContent(userId, day(1), {
+      summaryStatus: 'limit_waiting',
+      archiveState: 'trashed',
+      trashedAt: DECEMBER,
+    })
+
+    await running.sendAiBacklog()
+    await logged('worker: ai-backlog done')
+
+    expect((await contentOf(trashed)).summaryStatus).toBe('limit_waiting')
+    expect(llm.calls).toHaveLength(0)
   })
 })
