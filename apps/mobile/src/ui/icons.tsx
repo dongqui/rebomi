@@ -1,4 +1,4 @@
-import Svg, { Path } from 'react-native-svg'
+import Svg, { Circle, Path } from 'react-native-svg'
 
 type Props = { color: string; size?: number; strokeWidth?: number }
 
@@ -26,6 +26,22 @@ export const SearchIcon = (props: Props) => (
 )
 
 export const CloseIcon = (props: Props) => <Line d="M6 6l12 12M18 6L6 18" {...props} />
+
+/** 이전으로 (되돌아가는 화살표). */
+export const BackIcon = (props: Props) => (
+  <Line d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" {...props} />
+)
+
+export const ChevronIcon = (props: Props) => <Line d="M9 6l6 6-6 6" {...props} />
+
+/** 더 보기 (점 셋). */
+export const MoreIcon = ({ color, size = 24 }: Props) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+    <Circle cx={5} cy={12} r={1.8} />
+    <Circle cx={12} cy={12} r={1.8} />
+    <Circle cx={19} cy={12} r={1.8} />
+  </Svg>
+)
 
 /** 설정 (조절 막대 두 줄). */
 export const SettingsIcon = (props: Props) => (

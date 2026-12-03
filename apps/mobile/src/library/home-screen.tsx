@@ -10,6 +10,9 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import type { ResurfacingStore } from '../resurfacing/resurfacing-store'
+import { ResurfacingSection, ResurfacingSnackbar } from '../resurfacing/section'
+import { useResurfacing } from '../resurfacing/use-resurfacing'
 import { SettingsSheet } from '../shell/settings-sheet'
 import type { Strings } from '../strings'
 import { useTheme, type Theme } from '../theme'
@@ -23,6 +26,7 @@ import { useRecent } from './use-recent'
 
 type Props = {
   store: RecentStore
+  resurfacing: ResurfacingStore
   /** 원문을 연다. */
   openUrl(url: string): void
   now?: () => Date
@@ -32,16 +36,16 @@ const reasonText = (reason: FailReason, strings: Strings) =>
   reason === 'unreachable' ? strings.unreachable : strings.home.listFailed
 
 /**
- * 홈: 최근 저장 (library.md LIB-1, capture.md CAP-7).
+ * 홈: 오늘의 재발견과 최근 저장 (resurfacing.md RES-4·RES-5, library.md LIB-1, capture.md CAP-7).
  *
- * 디자인(RebomiMobile)의 홈은 "오늘의 재발견" 아래에 최근 저장이 온다. 재노출 카드는 아직
- * 모바일에 없어(#95) 머리와 최근 저장만 있다. 목록은 끝에 닿으면 다음 쪽을 이어 받고,
- * 당기면 새로 받는다.
+ * 디자인(RebomiMobile)의 홈은 "오늘의 재발견" 아래에 최근 저장이 온다. 목록은 끝에 닿으면
+ * 다음 쪽을 이어 받고, 당기면 재노출 피드와 목록을 함께 새로 받는다.
  */
-export function HomeScreen({ store, openUrl, now: clock = () => new Date() }: Props) {
+export function HomeScreen({ store, resurfacing, openUrl, now: clock = () => new Date() }: Props) {
   const theme = useTheme()
   const strings = useStrings()
   const recent = useRecent(store)
+  const feed = useResurfacing(resurfacing)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // 저장일 표기의 기준 시각. 목록이 바뀔 때마다 다시 잡는다.
   const now = clock()
@@ -60,7 +64,10 @@ export function HomeScreen({ store, openUrl, now: clock = () => new Date() }: Pr
         refreshControl={
           <RefreshControl
             refreshing={recent.refreshing}
-            onRefresh={() => void store.refresh()}
+            onRefresh={() => {
+              void resurfacing.refresh()
+              void store.refresh()
+            }}
             tintColor={theme.textSub}
             colors={[theme.textStrong]}
             progressBackgroundColor={theme.surfaceFloating}
@@ -84,6 +91,8 @@ export function HomeScreen({ store, openUrl, now: clock = () => new Date() }: Pr
                 {(color) => <SettingsIcon color={color} size={22} />}
               </IconButton>
             </View>
+
+            <ResurfacingSection store={resurfacing} state={feed} openUrl={openUrl} now={now} />
 
             {/* 저장한 것이 하나도 없으면 목록 제목 대신 안내만 보인다. */}
             {!(ready && recent.items.length === 0) && (
@@ -116,6 +125,7 @@ export function HomeScreen({ store, openUrl, now: clock = () => new Date() }: Pr
           />
         }
       />
+      <ResurfacingSnackbar store={resurfacing} state={feed} />
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </SafeAreaView>
   )
@@ -225,7 +235,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   wordmark: { fontSize: 20, fontWeight: '700', letterSpacing: -0.2 },
-  sectionHead: { minHeight: 44, paddingHorizontal: 24, marginTop: 8, justifyContent: 'center' },
+  sectionHead: { minHeight: 44, paddingHorizontal: 24, marginTop: 28, justifyContent: 'center' },
   heading: { fontSize: 17, fontWeight: '600' },
   notice: { fontSize: 14, lineHeight: 21, paddingHorizontal: 24, paddingBottom: 10 },
   body: { fontSize: 15, lineHeight: 22.5 },
