@@ -1,5 +1,5 @@
 import type { Content } from '@rebomi/api-contract'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionProvider } from '@/auth/session'
@@ -249,6 +249,43 @@ describe('목록', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('서버에 연결할 수 없어요')
     expect(screen.getByText('첫째 쪽')).toBeDefined()
     expect(screen.getByRole('button', { name: '더 보기' })).toBeDefined()
+  })
+})
+
+describe('대표 이미지 (summary §6)', () => {
+  const rowOf = async (overrides: Partial<Content>) => {
+    await setup({ list: () => page([content({ title: '읽을 글', ...overrides })]) })
+    return await screen.findByRole('listitem')
+  }
+
+  it('대표 이미지가 있으면 제목 옆에 보인다. 리퍼러는 보내지 않는다', async () => {
+    const row = await rowOf({ imageUrl: 'https://example.com/cover.png' })
+
+    const image = row.querySelector('img')
+    expect(image?.getAttribute('src')).toBe('https://example.com/cover.png')
+    expect(image?.getAttribute('referrerpolicy')).toBe('no-referrer')
+    // 꾸밈이다. 읽어 주는 이름이 없다.
+    expect(image?.getAttribute('alt')).toBe('')
+  })
+
+  it('대표 이미지가 없으면 이미지를 그리지 않는다', async () => {
+    const row = await rowOf({ imageUrl: null })
+
+    expect(row.querySelector('img')).toBeNull()
+  })
+
+  it('http(s) 주소가 아니면 그리지 않는다', async () => {
+    const row = await rowOf({ imageUrl: 'data:image/png;base64,AAAA' })
+
+    expect(row.querySelector('img')).toBeNull()
+  })
+
+  it('받지 못한 이미지는 치운다', async () => {
+    const row = await rowOf({ imageUrl: 'https://example.com/gone.png' })
+
+    fireEvent.error(row.querySelector('img')!)
+
+    expect(row.querySelector('img')).toBeNull()
   })
 })
 
