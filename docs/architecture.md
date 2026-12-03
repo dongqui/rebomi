@@ -15,7 +15,7 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 | `apps/worker` | 잡 컨슈머 + 스케줄러 | pg-boss 12, @mozilla/readability, linkedom | **구현됨(범위 작음).** `content-process` 큐를 소비해 페이지를 가져오고 제목·설명·이미지·본문을 채운다(§5). `resurfacing-rounds` 큐와 15분 주기 스케줄로 재노출 회차를 만든다(§6). `content-summarize` 큐로 글이 있는 콘텐츠를 요약한다(§5 "요약"). `link-check` 큐와 10분 주기 스케줄로 링크 생존을 확인한다(§5 "링크 생존 확인"). `noop` 큐와 1분 주기 스케줄. 임베딩·푸시·이메일 잡은 없음 |
 | `apps/web` | 웹 앱 | Next.js 16 (App Router), React 19 | **구현됨(범위 작음).** `/`는 누구에게나 보이는 대기 명단 랜딩이다(§8). 랜딩의 설문 응답을 받는 서버 경로 `/api/waitlist/responses/:id`가 있다(§8). 로그인 화면(`/login`, Google·Apple)과 세션 유지·로그아웃(§3). 모바일 앱의 로그인을 중계하는 경로 `/login/app/start`·`/login/app/return`이 있다(§3). 로그인해야 보이는 `/app`은 디자인(RebomiWeb)의 틀을 갖는다: 넓은 화면은 사이드바, 860px 이하는 상단 바, 상단의 검색창과 "링크 저장"(대화상자), 설정 자리의 메뉴(테마·로그아웃). 홈은 재노출 카드("오늘의 재발견": 카드 넘기기, 네 액션, 자세히 보기 — `apps/web/src/resurfacing`)와 그 아래의 최근 저장 목록, 첫 사용 안내다(§5). 검색 화면(`/app/search`)은 키워드 검색 결과와 결과에서의 삭제·삭제 되돌리기다(§5). 보관함·정리·휴지통·설정 화면과 정렬은 없음. 스타일은 Tailwind CSS 4이고 랜딩과 `/app`에 적용돼 있다 — 로그인 화면은 토큰의 배경·글꼴만 따른다. 화면 언어(ko/en)는 `/app`·`/login`에서 요청의 `Accept-Language`로 정하고(랜딩은 영어 고정), 테마는 `/app`에서 고른 값(기기 설정·라이트·다크)을 브라우저에 저장해 `<html data-theme>`로 적용한다(랜딩은 늘 기기 설정). 토큰은 `light-dark()`로 한 번만 정의한다(`apps/web/src/app/globals.css`) |
 | `apps/extension` | Chrome 확장 | Vite 8 + @crxjs/vite-plugin, MV3, React 19 | **원클릭 저장.** 팝업을 열면 웹 로그인을 재사용해(§3) 지금 탭의 제목·설명·대표 이미지·본문을 뽑아 저장하고 결과와 추출 수준을 보인다(§5). 권한은 `activeTab`·`scripting`과 API 오리진. background·상시 content script·단축키·우클릭 메뉴 없음 |
-| `apps/mobile` | iOS·Android | Expo SDK 58, React Native 0.88, expo-router | **로그인만.** 로그인 화면(디자인 RebomiLogin, Google·Apple — 시스템 브라우저 창에서 웹을 거친다), 세션 유지·로그아웃(§3). 로그인한 뒤에는 자리만 있는 화면 하나다. 화면은 `app/`(expo-router), 로직은 `src/`. 밝은/어두운 화면과 한국어/영어는 기기 설정을 따른다. 네이티브 프로젝트(`android/`·`ios/`)는 저장소에 두지 않고 `expo prebuild`로 만든다 — 앱 식별자 `app.rebomi`, 딥링크 scheme `rebomi`. Expo Go가 아니라 개발 빌드(`expo-dev-client`)로 띄운다. 홈·탭, 공유 수신(Share Extension·Share Intent), 푸시 없음. Android 에뮬레이터에서만 확인했다 — iOS는 빌드해 보지 않았다 |
+| `apps/mobile` | iOS·Android | Expo SDK 58, React Native 0.88, expo-router | **로그인과 홈(최근 저장).** 로그인 화면(디자인 RebomiLogin, Google·Apple — 시스템 브라우저 창에서 웹을 거친다), 세션 유지·로그아웃(§3). 로그인한 뒤에는 아래 탭이 있는 앱 뼈대와 홈의 최근 저장 목록이 있다(§3 "모바일의 앱 뼈대와 홈"). 화면은 `app/`(expo-router), 로직은 `src/`. 밝은/어두운 화면과 한국어/영어는 기기 설정을 따른다. 네이티브 프로젝트(`android/`·`ios/`)는 저장소에 두지 않고 `expo prebuild`로 만든다 — 앱 식별자 `app.rebomi`, 딥링크 scheme `rebomi`. Expo Go가 아니라 개발 빌드(`expo-dev-client`)로 띄운다. 검색·보관함·재노출·마이페이지 화면, 공유 수신(Share Extension·Share Intent), 푸시 없음. Android 에뮬레이터에서만 확인했다 — iOS는 빌드해 보지 않았다 |
 | `apps/e2e` | 연결 테스트 | Vitest | **구현됨(범위 작음).** 실제 api + worker + Postgres를 한 프로세스에 띄워 저장 → 목록(처리 중) → 워커 처리 → 목록(완료·추출 수준)을 `api-client`로 확인하는 테스트와, 본문과 함께 저장하면 워커가 페이지를 요청하지 않고 완료하는지 확인하는 테스트, 저장 → 보관 → 삭제 → 휴지통 목록 → 복구를 확인하는 테스트. 배포되지 않는다. api·worker는 이를 위해 `buildApp`·`startJobQueue`(api), `startWorker`·처리 핸들러(worker)를 패키지 입구로 내보낸다. 브라우저 E2E는 없음 |
 | `packages/api-contract` | 요청·응답 Zod 스키마 | Zod 4 | **구현됨(범위 작음).** health 응답, 공통 에러 코드·에러 바디, 로그인·갱신·로그아웃 계약, 콘텐츠·저장 요청/응답·목록 쿼리/응답 스키마, 검색 요청/응답(매칭 근거 포함) 스키마, 대기 명단 설문 응답 저장 요청과 답의 고정 키 |
 | `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `getAccount()`·`updateAccountName()`, `recordEvent()`, `createImport()`·`getImport()`, `saveContent()`, `listContents()`, `getContent()`, `trashContent()`·`restoreContent()`, `saveNote()`·`deleteNote()`, `trashContents()`, `deleteContent()`·`emptyTrash()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
@@ -92,6 +92,16 @@ mobile ────┘                                  │ └→ core
 - 로그인 수단은 목록(`LoginMethod[]`)이다. 지금은 둘 다 브라우저 창 방식이고, 다른 방식(이메일, 기기의 네이티브 로그인)은 항목으로 더한다.
 - 브라우저의 웹 로그인과 앱의 로그인은 서로 다른 세션이다(갱신 토큰이 따로다).
 - 아직 없는 것: nonce 검증(위 "모바일의 로그인 중계"), 로그인 도중 앱 프로세스가 죽었을 때의 이어 받기(다시 눌러야 한다), 로그인한 사용자 정보 표시, 공유 확장과의 세션 공유, iOS에서의 확인.
+
+**모바일의 앱 뼈대와 홈 (2026-12-03, Issue #44)** — `apps/mobile/src/shell/`, `apps/mobile/src/library/`.
+
+- 아래 탭은 expo-router의 `Tabs`(`expo-router/js-tabs`)에 직접 그린 탭 바(`shell/tab-bar.tsx`)를 끼운 것이다. **화면이 있는 탭만 보인다** — 지금은 홈 하나다. 디자인의 검색·보관함 탭은 그 화면을 만드는 Issue가 `app/(app)/`에 화면을 두고 `tab-bar.tsx`의 `TABS`에 항목을 더한다.
+- 홈은 머리(워드마크, 설정 버튼)와 최근 저장 목록이다. 재노출 영역은 아직 없다. 설정 버튼은 로그아웃만 있는 임시 시트를 연다 — 마이페이지 화면이 생기면 그리로 바꾼다.
+- 목록의 상태는 React를 모르는 `library/recent-store.ts`가 쥐고 화면은 구독한다(세션과 같은 방식). `GET /contents`를 커서로 이어 받고(끝에 닿으면 다음 쪽), 늦게 온 응답은 세대 번호로 버린다. 상태는 처음 불러오는 중·실패(다시 시도)·비어 있음(첫 사용 안내)·목록이고, 목록이 있는 채로 새로 받기나 다음 쪽이 실패하면 목록은 그대로 두고 오류만 보인다.
+- 다른 클라이언트에서 저장한 것은 세 경로로 들어온다: 아래로 당겨 새로 받기, 앱이 다시 앞으로 왔을 때 조용히 새로 받기, 메타데이터가 `pending`인 항목을 3초마다 다시 읽기(앱이 앞에 있을 때만). 실시간 전달(푸시·소켓)은 없다.
+- 행을 누르면 원문 주소를 기기의 기본 브라우저·앱으로 연다(`Linking.openURL`). 앱 안 자세히 보기는 없다.
+- 문구와 저장 시각 표기는 클라이언트마다 따로 둔다(모바일 `src/strings.ts`, `library/labels.ts`의 `formatSaved`). 표현은 웹과 맞추되 코드를 공유하지 않는다 — Hermes에 `Intl.RelativeTimeFormat`이 없어 모바일은 직접 계산한다. 추출 수준·요약 상태는 서버가 준 축을 그대로 문구로 옮길 뿐 새 상태를 만들지 않는다(§4).
+- 글꼴은 기기의 기본 글꼴이다(디자인의 Pretendard는 앱에 싣지 않았다).
 
 **토큰 (2026-11-11 결정)**
 
