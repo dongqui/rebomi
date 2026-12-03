@@ -10,3 +10,6 @@ dist/
 .env.local
 *.tsbuildinfo
 .vercel
+
+# 로컬 MCP 서버 설정 (프로젝트 ID 등이 들어간다)
+.mcp.json
