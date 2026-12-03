@@ -252,6 +252,83 @@ describe('목록', () => {
   })
 })
 
+describe('요약 자리 (SUM-3~5)', () => {
+  const summaryOf = async (overrides: Partial<Content>) => {
+    await setup({ list: () => page([content({ title: '읽을 글', ...overrides })]) })
+    return within(await screen.findByRole('listitem'))
+  }
+
+  it('요약이 있으면 제목·출처와 함께 요약이 보인다', async () => {
+    const row = await summaryOf({
+      summaryStatus: 'done',
+      summary: '도파민 단식의 효과를 정리한 글이다.',
+      extractionLevel: 'full',
+    })
+
+    expect(row.getByText('도파민 단식의 효과를 정리한 글이다.')).toBeDefined()
+    expect(row.getByText('읽을 글')).toBeDefined()
+    expect(row.getByText('example.com')).toBeDefined()
+  })
+
+  it('만드는 중이면 준비하고 있다고 알린다', async () => {
+    const row = await summaryOf({ summaryStatus: 'pending' })
+
+    expect(row.getByText('요약을 준비하고 있어요')).toBeDefined()
+  })
+
+  it('실패했으면 만들지 못했다고 알린다', async () => {
+    const row = await summaryOf({ summaryStatus: 'failed' })
+
+    expect(row.getByText('요약을 만들지 못했어요. 주소로는 찾을 수 있어요.')).toBeDefined()
+  })
+
+  it('본문이 없고 페이지 설명이 있으면 설명을 이름표와 함께 요약 자리에 보인다', async () => {
+    const row = await summaryOf({
+      summaryStatus: 'no_content',
+      description: '일주일 식재료를 소분하는 방법',
+    })
+
+    expect(row.getByText('페이지 설명')).toBeDefined()
+    expect(row.getByText('일주일 식재료를 소분하는 방법')).toBeDefined()
+  })
+
+  it('본문도 설명도 없으면 본문을 읽지 못했다고 알린다', async () => {
+    const row = await summaryOf({ summaryStatus: 'no_content' })
+
+    expect(row.getByText('본문을 읽지 못했어요. 제목과 주소만 저장돼 있어요.')).toBeDefined()
+  })
+
+  it('무료 사용자의 콘텐츠는 유료 기능이라고 알린다', async () => {
+    const row = await summaryOf({ summaryStatus: 'plan_required', description: '설명' })
+
+    expect(row.getByText('요약은 유료 기능이에요')).toBeDefined()
+    expect(row.queryByText('페이지 설명')).toBeNull()
+  })
+
+  it('AI 한도를 넘은 콘텐츠는 기다리고 있다고 알린다', async () => {
+    const row = await summaryOf({ summaryStatus: 'limit_waiting' })
+
+    expect(row.getByText('AI 한도를 넘어서 요약을 기다리고 있어요')).toBeDefined()
+  })
+
+  it('무료가 되기 전에 만든 요약은 상태가 바뀌어도 그대로 보인다', async () => {
+    const row = await summaryOf({ summaryStatus: 'plan_required', summary: '전에 만든 요약' })
+
+    expect(row.getByText('전에 만든 요약')).toBeDefined()
+    expect(row.queryByText('요약은 유료 기능이에요')).toBeNull()
+  })
+
+  it('브라우저 언어가 영어면 상태도 영어로 보인다', async () => {
+    await setup(
+      { list: () => page([content({ summaryStatus: 'limit_waiting' })]) },
+      { locale: 'en' },
+    )
+
+    const row = within(await screen.findByRole('listitem'))
+    expect(row.getByText('Over the AI limit. The summary is waiting.')).toBeDefined()
+  })
+})
+
 describe('저장', () => {
   it('저장하면 새로고침 없이 목록 맨 위에 나타나고 대화상자가 닫힌다', async () => {
     const saved = content({

@@ -3,6 +3,7 @@
 import { SEARCH_MAX_TERMS, type SearchMatch, type SearchResult } from '@rebomi/api-contract'
 import { useEffect, useRef, useState } from 'react'
 import { ContentFacts } from '@/library/content-meta'
+import { ContentSummary } from '@/library/content-summary'
 import { useCopy } from '@/shell/locale-context'
 import { Button, IconButton } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
@@ -146,6 +147,10 @@ function ResultRow({
   const copy = useCopy()
   const { content, matches } = result
   const title = content.title ?? content.url
+  // 한 줄 요약에서 일치했으면 화면의 요약 안에서 강조한다. 같은 글을 근거 상자에 또 싣지 않는다.
+  const inSummary = matches.find(
+    (match) => match.field === 'summary' && match.text === content.summary,
+  )
 
   return (
     <article className="flex flex-col gap-1.5 border-t border-line py-5">
@@ -153,7 +158,8 @@ function ResultRow({
       <h2 className="text-lg leading-[1.4] font-semibold [overflow-wrap:anywhere] text-pretty text-strong">
         {title}
       </h2>
-      <Evidence matches={matches} />
+      <ContentSummary content={content} ranges={inSummary?.ranges} />
+      <Evidence matches={matches.filter((match) => match !== inSummary)} />
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <a
@@ -185,7 +191,7 @@ const SKELETON_ROWS = [
 /**
  * 검색 화면 (search.md SRCH-4~6, 디자인 RebomiWeb의 검색).
  *
- * 지금은 키워드 검색뿐이라 요약과 "뜻이 비슷해요" 근거는 없다 — 그 기능이 생길 때 붙인다.
+ * 지금은 키워드 검색뿐이라 "뜻이 비슷해요" 근거는 없다 — 그 기능이 생길 때 붙인다.
  */
 export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Date }) {
   const copy = useCopy()

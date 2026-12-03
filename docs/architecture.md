@@ -225,7 +225,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **두 단계를 한 번의 호출로 만든다.** `contents.summary`(한눈에 보기, 1~3문장)와 `contents.summary_points`(좀 더 보기, 핵심 포인트 3~5개의 JSON 배열). 본문이 `SUMMARY_POINTS_MIN_CHARS`(1,500자)보다 짧으면 포인트를 청하지 않고 빈 배열로 둔다. 모델이 3개 미만을 주어도 빈 배열이다. 요약 상태는 두 단계에 하나다.
   - **상태 전이:** 링크 소멸·글 없음은 호출 없이 `no_content`, 요약되면 `done`, 다시 해도 같은 오류(잘못된 키, 안전 정책)와 재시도 소진은 `failed`. `pending`이 아닌 행은 건드리지 않는다.
   - **입력 상한:** 글은 앞에서부터 `SUMMARY_INPUT_MAX_CHARS`(8,000자)까지만 넣는다 — 토큰 상한의 근사다. 실제 토큰 수는 호출마다 남는다.
-  - **언어:** `users.locale`(`ko`/`en`, 없으면 `ko`)로 요약하고 만든 언어를 `contents.summary_language`에 남긴다. 클라이언트가 `PUT /me/locale`로 알린다. 화면 언어를 바꿔도 이미 만든 요약은 그대로다.
+  - **언어:** `users.locale`(`ko`/`en`, 없으면 `ko`)로 요약하고 만든 언어를 `contents.summary_language`에 남긴다. 클라이언트가 `PUT /me/locale`로 알린다 — 웹은 로그인된 화면을 열 때마다 지금의 화면 언어를 보낸다(`apps/web/src/auth/account-locale-sync.tsx`). 화면 언어를 바꿔도 이미 만든 요약은 그대로다.
   - **LLM은 인터페이스 뒤에 있다:** `apps/worker/src/summarizer`의 `Summarizer`. 실제 구현은 `createGeminiSummarizer`(Gemini `generateContent`, JSON 스키마 응답), 자동 테스트는 가짜 구현으로 돈다. 지시문은 글 안의 지시를 따르지 말라고 한다. 오류는 `SummarizerError`의 `transient`/`permanent`로 갈린다.
   - **키가 없으면** (`GEMINI_API_KEY`) 워커는 뜨지만 요약 큐를 소비하지 않는다. 잡은 쌓여 있다가 키가 생기면 처리된다. 모델은 `SUMMARY_MODEL`로 바꾼다(기본 `gemini-3.5-flash-lite`).
   - **비용 기록:** 성공한 호출마다 `llm_calls`에 모델, 입력·출력 토큰 수, 비용(100만분의 1달러)이 한 행 남는다. 글과 요약은 싣지 않는다. 콘텐츠·계정이 지워져도 행은 남고 참조만 빈다. 로그에도 글과 요약을 남기지 않는다.
