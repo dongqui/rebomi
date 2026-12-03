@@ -988,6 +988,38 @@ describe('exportData()', () => {
   })
 })
 
+describe('deleteAccount()', () => {
+  it('확인 이메일을 /me/delete 로 보내고, 성공하면 이 기기의 토큰을 지운다', async () => {
+    const spy = stubFetch(() => Promise.resolve(new Response(null, { status: 204 })))
+    const { store, state } = memoryStore()
+    state.current = { accessToken: 't0ken', refreshToken: 'refresh' }
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: store })
+
+    await client.deleteAccount('me@example.com')
+
+    expect(calls(spy)).toEqual(['POST /me/delete'])
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ email: 'me@example.com' })
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+    expect(state.current).toBeNull()
+  })
+
+  it('이메일이 다르다고 거부되면 던지고 토큰을 그대로 둔다', async () => {
+    stubFetch(() =>
+      Promise.resolve(
+        json({ error: { code: 'ACCOUNT_EMAIL_MISMATCH', message: '다릅니다' } }, 400),
+      ),
+    )
+    const { store, state } = memoryStore()
+    state.current = { accessToken: 't0ken', refreshToken: 'refresh' }
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: store })
+
+    await expect(client.deleteAccount('other@example.com')).rejects.toMatchObject({
+      code: 'ACCOUNT_EMAIL_MISMATCH',
+    })
+    expect(state.current).toEqual({ accessToken: 't0ken', refreshToken: 'refresh' })
+  })
+})
+
 describe('getAccount() · updateAccountName()', () => {
   const ACCOUNT = {
     id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',

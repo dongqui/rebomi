@@ -11,7 +11,7 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 
 | 경로 | 역할 | 기술 | 현재 상태 |
 | --- | --- | --- | --- |
-| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 내 계정 정보 조회·이름 수정(`GET /me`·`PUT /me/name`), 데이터 내보내기(`GET /me/export` — §8), 요금제 상태 조회(`GET /me/plan` — §7), 행동 이벤트 기록(`POST /events` — §6), 북마크 가져오기와 진행 상태(`POST /imports`·`GET /imports/:id` — §5), 재노출 설정과 콘텐츠별 중단·포함(`GET`·`PUT /resurfacing/settings`, `PUT /contents/:id/resurfacing` — §6), 홈 재노출 피드와 카드 액션(`GET /resurfacing/feed`, `POST /resurfacing/cards/:contentId/:action` — §6), 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 가져온 폴더 목록(`GET /contents/folders` — §5), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 한 줄 메모(`PUT`·`DELETE /contents/:id/note`), 일괄 삭제(`POST /contents/bulk-trash`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
+| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 내 계정 정보 조회·이름 수정(`GET /me`·`PUT /me/name`), 데이터 내보내기(`GET /me/export` — §8), 계정·데이터 삭제(`POST /me/delete` — §8), 요금제 상태 조회(`GET /me/plan` — §7), 행동 이벤트 기록(`POST /events` — §6), 북마크 가져오기와 진행 상태(`POST /imports`·`GET /imports/:id` — §5), 재노출 설정과 콘텐츠별 중단·포함(`GET`·`PUT /resurfacing/settings`, `PUT /contents/:id/resurfacing` — §6), 홈 재노출 피드와 카드 액션(`GET /resurfacing/feed`, `POST /resurfacing/cards/:contentId/:action` — §6), 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 가져온 폴더 목록(`GET /contents/folders` — §5), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 한 줄 메모(`PUT`·`DELETE /contents/:id/note`), 일괄 삭제(`POST /contents/bulk-trash`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
 | `apps/worker` | 잡 컨슈머 + 스케줄러 | pg-boss 12, @mozilla/readability, linkedom | **구현됨(범위 작음).** `content-process` 큐를 소비해 페이지를 가져오고 제목·설명·이미지·본문을 채운다(§5). `resurfacing-rounds` 큐와 15분 주기 스케줄로 재노출 회차를 만든다(§6). `content-summarize` 큐로 글이 있는 콘텐츠를 요약한다(§5 "요약"). `link-check` 큐와 10분 주기 스케줄로 링크 생존을 확인한다(§5 "링크 생존 확인"). `noop` 큐와 1분 주기 스케줄. 임베딩·푸시·이메일 잡은 없음 |
 | `apps/web` | 웹 앱 | Next.js 16 (App Router), React 19 | **구현됨(범위 작음).** `/`는 누구에게나 보이는 대기 명단 랜딩이다(§8). 랜딩의 설문 응답을 받는 서버 경로 `/api/waitlist/responses/:id`가 있다(§8). 로그인 화면(`/login`, Google·Apple)과 세션 유지·로그아웃(§3). 모바일 앱의 로그인을 중계하는 경로 `/login/app/start`·`/login/app/return`이 있다(§3). 로그인해야 보이는 `/app`은 디자인(RebomiWeb)의 틀을 갖는다: 넓은 화면은 사이드바, 860px 이하는 상단 바, 상단의 검색창과 "링크 저장"(대화상자), 설정 자리의 메뉴(테마·로그아웃). 홈은 재노출 카드("오늘의 재발견": 카드 넘기기, 네 액션, 자세히 보기 — `apps/web/src/resurfacing`)와 그 아래의 최근 저장 목록, 첫 사용 안내다(§5). 검색 화면(`/app/search`)은 키워드 검색 결과와 결과에서의 삭제·삭제 되돌리기다(§5). 보관함·정리·휴지통·설정 화면과 정렬은 없음. 스타일은 Tailwind CSS 4이고 랜딩과 `/app`에 적용돼 있다 — 로그인 화면은 토큰의 배경·글꼴만 따른다. 화면 언어(ko/en)는 `/app`·`/login`에서 요청의 `Accept-Language`로 정하고(랜딩은 영어 고정), 테마는 `/app`에서 고른 값(기기 설정·라이트·다크)을 브라우저에 저장해 `<html data-theme>`로 적용한다(랜딩은 늘 기기 설정). 토큰은 `light-dark()`로 한 번만 정의한다(`apps/web/src/app/globals.css`) |
 | `apps/extension` | Chrome 확장 | Vite 8 + @crxjs/vite-plugin, MV3, React 19 | **원클릭 저장.** 팝업을 열면 웹 로그인을 재사용해(§3) 지금 탭의 제목·설명·대표 이미지·본문을 뽑아 저장하고 결과와 추출 수준을 보인다(§5). 권한은 `activeTab`·`scripting`과 API 오리진. background·상시 content script·단축키·우클릭 메뉴 없음 |
@@ -128,6 +128,7 @@ mobile ────┘                                  │ └→ core
 | `REFRESH_TOKEN_INVALID` | 401 | 폐기되었거나 모르는 갱신 토큰, 또는 갱신 토큰 없음 | 로그인으로 |
 | `EMAIL_NOT_VERIFIED` | 403 | 처음 보는 신원인데 제공자가 검증한 이메일이 없음 | 다른 계정으로 로그인하라고 안내 |
 | `PROVIDER_NOT_CONFIGURED` | 503 | 그 제공자의 클라이언트 ID가 서버에 없음 | 그 로그인 수단을 쓸 수 없다고 표시 |
+| `ACCOUNT_EMAIL_MISMATCH` | 400 | 계정 삭제의 확인 이메일이 계정의 이메일과 다름 (§8) | 이메일을 다시 입력하게 한다 |
 
 거부 사유의 세부는 응답에 넣지 않고 서버 로그에만 남긴다. 토큰, `Authorization`·`Cookie` 헤더, 요청 본문은 로그에 쓰지 않는다.
 
@@ -408,6 +409,12 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - 외부 AI로 본문을 보낼 때의 데이터 정책을 명시한다.
 - 내보내기와 계정·데이터 삭제는 P0다(account ACC-4~5, 2026-11-30 결정).
 - **데이터 내보내기 (`GET /me/export`, 구현됨 — API만, Issue #65):** 응답 본문이 곧 파일이다(`dataExportSchema`): `{ format: 'rebomi-export', version: 1, exportedAt, contents: [{ url, title, savedAt, note, summary, summaryPoints }] }`. 보관함의 콘텐츠 전부가 저장일이 최근인 것부터 들어 있고 휴지통의 콘텐츠는 없다. `url`은 저장한 그대로이고, 요약이 없으면 `summary`는 null, `summaryPoints`는 빈 배열이다. 본문 텍스트·상태 값·재노출 기록은 넣지 않는다(ACC-4가 정한 다섯 항목만). 요금제를 보지 않는다. `Content-Disposition: attachment; filename="rebomi-export-<날짜>.json"`을 붙인다. 한 번의 질의로 전부 읽어 한 응답으로 보낸다 — 나누어 받거나 비동기로 만드는 방식은 없다. `api-client`의 `exportData()`가 부른다. 웹 마이페이지의 진입점은 아직 없다(#55).
+- **계정·데이터 삭제 (`POST /me/delete`, 구현됨 — API만, Issue #66):** 요청은 `{ email }` — 확인 절차로 사용자가 입력한 계정 이메일이다(앞뒤 공백·대소문자는 가리지 않는다). 계정의 이메일과 다르면 400 `ACCOUNT_EMAIL_MISMATCH`이고 아무것도 지워지지 않는다. 맞으면 `users` 행을 지우고 204다. 유예 기간이 없고 되돌릴 수 없다.
+  - 함께 지워지는 것(모두 `users`를 향한 cascade 참조): 콘텐츠(휴지통 포함)와 그 메모·요약, 본문(`content_bodies`), 로그인 신원(`auth_identities`), 갱신 토큰, 행동 기록(`events`), 가져오기 기록, 재노출 폴더 설정·회차, AI 처리 수(`ai_usage`). 신원이 지워지므로 같은 제공자 계정으로 다시 로그인하면 새 계정이다(체험도 새로 시작한다).
+  - 남는 것: LLM 비용 기록(`llm_calls`)은 계정·콘텐츠 참조만 비운다 — 본문도 요약도 없는 모델·토큰 수·비용이다. 대기 명단 응답은 계정과 무관한 데이터라 건드리지 않는다.
+  - **사용자에 딸린 테이블을 새로 만들 때는 `users`를 cascade로 참조해야 한다** — 문의(#54)가 그렇다. 삭제 경로는 테이블을 하나씩 지우지 않는다.
+  - 이미 발급된 액세스 토큰은 만료(15분)까지 서명이 유효하지만 가리키는 계정이 없다: 계정 경로는 401을 내고, 콘텐츠 조회는 빈 결과다. `api-client`의 `deleteAccount(email)`은 성공하면 그 기기의 토큰을 지운다. 웹의 갱신 토큰 쿠키는 브라우저에 남지만 서버에서 지워져 쓸 수 없다.
+  - 유료 구독이 있을 때의 안내는 결제(#99) 뒤에 한다. 웹·모바일 마이페이지의 진입점과 확인 화면은 아직 없다(#55, #56).
 
 ## 9. 확정 기술과 검증할 후보
 

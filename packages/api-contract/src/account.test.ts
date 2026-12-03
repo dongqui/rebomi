@@ -3,6 +3,7 @@ import {
   ACCOUNT_NAME_MAX_LENGTH,
   accountSchema,
   dataExportSchema,
+  deleteAccountRequestSchema,
   planStatusSchema,
   updateAccountNameRequestSchema,
 } from './account.js'
@@ -124,5 +125,17 @@ describe('dataExportSchema', () => {
     expect(dataExportSchema.safeParse({ ...file, version: 2 }).success).toBe(false)
     const noDate = { ...item, savedAt: undefined }
     expect(dataExportSchema.safeParse({ ...file, contents: [noDate] }).success).toBe(false)
+  })
+})
+
+describe('deleteAccountRequestSchema', () => {
+  it('확인으로 입력한 이메일을 받고 앞뒤 공백을 뗀다', () => {
+    expect(deleteAccountRequestSchema.parse({ email: ' me@example.com ' })).toEqual({
+      email: 'me@example.com',
+    })
+  })
+
+  it.each([{}, { email: '' }, { email: '   ' }, { email: 1 }])('%j 는 거부한다', (request) => {
+    expect(deleteAccountRequestSchema.safeParse(request).success).toBe(false)
   })
 })
