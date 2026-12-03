@@ -1,9 +1,13 @@
+import { appleUserName } from '@/auth/apple-name'
+
 /*
  * 모바일 앱의 로그인 중계 (account.md §4 2026-11-24, architecture §3).
  *
  * 앱은 시스템 브라우저 창으로 `start` 를 연다. `start` 는 제공자의 로그인 주소로 보내고,
  * 제공자는 로그인이 끝나면 신원 토큰을 `return` 으로 POST한다(form_post). `return` 은 그것을
  * 앱의 딥링크로 넘긴다. 앱이 그 신원 토큰으로 API에 로그인한다.
+ *
+ * Apple이 첫 로그인에 함께 주는 이름도 딥링크에 실어 넘긴다.
  *
  * 여기서는 아무것도 저장하지 않고, 신원 토큰을 검증하지도 않는다 — 검증은 API가 한다.
  * 클라이언트 ID가 웹에만 있으면 되므로 앱에는 제공자 설정이 없다.
@@ -25,6 +29,9 @@ const OPAQUE = /^[A-Za-z0-9_-]{16,128}$/
 
 /** API의 `loginRequestSchema` 가 받는 상한과 같다. */
 const ID_TOKEN_MAX_LENGTH = 8192
+
+/** API의 `LOGIN_NAME_MAX_LENGTH` 와 같다. */
+const NAME_MAX_LENGTH = 200
 
 /** 제공자가 돌려주는 오류 값. 그대로 앱에 넘기므로 모양을 제한한다. */
 const PROVIDER_ERROR = /^[a-z_]{1,64}$/
@@ -70,7 +77,8 @@ export function startAppLogin(url: URL, clientIds: Record<Provider, string>): Re
       ? authorizeUrl('https://accounts.google.com/o/oauth2/v2/auth', {
           ...common,
           response_type: 'id_token',
-          scope: 'openid email',
+          // `profile` 이 있어야 신원 토큰에 이름이 든다 (mypage.md MY-2).
+          scope: 'openid email profile',
           // 브라우저에 로그인된 계정으로 말없이 넘어가지 않고 계정을 고르게 한다.
           prompt: 'select_account',
         })
@@ -78,8 +86,9 @@ export function startAppLogin(url: URL, clientIds: Record<Provider, string>): Re
           ...common,
           // Apple은 `id_token` 만 요청하는 것을 받지 않는다. `code` 는 쓰지 않는다.
           response_type: 'code id_token',
-          // 이메일을 요청하면 Apple은 form_post만 허용한다.
-          scope: 'email',
+          // 이름·이메일을 요청하면 Apple은 form_post만 허용한다. 이름은 첫 로그인에만
+          // `user` 로 온다.
+          scope: 'name email',
         })
 
   return new Response(null, { status: 302, headers: { ...NO_STORE, location: target } })
@@ -123,6 +132,10 @@ export async function returnAppLogin(request: Request): Promise<Response> {
     result.set('error', PROVIDER_ERROR.test(error) ? error : 'provider_error')
   } else if (idToken !== null && idToken.length <= ID_TOKEN_MAX_LENGTH) {
     result.set('id_token', idToken)
+    // Apple이 첫 로그인에만 주는 이름. 신원 토큰에 없어서 따로 넘긴다 — 앱이 로그인 요청에
+    // 싣는다. 검증할 수 없는 값이고, 서버는 계정을 처음 만들 때만 쓴다.
+    const name = provider === 'apple' ? appleUserName(field('user')) : null
+    if (name !== null) result.set('name', name.slice(0, NAME_MAX_LENGTH))
   } else {
     result.set('error', 'missing_id_token')
   }

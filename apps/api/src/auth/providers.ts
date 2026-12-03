@@ -7,6 +7,11 @@ export type ProviderIdentity = {
   email: string | null
   /** 제공자가 이 이메일의 소유를 확인했는가. */
   emailVerified: boolean
+  /**
+   * 신원 토큰에 든 이름(`name`). Google은 프로필 범위를 받았을 때 넣고, Apple은 넣지 않는다.
+   * 없으면 null.
+   */
+  name: string | null
 }
 
 /** 신원 토큰을 검증한다. 받아들일 수 없는 토큰이면 `InvalidProviderTokenError` 를 던진다. */
@@ -61,7 +66,9 @@ export function createIdentityVerifier(options: IdentityVerifierOptions): Identi
     // Apple은 email_verified 를 문자열 "true" 로 보내기도 한다.
     const emailVerified = payload.email_verified === true || payload.email_verified === 'true'
 
-    return { subject: payload.sub, email, emailVerified }
+    const name = typeof payload.name === 'string' && payload.name !== '' ? payload.name : null
+
+    return { subject: payload.sub, email, emailVerified, name }
   }
 }
 

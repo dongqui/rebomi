@@ -16,6 +16,7 @@ export {
   type UpdateAccountNameRequest,
 } from './account.js'
 export {
+  LOGIN_NAME_MAX_LENGTH,
   authProviderSchema,
   authUserSchema,
   loginRequestSchema,

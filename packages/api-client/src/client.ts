@@ -17,6 +17,7 @@ import {
   resurfacingFeedSchema,
   resurfacingSettingsSchema,
   searchResponseSchema,
+  LOGIN_NAME_MAX_LENGTH,
   type AuthProvider,
   type AuthUser,
   type Account,
@@ -84,10 +85,18 @@ export type ApiClientOptions = {
   timeoutMs?: number
 }
 
+export type LoginOptions = {
+  /**
+   * 제공자가 신원 토큰 밖에서 준 이름 (Apple의 첫 로그인). 계정을 처음 만들 때만 쓰인다.
+   * 너무 길면 잘라 보낸다.
+   */
+  name?: string
+}
+
 export type ApiClient = {
   health(): Promise<HealthResponse>
   /** Google·Apple이 발급한 신원 토큰으로 로그인하고 받은 토큰을 저장한다. */
-  login(provider: AuthProvider, idToken: string): Promise<AuthUser>
+  login(provider: AuthProvider, idToken: string, options?: LoginOptions): Promise<AuthUser>
   /**
    * 액세스 토큰을 새로 받는다. 보통은 직접 부를 필요가 없다 — 요청이
    * `ACCESS_TOKEN_EXPIRED` 를 받으면 알아서 갱신하고 다시 보낸다.
@@ -445,10 +454,20 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     await saveTokens({ accessToken: refreshed.accessToken, refreshToken })
   }
 
-  async function login(provider: AuthProvider, idToken: string): Promise<AuthUser> {
+  async function login(
+    provider: AuthProvider,
+    idToken: string,
+    options: LoginOptions = {},
+  ): Promise<AuthUser> {
+    const name = options.name?.slice(0, LOGIN_NAME_MAX_LENGTH)
     const response = await request('/auth/login', loginResponseSchema, {
       method: 'POST',
-      body: { provider, idToken, session: cookieSession ? 'cookie' : 'body' },
+      body: {
+        provider,
+        idToken,
+        session: cookieSession ? 'cookie' : 'body',
+        ...(name ? { name } : {}),
+      },
       withCookies: cookieSession,
     })
 

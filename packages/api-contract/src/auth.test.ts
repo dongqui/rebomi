@@ -23,7 +23,15 @@ describe('loginRequestSchema', () => {
     )
   })
 
+  it('가입할 때 쓸 이름을 함께 받을 수 있다 (200자까지)', () => {
+    const request = { provider: 'apple', idToken: 'x', name: '가'.repeat(200) }
+
+    expect(loginRequestSchema.parse(request)).toEqual(request)
+  })
+
   it.each([
+    { provider: 'apple', idToken: 'x', name: 'x'.repeat(201) },
+    { provider: 'apple', idToken: 'x', name: { firstName: 'A' } },
     { provider: 'kakao', idToken: 'x' },
     { provider: 'google', idToken: '' },
     { provider: 'google' },

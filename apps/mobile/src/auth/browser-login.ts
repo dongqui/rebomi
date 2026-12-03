@@ -4,7 +4,7 @@ import type { AuthProvider } from '@rebomi/api-contract'
  * 시스템 브라우저 창에서 하는 로그인 (account.md §4, architecture §3 "모바일의 로그인 중계").
  *
  * 앱은 웹의 `/login/app/start` 를 브라우저 창으로 열고, 웹이 제공자의 로그인을 거쳐
- * `rebomi://login#provider=…&id_token=…&state=…` 로 돌려준다. 여기에는 제공자 SDK도
+ * `rebomi://login#provider=…&id_token=…&state=…` (Apple의 첫 로그인은 `&name=…` 도) 로 돌려준다. 여기에는 제공자 SDK도
  * 클라이언트 ID도 없다.
  */
 
@@ -12,7 +12,8 @@ import type { AuthProvider } from '@rebomi/api-contract'
 export const APP_LOGIN_RETURN_URL = 'rebomi://login'
 
 export type BrowserLoginResult =
-  | { kind: 'token'; idToken: string }
+  /** `name` 은 Apple이 첫 로그인에만 주는 이름이다. 없으면 null. */
+  | { kind: 'token'; idToken: string; name: string | null }
   /** 사용자가 창을 닫았거나 제공자 화면에서 취소했다. */
   | { kind: 'cancelled' }
   /** 제공자나 중계가 실패했거나, 우리가 연 로그인의 결과가 아니다. */
@@ -60,7 +61,7 @@ export function parseReturnUrl(
   if (error !== null) return { kind: CANCELLED.has(error) ? 'cancelled' : 'failed' }
 
   const idToken = params.get('id_token')
-  return idToken ? { kind: 'token', idToken } : { kind: 'failed' }
+  return idToken ? { kind: 'token', idToken, name: params.get('name') || null } : { kind: 'failed' }
 }
 
 /** 브라우저 창을 열어 제공자의 신원 토큰을 받는다. 던지지 않는다. */
