@@ -20,7 +20,10 @@ const BUTTON_SIZES = {
   S: 'h-8 rounded-[10px] px-3 text-[13px]',
 }
 
-/** 채운 버튼. `fill` 은 먹색 주 버튼, `weak` 는 옅은 회색 보조 버튼이다. */
+/**
+ * 채운 버튼. `fill` 은 먹색 주 버튼, `weak` 는 옅은 회색 보조 버튼, `danger` 는 되돌릴 수
+ * 없는 동작의 보조 버튼이다(디자인의 danger·weak — 옅은 바탕에 붉은 글자).
+ */
 export function Button({
   variant = 'fill',
   size = 'L',
@@ -29,7 +32,7 @@ export function Button({
   children,
   ...rest
 }: ButtonProps & {
-  variant?: 'fill' | 'weak'
+  variant?: 'fill' | 'weak' | 'danger'
   size?: keyof typeof BUTTON_SIZES
   /** 놓인 자리의 너비를 채운다 (나란한 버튼들이 같은 너비를 나눠 가질 때). */
   fullWidth?: boolean
@@ -37,7 +40,7 @@ export function Button({
   const skin =
     variant === 'fill'
       ? 'bg-brand text-on-brand after:bg-black/25'
-      : 'bg-fill text-sub after:bg-fill-pressed'
+      : `bg-fill after:bg-fill-pressed ${variant === 'danger' ? 'text-danger' : 'text-sub'}`
   return (
     <button
       type={type}
