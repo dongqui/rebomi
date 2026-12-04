@@ -190,6 +190,13 @@
       "when": 1796380044075,
       "tag": "0026_shared_ai_cache",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796380658449,
+      "tag": "0027_push_devices",
+      "breakpoints": true
     }
   ]
 }

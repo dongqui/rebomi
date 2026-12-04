@@ -94,6 +94,21 @@ const ko = {
       email ? `같은 날 ${email} 주소로 보내 드려요.` : '같은 날 계정 이메일로 보내 드려요.',
     alertOff: '재노출을 켜면 알림을 받을 수 있어요.',
   },
+  // 푸시 권한 설명 (디자인 RebomiPushAsk). 앱에서 처음 저장한 직후에 한 번 뜬다.
+  push: {
+    title: '다시 보여드릴 때 알려드릴까요?',
+    desc: 'Rebomi는 저장한 것이 쌓이기만 하지 않게 다시 보여드려요. 볼 것이 생기면 알림으로 알려드릴게요.',
+    points: [
+      '다시 보여드릴 것이 있을 때만, 하루에 한 번까지만 보내요.',
+      '얼마나 자주 받을지는 설정에서 바꾸거나 끌 수 있어요.',
+    ],
+    allow: '알림 받기',
+    later: '나중에',
+    allowed: '알림을 켰어요.',
+    deferred: '나중에 설정에서 켤 수 있어요.',
+    // 디자인에 없는 문구다. Android의 알림 설정에 보이는 채널 이름이다.
+    channel: '재노출 알림',
+  },
   // 문의 폼 (디자인 RebomiContact의 앱 화면, mypage.md MY-6).
   contact: {
     title: '문의하기',
@@ -392,6 +407,19 @@ const en: Strings = {
     mailDesc: (email) =>
       email ? `Sent to ${email} on the same days.` : 'Sent to your account email on the same days.',
     alertOff: 'Turn resurfacing on to get alerts.',
+  },
+  push: {
+    title: 'Want a nudge when we bring something back?',
+    desc: 'Rebomi shows you things you saved again, so they don’t just pile up. A notification tells you when there’s something to look at.',
+    points: [
+      'Only when there’s something to bring back — at most once a day.',
+      'You can change how often, or turn it off, in settings.',
+    ],
+    allow: 'Get notifications',
+    later: 'Not now',
+    allowed: 'Notifications are on.',
+    deferred: 'You can turn them on later in settings.',
+    channel: 'Resurfacing',
   },
   contact: {
     title: 'Contact us',

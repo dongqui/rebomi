@@ -8,7 +8,7 @@ import {
   refreshed,
   type FakeResponse,
 } from '../test/fake-api'
-import type { SessionStatus, SessionStore } from './session-store'
+import { createSessionStore, type SessionStatus, type SessionStore } from './session-store'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -262,6 +262,57 @@ describe('로그아웃', () => {
       (request) => (request.path === '/auth/refresh' ? refreshed : 'offline'),
       'stored-refresh',
     )
+    session.start()
+    await settled(session)
+
+    await session.signOut()
+
+    expect(session.getStatus()).toBe('signed-out')
+    expect(storage.value).toBeNull()
+  })
+
+  it('로그아웃하기 전의 일은 토큰이 아직 있을 때 하고, 그 뒤에 서버에서 폐기한다', async () => {
+    const { api, tokens, storage, requests } = fakeApp(
+      (request) => (request.path === '/auth/refresh' ? refreshed : { status: 204 }),
+      'stored-refresh',
+    )
+    const order: string[] = []
+    const session = createSessionStore({
+      client: api,
+      tokens,
+      beforeSignOut: async () => {
+        await api.removePushDevice('ExponentPushToken[device-1]')
+        order.push(`before: refresh token ${storage.value === null ? 'gone' : 'present'}`)
+      },
+    })
+    session.start()
+    await settled(session)
+
+    await session.signOut()
+
+    expect(order).toEqual(['before: refresh token present'])
+    expect(requests.map((request) => request.path)).toEqual([
+      '/auth/refresh',
+      '/push/devices/remove',
+      '/auth/logout',
+    ])
+    expect(requests[1]).toMatchObject({
+      authorization: 'Bearer access-2',
+      body: { token: 'ExponentPushToken[device-1]' },
+    })
+    expect(session.getStatus()).toBe('signed-out')
+  })
+
+  it('로그아웃하기 전의 일이 실패해도 로그아웃된다', async () => {
+    const { api, tokens, storage } = fakeApp(
+      (request) => (request.path === '/auth/refresh' ? refreshed : { status: 204 }),
+      'stored-refresh',
+    )
+    const session = createSessionStore({
+      client: api,
+      tokens,
+      beforeSignOut: () => Promise.reject(new Error('offline')),
+    })
     session.start()
     await settled(session)
 

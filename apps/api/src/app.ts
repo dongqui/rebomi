@@ -11,6 +11,7 @@ import { registerContentRoutes } from './routes/contents.js'
 import { registerEventRoutes } from './routes/events.js'
 import { registerImportRoutes } from './routes/imports.js'
 import { registerInquiryRoutes, type InquiryMail } from './routes/inquiries.js'
+import { registerPushRoutes } from './routes/push.js'
 import { registerResurfacingRoutes } from './routes/resurfacing.js'
 import { registerHealthRoute } from './routes/health.js'
 import { registerSearchRoutes, type SearchDeps } from './routes/search.js'
@@ -76,6 +77,7 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
   registerResurfacingRoutes(app, { db: deps.db, now: deps.now })
   registerWaitlistRoutes(app, { db: deps.db })
   registerInquiryRoutes(app, { db: deps.db, mail: deps.inquiryMail })
+  registerPushRoutes(app, { db: deps.db, now: deps.now })
 
   return app
 }

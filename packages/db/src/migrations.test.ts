@@ -91,6 +91,7 @@ describe('마이그레이션 적용', () => {
           'content_bodies',
           'waitlist_responses',
           'inquiries',
+          'push_devices',
         ]),
       )
     })

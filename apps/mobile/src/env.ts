@@ -27,3 +27,9 @@ export const apiBaseUrl = values.EXPO_PUBLIC_API_BASE_URL as string
  * 처리방침(`<이 값>/terms`, `/privacy`)을 여는 데 쓴다.
  */
 export const webBaseUrl = values.EXPO_PUBLIC_WEB_BASE_URL as string
+
+/**
+ * EAS 프로젝트 ID. Expo 푸시 토큰을 받는 데 쓴다 (architecture §9). 없어도 앱은 뜬다 — 그때는
+ * 앱 설정(`extra.eas.projectId`)에서 찾고, 거기에도 없으면 푸시 기기 등록만 되지 않는다.
+ */
+export const easProjectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID?.trim() || null

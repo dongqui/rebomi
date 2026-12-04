@@ -1,7 +1,8 @@
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { sessionStore, shareStore } from '../src/api'
+import { pushStore, sessionStore, shareStore } from '../src/api'
 import { SessionProvider, useSession } from '../src/auth/session'
+import { PushAsk } from '../src/push/push-ask'
 import { ShareOverlay } from '../src/share/share-overlay'
 import { useTheme } from '../src/theme'
 
@@ -35,7 +36,8 @@ function Screens() {
           <Stack.Screen name="login" />
         </Stack.Protected>
       </Stack>
-      <ShareOverlay store={shareStore} />
+      <ShareOverlay store={shareStore} askAfterSave={pushStore.saved} />
+      <PushAsk store={pushStore} session={sessionStore} />
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
     </>
   )
