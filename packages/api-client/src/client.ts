@@ -223,6 +223,7 @@ export type ApiClient = {
   /**
    * 계정과 데이터를 지운다. `email` 은 확인으로 사용자가 입력한 계정 이메일이다. 바로
    * 지워지고 되돌릴 수 없다. 성공하면 이 기기의 토큰도 지운다 — 로그아웃된 상태가 된다.
+   * 쿠키 방식(웹)이면 브라우저의 갱신 토큰 쿠키도 서버의 응답으로 지워진다.
    *
    * 이메일이 계정의 것과 다르면 `ACCOUNT_EMAIL_MISMATCH` 코드의 `ApiError` 를 던지고
    * 아무것도 지워지지 않는다.
@@ -593,7 +594,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     getPlanStatus: () => request('/me/plan', planStatusSchema, { authenticated: true }),
     exportData: () => request('/me/export', dataExportSchema, { authenticated: true }),
     deleteAccount: async (email) => {
-      await request('/me/delete', null, { method: 'POST', body: { email }, authenticated: true })
+      await request('/me/delete', null, {
+        method: 'POST',
+        body: { email },
+        authenticated: true,
+        // 서버가 갱신 토큰 쿠키를 지우라고 답한다. 쿠키를 싣는 요청이어야 브라우저가 따른다.
+        withCookies: cookieSession,
+      })
       await saveTokens(null)
     },
     updateAccountName: (name) =>

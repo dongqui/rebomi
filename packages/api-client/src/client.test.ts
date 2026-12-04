@@ -1038,6 +1038,44 @@ describe('deleteAccount()', () => {
   })
 })
 
+describe('deleteAccount() — 쿠키 방식 (웹)', () => {
+  it('쿠키를 실어 보낸다 — 서버가 갱신 토큰 쿠키를 지우라고 답할 수 있게', async () => {
+    const spy = stubFetch(() => Promise.resolve(new Response(null, { status: 204 })))
+    const { store, state } = memoryStore()
+    state.current = { accessToken: 't0ken', refreshToken: null }
+    const client = createApiClient({
+      baseUrl: 'http://api.test',
+      session: 'cookie',
+      tokenStore: store,
+    })
+
+    await client.deleteAccount('me@example.com')
+
+    expect(calls(spy)).toEqual(['POST /me/delete'])
+    expect(spy.mock.calls[0]?.[1]?.credentials).toBe('include')
+    expect(state.current).toBeNull()
+  })
+
+  it('본문 방식(모바일)은 쿠키를 싣지 않는다', async () => {
+    const spy = stubFetch(() => Promise.resolve(new Response(null, { status: 204 })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await client.deleteAccount('me@example.com')
+
+    expect(spy.mock.calls[0]?.[1]?.credentials).toBeUndefined()
+  })
+
+  it('서버에 닿지 못하면 던지고 토큰을 그대로 둔다', async () => {
+    stubFetch(() => Promise.reject(new TypeError('Failed to fetch')))
+    const { store, state } = memoryStore()
+    state.current = { accessToken: 't0ken', refreshToken: 'refresh' }
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: store })
+
+    await expect(client.deleteAccount('me@example.com')).rejects.toMatchObject({ code: 'NETWORK' })
+    expect(state.current).toEqual({ accessToken: 't0ken', refreshToken: 'refresh' })
+  })
+})
+
 describe('getAccount() · updateAccountName()', () => {
   const ACCOUNT = {
     id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',
