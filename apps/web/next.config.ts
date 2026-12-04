@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { config } from 'dotenv'
 import type { NextConfig } from 'next'
@@ -16,8 +17,14 @@ requirePublicEnv(
   >,
 )
 
+// 웹의 버전. 문의에 함께 보낸다 (`src/lib/version.ts`).
+const { version } = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+) as { version: string }
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_APP_VERSION: version },
 }
 
 export default nextConfig

@@ -7,7 +7,7 @@ import type { Theme } from '@/theme/theme'
  * 그대로이고, 디자인에 없는 것(링크 저장 대화상자, 오류, 화면 테마, 주소 일치)은 같은 말투로 썼다.
  */
 export type AppCopy = {
-  nav: { label: string; home: string; search: string; account: string }
+  nav: { label: string; home: string; search: string; library: string; account: string }
   saveLink: string
   /** 마이페이지 (디자인 RebomiAccount, mypage.md). */
   account: {
@@ -25,7 +25,30 @@ export type AppCopy = {
     plans: Record<PlanName, string>
     appearance: string
     themes: Record<Theme, string>
+    /** 고객센터 묶음과 그 안의 문의하기 줄. */
+    support: string
+    contact: string
     signOut: string
+  }
+  /** 문의 폼 (디자인 RebomiContact, mypage.md MY-6). */
+  contact: {
+    title: string
+    back: string
+    sub: string
+    replyNote: string
+    label: string
+    /** 길이 안내. 넘으면 같은 말이 붉게 보인다. */
+    hint: string
+    /** 글자 수 표기 (`12 / 2,000`). */
+    count: (length: number, max: number) => string
+    send: string
+    sending: string
+    empty: string
+    rateLimited: string
+    failed: string
+    sentTitle: string
+    sentDesc: string
+    again: string
   }
   home: {
     recent: string
@@ -121,6 +144,47 @@ export type AppCopy = {
     dGone: string
     extLong: Record<ExtractionLevel, string>
   }
+  /** 보관함과 휴지통 (디자인 RebomiLibrary, library.md). */
+  library: {
+    title: string
+    /** 전체·휴지통을 고르는 묶음의 이름. */
+    views: string
+    all: string
+    trash: string
+    sortLabel: string
+    newest: string
+    oldest: string
+    folderLabel: string
+    allFolders: string
+    count: (count: number) => string
+    open: string
+    /** 줄의 동작 이름. 화면에는 짧은 말만 보이고 보조 기술에는 제목까지 읽힌다. */
+    openLabel: (title: string) => string
+    del: string
+    delLabel: (title: string) => string
+    restore: string
+    restoreLabel: (title: string) => string
+    forever: string
+    foreverLabel: (title: string) => string
+    emptyTrash: string
+    deadNote: string
+    trashNote: string
+    /** 비어 있을 때의 제목과 설명. */
+    emptyAll: [string, string]
+    emptyFolder: [string, string]
+    emptyTrashed: [string, string]
+    deleteTitle: string
+    deleteDesc: string
+    foreverTitle: string
+    foreverDesc: string
+    emptyTitle: string
+    /** 휴지통을 다 받지 못했으면 개수를 모른다(null). */
+    emptyDesc: (count: number | null) => string
+    restored: string
+    restoreFailed: string
+    foreverFailed: string
+    emptyFailed: string
+  }
   search: {
     /** 검색창의 자리표시이자 이름, 그리고 입력 전 화면의 제목. */
     placeholder: string
@@ -158,8 +222,11 @@ export type AppCopy = {
   }
 }
 
+/** 천 단위 쉼표. 두 언어가 같은 표기를 쓴다 (`2,000`). */
+const formatCount = (value: number) => value.toLocaleString('en-US')
+
 const ko: AppCopy = {
-  nav: { label: '주요 메뉴', home: '홈', search: '검색', account: '마이페이지' },
+  nav: { label: '주요 메뉴', home: '홈', search: '검색', library: '보관함', account: '마이페이지' },
   saveLink: '링크 저장',
   account: {
     title: '마이페이지',
@@ -179,7 +246,27 @@ const ko: AppCopy = {
     // 디자인(RebomiAccount)에 없는 묶음이다. 설정 자리의 메뉴에 있던 테마를 옮겼다.
     appearance: '화면',
     themes: { system: '시스템 설정', light: '라이트', dark: '다크' },
+    support: '고객센터',
+    contact: '문의하기',
     signOut: '로그아웃',
+  },
+  contact: {
+    title: '문의하기',
+    back: '마이페이지로',
+    sub: '불편한 점이나 궁금한 점을 알려 주세요.',
+    replyNote: '답은 계정 이메일로 드려요.',
+    label: '문의 내용',
+    hint: '2,000자까지 쓸 수 있어요.',
+    count: (length, max) => `${formatCount(length)} / ${formatCount(max)}`,
+    send: '보내기',
+    sending: '보내는 중이에요',
+    // 서버가 빈 문의를 거부했을 때만 보인다 — 화면에서는 보내기 버튼이 꺼져 있다.
+    empty: '문의 내용을 입력해 주세요.',
+    rateLimited: '잠시 뒤에 다시 보내 주세요.',
+    failed: '보내지 못했어요. 다시 시도해 주세요.',
+    sentTitle: '문의를 보냈어요',
+    sentDesc: '계정 이메일로 답해 드릴게요.',
+    again: '다른 문의 쓰기',
   },
   home: {
     recent: '최근 저장',
@@ -281,6 +368,51 @@ const ko: AppCopy = {
       metadata_only: '제목과 페이지 설명만 가져왔어요',
     },
   },
+  library: {
+    title: '보관함',
+    // 디자인에 없는 문구다 (묶음의 이름은 화면에 보이지 않는다).
+    views: '보기',
+    all: '전체',
+    trash: '휴지통',
+    sortLabel: '정렬',
+    newest: '최근순',
+    oldest: '오래된 순',
+    folderLabel: '가져온 폴더',
+    allFolders: '모든 폴더',
+    count: (count) => `${count}개`,
+    open: '원문 열기',
+    openLabel: (title) => `원문 열기: ${title}`,
+    del: '삭제',
+    delLabel: (title) => `삭제: ${title}`,
+    restore: '복구',
+    restoreLabel: (title) => `복구: ${title}`,
+    forever: '완전히 지우기',
+    foreverLabel: (title) => `완전히 지우기: ${title}`,
+    emptyTrash: '휴지통 비우기',
+    deadNote: '원문 페이지가 사라졌어요. 저장해 둔 요약과 메모는 남아 있어요.',
+    trashNote: '삭제한 콘텐츠는 완전히 지우기 전까지 여기 남아 있어요.',
+    emptyAll: [
+      '저장한 콘텐츠가 아직 없어요',
+      '링크를 저장하거나, 다른 앱에서 Rebomi로 공유해 보세요.',
+    ],
+    // 디자인에 없는 문구다: 고른 폴더에 남은 것이 없을 때.
+    emptyFolder: ['이 폴더에는 콘텐츠가 없어요', '다른 폴더를 고르거나 모든 폴더를 보세요.'],
+    emptyTrashed: ['휴지통이 비어 있어요', '삭제한 콘텐츠가 여기 보여요.'],
+    deleteTitle: '이 콘텐츠를 삭제할까요?',
+    deleteDesc: '휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.',
+    foreverTitle: '완전히 지울까요?',
+    foreverDesc: '콘텐츠와 요약, 메모가 영구히 삭제돼요. 되돌릴 수 없어요.',
+    emptyTitle: '휴지통을 비울까요?',
+    emptyDesc: (count) =>
+      count === null
+        ? '휴지통의 콘텐츠와 요약, 메모가 모두 영구히 삭제돼요. 되돌릴 수 없어요.'
+        : `${count}개의 콘텐츠와 요약, 메모가 모두 영구히 삭제돼요. 되돌릴 수 없어요.`,
+    // 아래 넷은 디자인에 없는 문구다.
+    restored: '보관함으로 되돌렸어요',
+    restoreFailed: '복구하지 못했어요. 다시 시도해 주세요.',
+    foreverFailed: '완전히 지우지 못했어요. 다시 시도해 주세요.',
+    emptyFailed: '휴지통을 비우지 못했어요. 다시 시도해 주세요.',
+  },
   search: {
     placeholder: '어떤 내용을 찾고 있나요?',
     clear: '검색어 지우기',
@@ -317,7 +449,13 @@ const ko: AppCopy = {
 }
 
 const en: AppCopy = {
-  nav: { label: 'Main menu', home: 'Home', search: 'Search', account: 'Account' },
+  nav: {
+    label: 'Main menu',
+    home: 'Home',
+    search: 'Search',
+    library: 'Library',
+    account: 'Account',
+  },
   saveLink: 'Save link',
   account: {
     title: 'Account',
@@ -333,7 +471,26 @@ const en: AppCopy = {
     plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
     appearance: 'Appearance',
     themes: { system: 'System', light: 'Light', dark: 'Dark' },
+    support: 'Support',
+    contact: 'Contact us',
     signOut: 'Sign out',
+  },
+  contact: {
+    title: 'Contact us',
+    back: 'Back to account',
+    sub: 'Tell us what went wrong or what you’d like to know.',
+    replyNote: 'We’ll reply to your account email.',
+    label: 'Your message',
+    hint: 'Up to 2,000 characters.',
+    count: (length, max) => `${formatCount(length)} / ${formatCount(max)}`,
+    send: 'Send',
+    sending: 'Sending',
+    empty: 'Enter a message.',
+    rateLimited: 'Please try again in a little while.',
+    failed: 'Couldn’t send. Please try again.',
+    sentTitle: 'Message sent',
+    sentDesc: 'We’ll reply to your account email.',
+    again: 'Write another',
   },
   home: {
     recent: 'Recently saved',
@@ -430,6 +587,48 @@ const en: AppCopy = {
       partial: 'Only part of the page could be read',
       metadata_only: 'Only the title and page description were fetched',
     },
+  },
+  library: {
+    title: 'Library',
+    views: 'View',
+    all: 'All',
+    trash: 'Trash',
+    sortLabel: 'Sort',
+    newest: 'Newest first',
+    oldest: 'Oldest first',
+    folderLabel: 'Imported folder',
+    allFolders: 'All folders',
+    count: (count) => (count === 1 ? '1 item' : `${count} items`),
+    open: 'Open original',
+    openLabel: (title) => `Open original: ${title}`,
+    del: 'Delete',
+    delLabel: (title) => `Delete: ${title}`,
+    restore: 'Restore',
+    restoreLabel: (title) => `Restore: ${title}`,
+    forever: 'Delete forever',
+    foreverLabel: (title) => `Delete forever: ${title}`,
+    emptyTrash: 'Empty trash',
+    deadNote: 'The original page is gone. The saved summary and note are still here.',
+    trashNote: 'Deleted items stay here until you delete them forever.',
+    emptyAll: ['Nothing saved yet', 'Save a link, or share a page to Rebomi from another app.'],
+    emptyFolder: ['Nothing in this folder', 'Pick another folder, or see all folders.'],
+    emptyTrashed: ['Trash is empty', 'Items you delete show up here.'],
+    deleteTitle: 'Delete this item?',
+    deleteDesc: 'It moves to the trash. You can restore it from there.',
+    foreverTitle: 'Delete this forever?',
+    foreverDesc:
+      'The item, its summary and its note will be deleted for good. This can’t be undone.',
+    emptyTitle: 'Empty the trash?',
+    emptyDesc: (count) =>
+      count === null
+        ? 'Everything in the trash, with summaries and notes, will be deleted for good. This can’t be undone.'
+        : count === 1
+          ? 'The 1 item, with its summary and note, will be deleted for good. This can’t be undone.'
+          : `All ${count} items, with their summaries and notes, will be deleted for good. This can’t be undone.`,
+    restored: 'Moved back to the library',
+    restoreFailed: 'We couldn’t restore that. Please try again.',
+    foreverFailed: 'We couldn’t delete that forever. Please try again.',
+    emptyFailed: 'We couldn’t empty the trash. Please try again.',
   },
   search: {
     placeholder: 'What are you looking for?',

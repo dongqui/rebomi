@@ -334,6 +334,21 @@ describe('마이페이지', () => {
     expect(window.localStorage.getItem('rebomi-theme')).toBeNull()
   })
 
+  it('고객센터 묶음에 문의 폼으로 가는 "문의하기" 줄이 있다', async () => {
+    server(account()).open()
+    await shownName()
+
+    expect(screen.getByRole('heading', { level: 2, name: '고객센터' })).toBeDefined()
+    expect(screen.getByRole('link', { name: '문의하기' }).getAttribute('href')).toBe('/app/contact')
+  })
+
+  it('계정 정보를 불러오지 못했을 때도 문의하기로 갈 수 있다', async () => {
+    server(account(), { me: () => ({ status: 500, body: errorBody('INTERNAL') }) }).open()
+
+    await screen.findByRole('alert')
+    expect(screen.getByRole('link', { name: '문의하기' }).getAttribute('href')).toBe('/app/contact')
+  })
+
   it('브라우저 언어가 영어면 영어로 보인다', async () => {
     server(account({ plan: 'free' }), { locale: 'en' }).open()
 
@@ -343,6 +358,8 @@ describe('마이페이지', () => {
     expect(screen.getByRole('radiogroup', { name: 'Appearance' })).toBeDefined()
     expect(screen.getByRole('radio', { name: 'System' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: 'Support' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Contact us' })).toBeDefined()
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
     await userEvent.clear(screen.getByLabelText('Name'))
@@ -355,7 +372,7 @@ describe('마이페이지', () => {
     server(account()).open()
     await shownName()
 
-    for (const name of [/계정 삭제/, /문의하기/, /도움말/, /이용약관/, /플랜 보기/, /구독 관리/]) {
+    for (const name of [/계정 삭제/, /도움말/, /이용약관/, /플랜 보기/, /구독 관리/]) {
       expect(screen.queryByText(name)).toBeNull()
     }
   })

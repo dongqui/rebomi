@@ -26,6 +26,8 @@ export type Library = {
   loadMore(): void
   /** 저장한다. 새로 생겼으면 목록 맨 위에 넣는다. 실패하면 던진다. */
   save(url: string): Promise<CreateContentResponse>
+  /** 이 화면에서 저장한 횟수. 자기 목록을 따로 가진 화면(보관함)이 저장을 알아채는 데 쓴다. */
+  saves: number
   /** 다른 화면에서 휴지통으로 간 콘텐츠를 목록에서 뺀다. */
   remove(id: string): void
 }
@@ -46,6 +48,7 @@ export function useLibrary(client: LibraryClient, pollMs: number): Library {
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreError, setMoreError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const [saves, setSaves] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -102,6 +105,7 @@ export function useLibrary(client: LibraryClient, pollMs: number): Library {
         result.content,
         ...current.filter((item) => item.id !== result.content.id),
       ])
+      setSaves((count) => count + 1)
       return result
     },
     [client],
@@ -168,6 +172,7 @@ export function useLibrary(client: LibraryClient, pollMs: number): Library {
     reload,
     loadMore,
     save,
+    saves,
     remove,
   }
 }

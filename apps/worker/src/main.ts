@@ -9,6 +9,7 @@ import { createAiBacklogHandler } from './jobs/ai-backlog.js'
 import { createContentEmbedHandler } from './jobs/content-embed.js'
 import { createContentProcessHandler } from './jobs/content-process.js'
 import { createContentSummarizeHandler } from './jobs/content-summarize.js'
+import { createInquiryRetentionHandler } from './jobs/inquiry-retention.js'
 import { createLinkCheckHandler } from './jobs/link-check.js'
 import { createGeminiSummarizer } from './summarizer/gemini.js'
 import { createResurfacingRoundsHandler } from './jobs/resurfacing-rounds.js'
@@ -95,6 +96,9 @@ const worker = await startWorker({
   },
   resurfacingRounds: {
     handler: createResurfacingRoundsHandler({ db, fetchPage: fetchPublicPage, log }),
+  },
+  inquiryRetention: {
+    handler: createInquiryRetentionHandler({ db, log }),
   },
 })
 

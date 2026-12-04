@@ -21,6 +21,7 @@ export {
 } from './embedding.js'
 export { InvalidUrlError } from './errors.js'
 export { EVENT_RETENTION_DAYS, EVENT_TYPES, REUSE_EVENT_TYPES, type EventType } from './events.js'
+export { INQUIRY_RETENTION_YEARS, inquiryRetentionCutoff } from './inquiries.js'
 export {
   LINK_CHECK_MIN_GAP_MS,
   LINK_GONE_CHECK_DAYS,
