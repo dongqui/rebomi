@@ -51,7 +51,7 @@ mobile ────┘                                  │ └→ core
 | 책임 | 위치 | 상태 |
 | --- | --- | --- |
 | Google·Apple 신원 토큰 검증, 계정 생성·조회, 액세스·갱신 토큰 발급·갱신·폐기 | `apps/api` — `routes/auth.ts`, `auth/*`. 외부 인증 서비스를 쓰지 않고 직접 구현한다 | 구현됨 |
-| 요청의 사용자 식별 | `apps/api/src/auth.ts`의 `requireAuth`(`app.requireAuth`). 통과한 요청은 `request.userId`를 가진다 | 구현됨. 콘텐츠 라우트에 적용 |
+| 요청의 사용자 식별 | `apps/api/src/auth.ts`의 `requireAuth`(`app.requireAuth`). 통과한 요청은 `request.userId`를 가진다. 서명·만료를 본 뒤 그 계정이 지금 있는지 DB에서 확인한다(요청마다 `users` 기본 키 조회 한 번, 2026-12-04 #66) — 삭제된 계정의 토큰은 만료 전이어도 401 `UNAUTHORIZED`다 | 구현됨. 콘텐츠 라우트에 적용 |
 | 토큰 보관·전달, 만료 시 자동 갱신 | 각 클라이언트가 `api-client`의 `tokenStore`(`get`/`set`)를 구현 (모바일 `SecureStore`). 웹과 확장은 메모리 + 웹의 쿠키 | `api-client`, 웹(`apps/web/src/auth/token-store.ts`), 모바일(`apps/mobile/src/auth/token-store.ts`) 구현됨. 확장은 저장소가 없다(아래 "확장의 로그인") |
 | 공유 확장과 메인 앱의 세션 공유 | iOS App Group, Android 공유 저장소 **[원문]** | 없음 |
 | 기기 간 동기화 | 서버가 단일 원본. 클라이언트는 서버 상태를 조회한다 **[제안]** — 오프라인 편집·충돌 해결은 요구되지 않았다 | 없음 |
@@ -126,7 +126,8 @@ mobile ────┘                                  │ └→ core
 - 상태는 `account/account-store.ts`의 상태 기계다: `GET /me`로 받기(받는 중·받지 못함·받음), 이름 고치기(쓰던 이름, 저장 중, 서버가 돌려준 실패). 화면을 열 때마다 새로 만들어 서버에서 다시 받는다 — 다른 클라이언트에서 고친 이름이 이때 들어온다. 앱 전체가 함께 쓰는 계정 상태는 두지 않았다.
 - 이름의 규칙(앞뒤 공백을 떼고 1~`ACCOUNT_NAME_MAX_LENGTH`자)은 보내기 전에 확인해 어긋나면 서버에 보내지 않는다. 서버가 `VALIDATION_FAILED`로 거부하면 `details[0].code`로 이유를 가르고, 서버에 닿지 못한 것과 그 밖의 실패를 구분해 알린다. 실패해도 쓰던 이름은 지우지 않는다.
 - 이름이 없으면 이메일의 `@` 앞부분을 이름 자리에 보인다(`displayName`) — 웹과 같은 규칙이고 코드는 공유하지 않는다.
-- 아직 없는 것: 구독 관리, 내보내기·계정 삭제, 재노출·푸시 설정, 실제 기기·에뮬레이터에서의 확인. (문의 폼은 #58에서 생겼다 — 아래.)
+- 아직 없는 것: 구독 관리, 내보내기(웹에만 있다 — #65), 재노출·푸시 설정, 실제 기기·에뮬레이터에서의 확인. (문의 폼은 #58에서 생겼다 — 아래.)
+- **계정 삭제 (2026-12-04, Issue #66):** 로그아웃 아래의 붉은 글자 버튼 "계정 삭제"가 확인 창을 연다(계정 정보를 받은 뒤에만 있다 — 확인할 이메일이 있어야 한다). 확인 창은 화면 가운데의 `Modal`이고 디자인의 문구에 계정 이메일 입력을 더했다: 입력이 계정의 이메일과 같아야(앞뒤 공백·대소문자 무시) "삭제하기"가 켜진다. 상태는 `account-store`의 `removal`(`beginDelete`·`setDeleteDraft`·`cancelDelete`·`confirmDelete`)에 있고 React Native 없이 테스트한다. 지우는 동안에는 닫히지 않는다. 성공하면 `api-client`가 기기의 토큰을 지워 세션이 `signed-out`이 되고 화면이 로그인으로 바뀐다 — 로그아웃 요청은 따로 보내지 않는다. 실패하면 창과 입력을 그대로 두고 이유를 알린다(이메일 불일치, 연결 실패, 그 밖). 에뮬레이터·실제 기기에서는 확인하지 못했다.
 
 **모바일의 문의 폼 (2026-12-04, Issue #58)** — `apps/mobile/src/account/contact-store.ts`·`contact-screen.tsx`, `apps/mobile/app/contact.tsx`.
 
@@ -475,12 +476,16 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **읽는 방식 (2026-12-04):** DB에서는 500개씩(`EXPORT_BATCH_SIZE`) `(saved_at, id)` 순서의 다음 묶음을 이어 읽는다 — 이어 읽는 자리의 저장일은 목록의 커서처럼 마이크로초까지 쥔다. 응답은 스트림이 아니라 한 문서로 모아 계약의 스키마로 직렬화한다: 항목은 본문 없이 짧은 글뿐이라 메모리에 둘 수 있다고 봤다. `Cache-Control: no-store`.
   - **요청 제한 (2026-12-04):** 이 경로에만 사용자당 10분에 5회(`EXPORT_RATE_LIMIT`, `@fastify/rate-limit`, 메모리 저장 — 문의 경로와 같은 방식이고 인증 뒤에 센다). 넘으면 429 `RATE_LIMITED`.
   - **웹의 진입점 (2026-12-04):** 마이페이지(`/app/account`)의 "내 데이터" 묶음에 "데이터 내보내기" 줄이 있다(고객센터 묶음 앞. 디자인 RebomiAccount에는 없는 묶음이다). 누르면 `exportData()`로 받아 브라우저에서 파일로 만든다(들여 쓴 JSON의 Blob → 객체 URL → `download` 링크). 파일 이름은 서버의 `Content-Disposition`과 같은 `rebomi-export-<exportedAt의 날짜>.json`이다 — 브라우저가 서버 응답을 직접 받는 것이 아니라서 그 헤더가 쓰이지는 않는다. 받는 동안 줄이 눌리지 않고, 실패하면 줄 아래에 알린다(연결 실패, 요청 제한, 그 밖). 모바일에는 진입점이 없다(Issue #65의 범위가 웹이다).
-- **계정·데이터 삭제 (`POST /me/delete`, 구현됨 — API만, Issue #66):** 요청은 `{ email }` — 확인 절차로 사용자가 입력한 계정 이메일이다(앞뒤 공백·대소문자는 가리지 않는다). 계정의 이메일과 다르면 400 `ACCOUNT_EMAIL_MISMATCH`이고 아무것도 지워지지 않는다. 맞으면 `users` 행을 지우고 204다. 유예 기간이 없고 되돌릴 수 없다.
+- **계정·데이터 삭제 (`POST /me/delete`, 구현됨, Issue #66):** 요청은 `{ email }` — 확인 절차로 사용자가 입력한 계정 이메일이다(앞뒤 공백·대소문자는 가리지 않는다). 계정의 이메일과 다르면 400 `ACCOUNT_EMAIL_MISMATCH`이고 아무것도 지워지지 않는다. 맞으면 `users` 행을 지우고 204다. 유예 기간이 없고 되돌릴 수 없다.
   - 함께 지워지는 것(모두 `users`를 향한 cascade 참조): 콘텐츠(휴지통 포함)와 그 메모·요약, 본문(`content_bodies`), 로그인 신원(`auth_identities`), 갱신 토큰, 행동 기록(`events`), 가져오기 기록, 재노출 폴더 설정·회차, AI 처리 수(`ai_usage`). 신원이 지워지므로 같은 제공자 계정으로 다시 로그인하면 새 계정이다(체험도 새로 시작한다).
   - 남는 것: LLM 비용 기록(`llm_calls`)은 계정·콘텐츠 참조만 비운다 — 본문도 요약도 없는 모델·토큰 수·비용이다. 대기 명단 응답은 계정과 무관한 데이터라 건드리지 않는다.
-  - **사용자에 딸린 테이블을 새로 만들 때는 `users`를 cascade로 참조해야 한다** — 문의(`inquiries`, #54)가 그렇다. 삭제 경로는 테이블을 하나씩 지우지 않는다.
-  - 이미 발급된 액세스 토큰은 만료(15분)까지 서명이 유효하지만 가리키는 계정이 없다: 계정 경로는 401을 내고, 콘텐츠 조회는 빈 결과다. `api-client`의 `deleteAccount(email)`은 성공하면 그 기기의 토큰을 지운다. 웹의 갱신 토큰 쿠키는 브라우저에 남지만 서버에서 지워져 쓸 수 없다.
-  - 유료 구독이 있을 때의 안내는 결제(#99) 뒤에 한다. 웹·모바일 마이페이지의 진입점과 확인 화면은 아직 없다(#55, #56).
+  - **사용자에 딸린 테이블을 새로 만들 때는 `users`를 cascade로 참조해야 한다** — 문의(`inquiries`, #54)가 그렇다. 삭제 경로는 테이블을 하나씩 지우지 않는다: `delete from users` 한 문장이라 딸린 행까지 함께 지워지거나 아무것도 지워지지 않는다.
+  - **테이블마다의 확인 (2026-12-04):** `@rebomi/db`의 `userOwnedTables()`가 스키마의 참조 제약에서 계정에 딸린 테이블을 뽑는다 — `users`를 직접 가리키는 것과 그런 테이블을 가리키는 것(`content_bodies`, `resurfacing_round_items`). 지금은 열둘이다: `contents`, `content_bodies`, `auth_identities`, `refresh_tokens`, `events`, `imports`, `resurfacing_folders`, `resurfacing_rounds`, `resurfacing_round_items`, `ai_usage`, `inquiries`(이상 cascade로 지워진다), `llm_calls`(set null — 행이 남고 참조만 빈다). `packages/db`의 테스트는 계정 쪽을 가리키는 참조가 모두 cascade이거나 set null인지와, cascade만 따라가도 계정에 닿지 않는 테이블이 `llm_calls`뿐인지 본다. `apps/api`의 `account-delete.test.ts`는 그 목록의 테이블마다 행을 만들고 지운 뒤 0인지 센다 — 목록이 테스트가 아는 표와 다르면 실패하므로, 테이블을 새로 만들면 그 표와 행 만들기를 함께 고쳐야 한다. 임베딩 테이블(#75)이 생기면 여기에 걸린다.
+  - **큐에 남은 잡:** 지워진 콘텐츠를 가리키는 처리·요약 잡은 콘텐츠를 찾지 못하고 조용히 끝난다(`worker: … skipped`, 모델을 부르지 않는다 — 두 핸들러에 테스트가 있다). 링크 확인·재노출 회차·밀린 AI 처리는 잡이 콘텐츠 ID를 싣지 않고 그때그때 DB를 읽으므로 걸릴 것이 없다. pg-boss의 잡 행에는 콘텐츠 ID만 있고 보관 기간이 지나면 pg-boss가 지운다.
+  - 이미 발급된 액세스 토큰은 그 순간부터 어느 경로에서도 401 `UNAUTHORIZED`다 — `requireAuth`가 계정이 있는지 확인한다(§3, 2026-12-04. 그 전에는 만료까지 계정 경로만 401이고 콘텐츠 조회는 빈 결과였다). 갱신 토큰은 행이 지워져 쓸 수 없다. `api-client`의 `deleteAccount(email)`은 성공하면 그 기기의 토큰을 지운다 — 로그아웃한 것과 같은 상태다. 응답은 웹의 갱신 토큰 쿠키를 지우라는 `Set-Cookie`를 싣고(`auth/refresh-cookie.ts`), 웹의 `deleteAccount`는 브라우저가 그것을 따르도록 쿠키를 싣는 요청(`credentials: 'include'`)으로 보낸다. 같은 계정으로 로그인해 있던 다른 기기는 다음 요청에서 401을 받고, 액세스 토큰이 만료돼 갱신이 거부되면 로그인 화면으로 간다.
+  - **다시 가입:** 신원과 계정이 모두 지워졌으므로 같은 제공자 계정으로 로그인하면 ID가 다른 새 계정이고 보관함이 비어 있다. 체험도 가입 시각부터 새로 14일이다 — 체험이 끝난 계정을 지우고 다시 가입하면 체험을 또 받는다. 막을지는 정해지지 않았다(막으려면 지운 계정의 무엇인가를 남겨야 한다). 지금 동작은 테스트에 적혀 있다.
+  - **웹의 진입점 (2026-12-04):** 마이페이지의 로그아웃 옆에 붉은 글자 버튼 "계정 삭제"가 있다(디자인 RebomiAccount. 계정 정보를 받은 뒤에만 있다). 확인 대화상자(`ui/confirm-dialog.tsx` — 입력을 담을 `children`, `confirmDisabled`, `confirmVariant`, `busy`가 생겼다)는 디자인의 제목·설명에 계정 이메일 입력을 더했다. 입력이 계정의 이메일과 같아야 붉은 "삭제하기"가 켜지고, 입력에서 Enter를 눌러도 그때만 지운다. 지우는 동안에는 닫히지 않는다. 성공하면 토큰이 지워진 것을 세션이 보고 `signed-out`이 되어 `/login`으로 간다. 실패하면 대화상자와 입력을 그대로 두고 이유를 알린다. 모바일은 §3 "모바일의 마이페이지"에 있다.
+  - 유료 구독이 있을 때의 안내는 결제(#99) 뒤에 한다.
 - **문의 접수 (`POST /inquiries`, 구현됨 — API와 웹 화면, Issue #54·#57, [mypage](features/mypage.md) MY-6):** 로그인해야 한다. 요청은 `{ message, client, appVersion? }`(`createInquiryRequestSchema`) — `message`는 앞뒤 공백을 떼고 1~2000자, `client`는 `web`/`ios`/`android`, `appVersion`은 1~50자이고 모르면 보내지 않는다. 어긋나면 400 `VALIDATION_FAILED`이고 `details[0].code`가 빈 문의는 `too_small`, 긴 문의는 `too_big`이다. 성공은 201 `{ id }`. 요청 본문은 16KB까지다. `api-client`의 `sendInquiry({ message, client, appVersion })`가 부른다. 웹의 문의 폼(`/app/contact`, Issue #57)이 `client: 'web'`과 웹의 버전을 보낸다 — 버전은 `apps/web/package.json`의 `version`이고 `next.config.ts`가 빌드할 때 `NEXT_PUBLIC_APP_VERSION`으로 넣는다(`apps/web/src/lib/version.ts`). 루트 `.env`에 두는 값이 아니다.
   - **저장이 먼저, 메일은 그다음이다.** `inquiries`(계정, 내용, 클라이언트, 앱 버전, 받은 시각)에 한 행을 넣은 뒤 운영자에게 메일을 보낸다. 메일이 실패해도 문의는 남고 응답은 201이다 — 다시 보내지 않는다(재시도 큐 없음). 운영자는 DB에서 볼 수 있다. 보낸 문의를 읽는 경로는 없다.
   - **메일:** 제목 `[Rebomi 문의] <client>`, 본문은 문의 내용 + 계정 이메일·클라이언트·앱 버전·문의 ID, `reply_to`는 사용자의 계정 이메일이다 — 운영자가 답장하면 사용자에게 간다. 발송은 `apps/api/src/mail/`의 `MailSender` 인터페이스 뒤에 있고, 실제 발송기는 Resend의 REST API(`POST https://api.resend.com/emails`)를 `fetch`로 부른다(SDK 없음, 10초 제한). 요청 안에서 보내고 기다린다.

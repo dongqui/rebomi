@@ -418,6 +418,22 @@ describe('요약 잡', () => {
     expect(llm.calls).toHaveLength(0)
   })
 
+  it('계정이 삭제돼 콘텐츠가 사라진 잡은 모델을 부르지 않고 조용히 끝난다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm)
+    const content = await saveContent()
+    // 계정 삭제(`POST /me/delete`)는 `users` 행을 지운다 — 콘텐츠와 본문이 딸려 지워진다.
+    await db.drizzle.delete(users).where(eq(users.id, content.userId))
+
+    await running.sendContentSummarize({ contentId: content.id }, FAST_RETRY)
+    const [skipped] = await logged('worker: content-summarize skipped')
+
+    expect(skipped?.context).toMatchObject({ contentId: content.id, found: false })
+    expect(llm.calls).toHaveLength(0)
+    expect(await callsOf(content.id)).toHaveLength(0)
+    expect(logs.some((entry) => entry.message.includes('job failed'))).toBe(false)
+  })
+
   it('로그에 글과 요약이 남지 않는다', async () => {
     const running = await start(fakeSummarizer())
     const content = await saveContent()

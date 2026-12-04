@@ -52,12 +52,16 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
   app.register(cookie)
 
   app.decorateRequest('userId', '')
-  app.decorate('requireAuth', createRequireAuth(deps.auth))
+  app.decorate('requireAuth', createRequireAuth(deps.auth, deps.db))
 
   registerErrorHandler(app)
   registerHealthRoute(app, deps.db)
   registerAuthRoutes(app, { db: deps.db, auth: deps.auth, allowedOrigins: deps.corsOrigins })
-  registerAccountRoutes(app, { db: deps.db, now: deps.now })
+  registerAccountRoutes(app, {
+    db: deps.db,
+    now: deps.now,
+    secureCookies: deps.auth.secureCookies,
+  })
   registerContentRoutes(app, { db: deps.db, jobs: deps.jobs })
   registerSearchRoutes(app, { db: deps.db })
   registerEventRoutes(app, { db: deps.db })
