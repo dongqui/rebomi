@@ -766,3 +766,35 @@ export const inquiries = pgTable(
     check('inquiries_client_check', oneOf(table.client, INQUIRY_CLIENTS)),
   ],
 )
+
+/** 푸시를 받는 기기의 종류. 같은 목록이 `@rebomi/api-contract` 의 `pushPlatformSchema` 에 있다. */
+export const PUSH_PLATFORMS = ['ios', 'android'] as const
+
+/**
+ * 푸시를 받겠다고 한 기기 (resurfacing.md RES-7). 행이 있다는 것이 동의다 — 권한을 허용한
+ * 기기만 등록하고, 로그아웃하거나 권한을 거두면 지운다. 한 사용자가 여러 기기를 가질 수 있다.
+ *
+ * `token` 은 Expo 푸시 토큰이고 기기(앱 설치)마다 하나다. 다른 계정으로 로그인해 다시
+ * 등록하면 같은 행의 `user_id` 가 바뀐다 — 한 기기는 마지막으로 등록한 계정의 푸시만 받는다.
+ * Expo가 더 쓸 수 없다고 답한 토큰(`DeviceNotRegistered`)은 발송하는 쪽이 지운다.
+ *
+ * 계정을 삭제하면 함께 지워진다(cascade). 토큰은 로그에 남기지 않는다.
+ */
+export const pushDevices = pgTable(
+  'push_devices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    token: text('token').notNull().unique(),
+    platform: text('platform', { enum: PUSH_PLATFORMS }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** 마지막으로 등록한 때. 앱은 켜질 때마다 다시 등록한다 — 오래됐으면 쓰지 않는 기기다. */
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('push_devices_user_id_idx').on(table.userId),
+    check('push_devices_platform_check', oneOf(table.platform, PUSH_PLATFORMS)),
+  ],
+)

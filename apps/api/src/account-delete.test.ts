@@ -119,6 +119,7 @@ const OWNED: Record<string, 'deleted' | 'detached'> = {
   resurfacing_round_items: 'deleted',
   ai_usage: 'deleted',
   inquiries: 'deleted',
+  push_devices: 'deleted',
   llm_calls: 'detached',
 }
 
@@ -188,6 +189,11 @@ async function fill(userId: string): Promise<{ subject: string; refreshTokenHash
     .values({ roundId: round!.id, contentId: contents[0]!.id, position: 0 })
   await db.drizzle.insert(schema.aiUsage).values({ userId, period: 'trial', count: 3 })
   await db.drizzle.insert(schema.inquiries).values({ userId, message: '문의', client: 'web' })
+  await db.drizzle.insert(schema.pushDevices).values({
+    userId,
+    token: `ExponentPushToken[${randomUUID().replaceAll('-', '')}]`,
+    platform: 'android',
+  })
   const [call] = await db.drizzle
     .insert(schema.llmCalls)
     .values({
@@ -364,6 +370,11 @@ describe('계정 삭제 — 지운 뒤의 토큰 (ACC-5)', () => {
       { method: 'POST', url: '/events', payload: { type: 'content_opened' } },
       { method: 'POST', url: '/inquiries', payload: { message: '문의', client: 'web' } },
       { method: 'GET', url: '/resurfacing/settings' },
+      {
+        method: 'PUT',
+        url: '/push/devices',
+        payload: { token: 'ExponentPushToken[ghost]', platform: 'android' },
+      },
       { method: 'POST', url: '/me/delete', payload: { email: user.email } },
     ] as const
     for (const request of requests) {

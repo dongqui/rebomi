@@ -40,6 +40,7 @@ import {
   type HealthResponse,
   type ListContentsQuery,
   type ListContentsResponse,
+  type PushPlatform,
   type ResurfacingCardAction,
   type ResurfacingFeed,
   type ResurfacingSettings,
@@ -202,6 +203,17 @@ export type ApiClient = {
    * 실패하면 부르는 쪽은 쓴 내용을 지우지 않는다.
    */
   sendInquiry(inquiry: CreateInquiryRequest): Promise<CreateInquiryResponse>
+  /**
+   * 이 기기를 로그인한 계정의 푸시 수신 기기로 등록한다 (resurfacing.md RES-7). `token` 은
+   * Expo 푸시 토큰이다. 몇 번을 불러도 한 번 등록한 것과 같다 — 토큰은 바뀔 수 있으므로 앱은
+   * 켜질 때마다 다시 부른다. 알림 권한을 허용한 기기에서만 부른다.
+   */
+  registerPushDevice(token: string, platform: PushPlatform): Promise<void>
+  /**
+   * 이 기기의 푸시 등록을 지운다 (로그아웃, 알림 권한 회수). 등록이 없어도 성공이다.
+   * 로그인이 필요하므로 로그아웃할 때는 `logout()` 보다 먼저 부른다.
+   */
+  removePushDevice(token: string): Promise<void>
   /** 내 계정 정보: 이름(없으면 null), 이메일, 요금제 이름. */
   getAccount(): Promise<Account>
   /**
@@ -602,6 +614,19 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       request('/inquiries', createInquiryResponseSchema, {
         method: 'POST',
         body: { message, client, appVersion },
+        authenticated: true,
+      }),
+    registerPushDevice: (token, platform) =>
+      request('/push/devices', null, {
+        method: 'PUT',
+        body: { token, platform },
+        authenticated: true,
+      }),
+    // 토큰은 주소가 아니라 본문으로 보낸다 — 주소는 서버 로그에 남는다.
+    removePushDevice: (token) =>
+      request('/push/devices/remove', null, {
+        method: 'POST',
+        body: { token },
         authenticated: true,
       }),
     getAccount: () => request('/me', accountSchema, { authenticated: true }),

@@ -1220,6 +1220,46 @@ describe('sendInquiry()', () => {
   })
 })
 
+describe('registerPushDevice() · removePushDevice()', () => {
+  const TOKEN = 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'
+
+  it('/push/devices 로 토큰과 기기 종류를 PUT하고 본문 없는 204를 받는다', async () => {
+    const spy = stubFetch(() => Promise.resolve(new Response(null, { status: 204 })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await expect(client.registerPushDevice(TOKEN, 'android')).resolves.toBeUndefined()
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/push/devices')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('PUT')
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ token: TOKEN, platform: 'android' })
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('해제는 토큰을 주소가 아니라 본문으로 보낸다', async () => {
+    const spy = stubFetch(() => Promise.resolve(new Response(null, { status: 204 })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await expect(client.removePushDevice(TOKEN)).resolves.toBeUndefined()
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/push/devices/remove')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('POST')
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ token: TOKEN })
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('서버가 거부하면 그 코드의 ApiError 를 던진다', async () => {
+    stubFetch(() =>
+      Promise.resolve(json({ error: { code: 'VALIDATION_FAILED', message: '잘못된 요청' } }, 400)),
+    )
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    const error = await client.registerPushDevice('nope', 'ios').catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).code).toBe('VALIDATION_FAILED')
+  })
+})
+
 describe('createImport() · getImport()', () => {
   const IMPORT = {
     id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',

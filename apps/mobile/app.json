@@ -28,6 +28,7 @@
       "expo-secure-store",
       "expo-web-browser",
       "expo-localization",
+      "expo-notifications",
       "./plugins/with-share-intent"
     ],
     "scheme": "rebomi"

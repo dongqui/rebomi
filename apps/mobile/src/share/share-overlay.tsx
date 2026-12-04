@@ -18,7 +18,17 @@ const LEAVE_MS = 1600
  * 시작한 앱으로 돌아간다. 로그인은 메인 앱의 세션을 그대로 쓴다 — 로그아웃 상태면 저장하지
  * 않고 로그인이 필요하다고 알린다.
  */
-export function ShareOverlay({ store }: { store: ShareStore }) {
+export function ShareOverlay({
+  store,
+  askAfterSave,
+}: {
+  store: ShareStore
+  /**
+   * 저장 결과를 보여 준 뒤에 부른다. true면 앱이 사용자에게 물을 것이 있다(푸시 권한 설명) —
+   * 그때는 원래 앱으로 돌아가지 않고 앱에 남는다. 던지지 않는다.
+   */
+  askAfterSave(): Promise<boolean>
+}) {
   const theme = useTheme()
   const strings = useStrings()
   const t = strings.share
@@ -49,10 +59,13 @@ export function ShareOverlay({ store }: { store: ShareStore }) {
     if (!saved) return
     const timer = setTimeout(() => {
       store.clear()
-      leaveToCaller()
+      // 앱에서 처음 저장한 직후면 푸시 권한 설명이 뜬다 — 그때만 앱에 남는다.
+      void askAfterSave().then((asking) => {
+        if (!asking) leaveToCaller()
+      })
     }, LEAVE_MS)
     return () => clearTimeout(timer)
-  }, [saved, store])
+  }, [saved, store, askAfterSave])
 
   // 기기의 뒤로 가기도 원래 앱으로 돌아가는 것이다.
   const active = state.kind !== 'idle'

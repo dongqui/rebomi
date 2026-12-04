@@ -26,6 +26,11 @@ export type SessionStore = {
 type Options = {
   client: Pick<ApiClient, 'login' | 'refresh' | 'logout'>
   tokens: Pick<ObservableTokenStore, 'subscribe'>
+  /**
+   * 로그아웃하기 직전, 아직 로그인해 있을 때 할 일 (푸시 기기 등록 해제). 실패해도 로그아웃은
+   * 그대로 한다 — 오래 걸리지 않게 하는 것은 넘겨준 쪽의 몫이다.
+   */
+  beforeSignOut?: () => Promise<void>
 }
 
 /** 서버가(또는 `api-client` 가 서버에 묻기 전에) 갱신을 거부했다 — 다시 로그인해야 한다. */
@@ -44,7 +49,7 @@ function isRejected(error: unknown): boolean {
  * 로그인 상태를 쥔 곳. React를 모른다 — 화면은 `./session.tsx` 로 구독한다.
  * 웹의 `SessionProvider`(apps/web/src/auth/session.tsx)와 같은 규칙이다.
  */
-export function createSessionStore({ client, tokens }: Options): SessionStore {
+export function createSessionStore({ client, tokens, beforeSignOut }: Options): SessionStore {
   let status: SessionStatus = 'checking'
   /** 진행 중인 복구. 늦게 끝난 이전 시도가 상태를 덮지 않게 한다. */
   let attempt = 0
@@ -92,6 +97,12 @@ export function createSessionStore({ client, tokens }: Options): SessionStore {
     },
     async signOut() {
       attempt++
+      try {
+        // 로그인이 필요한 일이라 토큰을 지우기 전에 한다.
+        await beforeSignOut?.()
+      } catch {
+        // 로그아웃을 막지 않는다.
+      }
       try {
         await client.logout()
       } catch {
