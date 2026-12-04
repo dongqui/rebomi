@@ -13,3 +13,6 @@ dist/
 
 # 로컬 MCP 서버 설정 (프로젝트 ID 등이 들어간다)
 .mcp.json
+
+# 검색 평가의 임베딩 캐시 (pnpm search:eval). 다시 만들 수 있다.
+eval/search/.cache/

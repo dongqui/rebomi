@@ -15,7 +15,8 @@
     "lint": "eslint src",
     "test": "vitest run",
     "dev": "tsx watch src/server.ts",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "search:eval": "node --env-file=../../.env --import tsx src/scripts/search-eval.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

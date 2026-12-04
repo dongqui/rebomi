@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   RRF_K,
   SEMANTIC_MIN_QUERY_CHARS,
+  SEMANTIC_MIN_SIMILARITY,
+  SEMANTIC_MIN_SIMILARITY_BY_MODEL,
   SEMANTIC_PASSAGE_MAX_CHARS,
   passageOf,
   rrfFuse,
+  semanticMinSimilarityOf,
   wantsSemanticSearch,
 } from './search.js'
 
@@ -53,6 +56,27 @@ describe('rrfFuse', () => {
 
   it('k를 바꿀 수 있다', () => {
     expect(rrfFuse([['a']], { k: 1 })[0]!.score).toBeCloseTo(0.5, 12)
+  })
+})
+
+describe('semanticMinSimilarityOf', () => {
+  it('평가(#77)로 맞춘 모델은 그 모델의 기준을 쓴다', () => {
+    expect(semanticMinSimilarityOf('gemini-embedding-2')).toBe(0.625)
+    expect(semanticMinSimilarityOf('BAAI/bge-m3')).toBe(0.525)
+  })
+
+  it('재어 본 적 없는 모델은 기본값을 쓴다', () => {
+    expect(SEMANTIC_MIN_SIMILARITY).toBe(0.65)
+    expect(semanticMinSimilarityOf('some-other-model')).toBe(SEMANTIC_MIN_SIMILARITY)
+    // 객체의 내장 속성 이름이 모델 이름으로 와도 숫자가 나온다.
+    expect(semanticMinSimilarityOf('toString')).toBe(SEMANTIC_MIN_SIMILARITY)
+  })
+
+  it('기준은 모두 0과 1 사이다', () => {
+    for (const value of Object.values(SEMANTIC_MIN_SIMILARITY_BY_MODEL)) {
+      expect(value).toBeGreaterThan(0)
+      expect(value).toBeLessThan(1)
+    }
   })
 })
 

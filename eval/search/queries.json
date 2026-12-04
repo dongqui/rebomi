@@ -1,0 +1,947 @@
+{
+  "version": 1,
+  "status": "machine-authored — awaiting user review",
+  "authoredBy": "Claude (2026-12-04, Issue #77)",
+  "grades": {
+    "1": "부분적으로 관련된 글",
+    "2": "찾으려는 바로 그 글"
+  },
+  "queries": [
+    {
+      "id": "q001",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "ERR_PNPM_OUTDATED_LOCKFILE",
+      "relevant": {
+        "d036": 2,
+        "d042": 1
+      }
+    },
+    {
+      "id": "q002",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "ECONNREFUSED 127.0.0.1:5432",
+      "relevant": {
+        "d039": 2
+      }
+    },
+    {
+      "id": "q003",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "SQLSTATE 23505",
+      "relevant": {
+        "d031": 2
+      }
+    },
+    {
+      "id": "q004",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "OOMKilled exit code 137",
+      "relevant": {
+        "d044": 2
+      }
+    },
+    {
+      "id": "q005",
+      "category": "exact_keyword",
+      "lang": "ko",
+      "query": "루미노트 Air 14",
+      "relevant": {
+        "d124": 2
+      }
+    },
+    {
+      "id": "q006",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "Veltra Q45",
+      "relevant": {
+        "d125": 2
+      }
+    },
+    {
+      "id": "q007",
+      "category": "exact_keyword",
+      "lang": "ko",
+      "query": "타건 K87 저소음 적축",
+      "relevant": {
+        "d126": 2
+      }
+    },
+    {
+      "id": "q008",
+      "category": "exact_keyword",
+      "lang": "ko",
+      "query": "돼지고기 김치찌개",
+      "relevant": {
+        "d011": 2,
+        "d012": 1
+      }
+    },
+    {
+      "id": "q009",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "Couch to 5K",
+      "relevant": {
+        "d066": 2
+      }
+    },
+    {
+      "id": "q010",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "Zettelkasten",
+      "relevant": {
+        "d085": 2
+      }
+    },
+    {
+      "id": "q011",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "deadlock detected",
+      "relevant": {
+        "d032": 2
+      }
+    },
+    {
+      "id": "q012",
+      "category": "exact_keyword",
+      "lang": "ko",
+      "query": "연말정산 세액공제",
+      "relevant": {
+        "d060": 2
+      }
+    },
+    {
+      "id": "q013",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "XLOOKUP",
+      "relevant": {
+        "d168": 2
+      }
+    },
+    {
+      "id": "q014",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "pour-over ratio",
+      "relevant": {
+        "d022": 2,
+        "d021": 1
+      }
+    },
+    {
+      "id": "q015",
+      "category": "exact_keyword",
+      "lang": "ko",
+      "query": "클린봇 S9",
+      "relevant": {
+        "d130": 2,
+        "d121": 1
+      }
+    },
+    {
+      "id": "q016",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "Rule of 72",
+      "relevant": {
+        "d063": 2
+      }
+    },
+    {
+      "id": "q017",
+      "category": "exact_keyword",
+      "lang": "ko",
+      "query": "장경인대 증후군",
+      "relevant": {
+        "d067": 2
+      }
+    },
+    {
+      "id": "q018",
+      "category": "exact_keyword",
+      "lang": "en",
+      "query": "Olbers' Paradox",
+      "relevant": {
+        "d173": 2
+      }
+    },
+    {
+      "id": "q019",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "스마트폰 중독을 줄이려고 앱을 잠그는 방법",
+      "relevant": {
+        "d001": 2,
+        "d002": 1,
+        "d003": 1
+      },
+      "note": "search.md SRCH-2의 예시 문장"
+    },
+    {
+      "id": "q020",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "밤에 자꾸 뒤척이고 잠들기 힘든데 어떻게 해야 하나",
+      "relevant": {
+        "d006": 2,
+        "d007": 1,
+        "d009": 1
+      }
+    },
+    {
+      "id": "q021",
+      "category": "paraphrase",
+      "lang": "en",
+      "query": "why two transactions end up waiting on each other forever",
+      "relevant": {
+        "d032": 2
+      }
+    },
+    {
+      "id": "q022",
+      "category": "paraphrase",
+      "lang": "en",
+      "query": "how to stop getting distracted by pings and alerts",
+      "relevant": {
+        "d004": 2,
+        "d003": 1,
+        "d083": 1
+      }
+    },
+    {
+      "id": "q023",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "남은 찬밥으로 만드는 간단한 한 끼",
+      "relevant": {
+        "d014": 2
+      }
+    },
+    {
+      "id": "q024",
+      "category": "paraphrase",
+      "lang": "en",
+      "query": "an easy loaf for people who hate working dough",
+      "relevant": {
+        "d016": 2,
+        "d015": 1
+      }
+    },
+    {
+      "id": "q025",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "회사 그만두고 싶을 만큼 지쳤을 때",
+      "relevant": {
+        "d095": 2
+      }
+    },
+    {
+      "id": "q026",
+      "category": "paraphrase",
+      "lang": "en",
+      "query": "getting stronger when you have never touched a barbell",
+      "relevant": {
+        "d068": 2
+      }
+    },
+    {
+      "id": "q027",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "아이가 채소를 안 먹어요",
+      "relevant": {
+        "d116": 2
+      }
+    },
+    {
+      "id": "q028",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "숨이 가쁘고 심장이 빨리 뛸 때 진정하는 법",
+      "relevant": {
+        "d190": 2,
+        "d191": 1
+      }
+    },
+    {
+      "id": "q029",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "빨아도 퀴퀴한 냄새가 안 빠지는 타월",
+      "relevant": {
+        "d123": 2
+      }
+    },
+    {
+      "id": "q030",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "해야 하는 걸 알면서도 시작을 못 하는 까닭",
+      "relevant": {
+        "d088": 2,
+        "d084": 1
+      }
+    },
+    {
+      "id": "q031",
+      "category": "paraphrase",
+      "lang": "en",
+      "query": "what to do after an outage so the team learns",
+      "relevant": {
+        "d049": 2
+      }
+    },
+    {
+      "id": "q032",
+      "category": "paraphrase",
+      "lang": "en",
+      "query": "signing in with a fingerprint instead of typing a secret",
+      "relevant": {
+        "d178": 2,
+        "d175": 1
+      }
+    },
+    {
+      "id": "q033",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "집세를 매달 내는 것과 목돈을 맡기는 것 중 뭐가 나은지",
+      "relevant": {
+        "d061": 2
+      }
+    },
+    {
+      "id": "q034",
+      "category": "paraphrase",
+      "lang": "en",
+      "query": "shots taste bitter, how should I adjust the grinder",
+      "relevant": {
+        "d023": 2,
+        "d022": 1
+      }
+    },
+    {
+      "id": "q035",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "모니터를 오래 봐서 고개가 앞으로 나온 자세 고치기",
+      "relevant": {
+        "d132": 2,
+        "d070": 1
+      }
+    },
+    {
+      "id": "q036",
+      "category": "paraphrase",
+      "lang": "en",
+      "query": "should I split one big change before asking for review",
+      "relevant": {
+        "d218": 2
+      },
+      "note": "긴 글의 가운데 대목"
+    },
+    {
+      "id": "q037",
+      "category": "paraphrase",
+      "lang": "en",
+      "query": "what to eat mid-race to avoid running out of energy",
+      "relevant": {
+        "d216": 2
+      },
+      "note": "긴 글의 가운데 대목"
+    },
+    {
+      "id": "q038",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "화분 근처에 조그만 날파리가 생겼어요",
+      "relevant": {
+        "d215": 2
+      },
+      "note": "긴 글의 가운데 대목"
+    },
+    {
+      "id": "q039",
+      "category": "paraphrase",
+      "lang": "ko",
+      "query": "해외에서 카드 긁을 때 어느 통화로 결제해야 손해가 없나",
+      "relevant": {
+        "d213": 2
+      },
+      "note": "긴 글의 가운데 대목"
+    },
+    {
+      "id": "q040",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "인덱스가 있는데도 테이블을 전부 읽는 이유",
+      "relevant": {
+        "d026": 2,
+        "d028": 1
+      }
+    },
+    {
+      "id": "q041",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "노이즈 캔슬링 헤드폰 배터리 오래 가는 것",
+      "relevant": {
+        "d125": 2
+      }
+    },
+    {
+      "id": "q042",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "받은편지함 비우는 습관",
+      "relevant": {
+        "d087": 2
+      }
+    },
+    {
+      "id": "q043",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "연봉 협상할 때 뭐라고 말해야 하나",
+      "relevant": {
+        "d091": 2
+      }
+    },
+    {
+      "id": "q044",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "비상금은 몇 달 치 생활비를 모아야 하나",
+      "relevant": {
+        "d062": 2
+      }
+    },
+    {
+      "id": "q045",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "유전자 가위 기술 쉽게 설명",
+      "relevant": {
+        "d140": 2
+      }
+    },
+    {
+      "id": "q046",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "기내용 가방 하나로 2주 여행 짐 싸기",
+      "relevant": {
+        "d077": 2,
+        "d213": 1
+      }
+    },
+    {
+      "id": "q047",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "가짜 메일에 속지 않고 구별하는 방법",
+      "relevant": {
+        "d176": 2
+      }
+    },
+    {
+      "id": "q048",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "도커 이미지 용량 줄이기",
+      "relevant": {
+        "d043": 2
+      }
+    },
+    {
+      "id": "q049",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "하루에 물 2리터 꼭 마셔야 하나",
+      "relevant": {
+        "d138": 2
+      }
+    },
+    {
+      "id": "q050",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "리스본 3일 여행 일정",
+      "relevant": {
+        "d076": 2
+      }
+    },
+    {
+      "id": "q051",
+      "category": "cross_lingual_ko_en",
+      "lang": "ko",
+      "query": "검색 결과 두 목록을 순위로 합치는 방법",
+      "relevant": {
+        "d057": 2,
+        "d051": 1
+      }
+    },
+    {
+      "id": "q052",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "how employees file the year-end tax settlement in Korea",
+      "relevant": {
+        "d060": 2
+      }
+    },
+    {
+      "id": "q053",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "kimchi stew recipe with pork",
+      "relevant": {
+        "d011": 2,
+        "d012": 1
+      }
+    },
+    {
+      "id": "q054",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "what to check when buying a used car",
+      "relevant": {
+        "d217": 2
+      },
+      "note": "긴 글의 가운데 대목"
+    },
+    {
+      "id": "q055",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "connection pool sizing and the too many clients error",
+      "relevant": {
+        "d030": 2
+      }
+    },
+    {
+      "id": "q056",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "exercises to fix forward head posture",
+      "relevant": {
+        "d132": 2,
+        "d070": 1
+      }
+    },
+    {
+      "id": "q057",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "getting rid of black mold in the shower",
+      "relevant": {
+        "d117": 2
+      }
+    },
+    {
+      "id": "q058",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "why memory chip prices boom and bust",
+      "relevant": {
+        "d187": 2
+      }
+    },
+    {
+      "id": "q059",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "Jeju island three day itinerary",
+      "relevant": {
+        "d074": 2
+      }
+    },
+    {
+      "id": "q060",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "questions you should never ask in a customer interview",
+      "relevant": {
+        "d103": 2
+      }
+    },
+    {
+      "id": "q061",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "choosing a chair for working from home",
+      "relevant": {
+        "d211": 2
+      },
+      "note": "긴 글의 가운데 대목"
+    },
+    {
+      "id": "q062",
+      "category": "cross_lingual_en_ko",
+      "lang": "en",
+      "query": "authenticator app versus SMS codes for two-factor login",
+      "relevant": {
+        "d175": 2,
+        "d178": 1
+      }
+    },
+    {
+      "id": "q063",
+      "category": "vague_recall",
+      "lang": "ko",
+      "query": "예전에 저장한 그 인스타 끊은 후기 글",
+      "relevant": {
+        "d005": 2
+      }
+    },
+    {
+      "id": "q064",
+      "category": "vague_recall",
+      "lang": "ko",
+      "query": "커피 끊었더니 머리 아팠다던 블로그",
+      "relevant": {
+        "d008": 2
+      }
+    },
+    {
+      "id": "q065",
+      "category": "vague_recall",
+      "lang": "en",
+      "query": "that article about waking in the middle of the night",
+      "relevant": {
+        "d009": 2
+      }
+    },
+    {
+      "id": "q066",
+      "category": "vague_recall",
+      "lang": "ko",
+      "query": "팀장 되고 나서 코딩을 내려놨다는 글",
+      "relevant": {
+        "d096": 2
+      }
+    },
+    {
+      "id": "q067",
+      "category": "vague_recall",
+      "lang": "ko",
+      "query": "새벽에 일어나는 거 100일 해봤다는 사람 글",
+      "relevant": {
+        "d089": 2
+      }
+    },
+    {
+      "id": "q068",
+      "category": "vague_recall",
+      "lang": "en",
+      "query": "that thing about one-way doors and decisions",
+      "relevant": {
+        "d210": 2
+      },
+      "note": "제목·설명만 있는 글"
+    },
+    {
+      "id": "q069",
+      "category": "vague_recall",
+      "lang": "ko",
+      "query": "눈 안 보이는 아이랑 정원사 나오는 소설 리뷰",
+      "relevant": {
+        "d146": 2
+      }
+    },
+    {
+      "id": "q070",
+      "category": "vague_recall",
+      "lang": "en",
+      "query": "the piece about films where nothing happens for ages",
+      "relevant": {
+        "d147": 2
+      }
+    },
+    {
+      "id": "q071",
+      "category": "vague_recall",
+      "lang": "ko",
+      "query": "가계부 항목 다섯 개만 쓴다는 글",
+      "relevant": {
+        "d065": 2
+      }
+    },
+    {
+      "id": "q072",
+      "category": "vague_recall",
+      "lang": "en",
+      "query": "someone's first marathon story with the blister from new socks",
+      "relevant": {
+        "d216": 2
+      },
+      "note": "긴 글의 가운데 대목"
+    },
+    {
+      "id": "q073",
+      "category": "vague_recall",
+      "lang": "ko",
+      "query": "금요일에 배포하지 말라던 짧은 글",
+      "relevant": {
+        "d160": 2
+      }
+    },
+    {
+      "id": "q074",
+      "category": "vague_recall",
+      "lang": "en",
+      "query": "the tweet about roadmaps and things deliberately not done",
+      "relevant": {
+        "d159": 2
+      }
+    },
+    {
+      "id": "q075",
+      "category": "vague_recall",
+      "lang": "ko",
+      "query": "포르투에서 한 달 지낸 사람이 쓴 준비 글",
+      "relevant": {
+        "d213": 2
+      }
+    },
+    {
+      "id": "q076",
+      "category": "typo_spacing",
+      "lang": "ko",
+      "query": "김치찌게 끓이는법",
+      "relevant": {
+        "d011": 2,
+        "d012": 2
+      },
+      "note": "찌개→찌게, 띄어쓰기 없음"
+    },
+    {
+      "id": "q077",
+      "category": "typo_spacing",
+      "lang": "ko",
+      "query": "연말 정산 소득 공제",
+      "relevant": {
+        "d060": 2
+      },
+      "note": "붙여 쓰는 말을 띄어 씀"
+    },
+    {
+      "id": "q078",
+      "category": "typo_spacing",
+      "lang": "ko",
+      "query": "핸드 드립 커피 내리는법",
+      "relevant": {
+        "d021": 2,
+        "d022": 1
+      },
+      "note": "띄어쓰기"
+    },
+    {
+      "id": "q079",
+      "category": "typo_spacing",
+      "lang": "ko",
+      "query": "거북 목 교정운동",
+      "relevant": {
+        "d132": 2,
+        "d070": 1
+      },
+      "note": "띄어쓰기"
+    },
+    {
+      "id": "q080",
+      "category": "typo_spacing",
+      "lang": "ko",
+      "query": "전세랑월세비교",
+      "relevant": {
+        "d061": 2
+      },
+      "note": "띄어쓰기 없음"
+    },
+    {
+      "id": "q081",
+      "category": "typo_spacing",
+      "lang": "ko",
+      "query": "곰팡이제거 욕실",
+      "relevant": {
+        "d117": 2
+      },
+      "note": "띄어쓰기"
+    },
+    {
+      "id": "q082",
+      "category": "typo_spacing",
+      "lang": "ko",
+      "query": "뽀모도르 기법",
+      "relevant": {
+        "d084": 2
+      },
+      "note": "뽀모도로→뽀모도르"
+    },
+    {
+      "id": "q083",
+      "category": "typo_spacing",
+      "lang": "ko",
+      "query": "에어프라이기 통닭",
+      "relevant": {
+        "d019": 2
+      },
+      "note": "에어프라이어→에어프라이기"
+    },
+    {
+      "id": "q084",
+      "category": "typo_spacing",
+      "lang": "ko",
+      "query": "된장찌게 황금비율",
+      "relevant": {
+        "d013": 2
+      },
+      "note": "찌개→찌게, 띄어쓰기"
+    },
+    {
+      "id": "q085",
+      "category": "typo_spacing",
+      "lang": "ko",
+      "query": "수면교육 언제부터",
+      "relevant": {
+        "d112": 2
+      },
+      "note": "띄어쓰기"
+    },
+    {
+      "id": "q086",
+      "category": "mixed_language",
+      "lang": "mixed",
+      "query": "React useEffect 흔한 실수",
+      "relevant": {
+        "d034": 2
+      }
+    },
+    {
+      "id": "q087",
+      "category": "mixed_language",
+      "lang": "mixed",
+      "query": "PostgreSQL 한국어 전문 검색 n-gram",
+      "relevant": {
+        "d033": 2
+      }
+    },
+    {
+      "id": "q088",
+      "category": "mixed_language",
+      "lang": "mixed",
+      "query": "git rebase merge 차이",
+      "relevant": {
+        "d047": 2,
+        "d048": 1
+      }
+    },
+    {
+      "id": "q089",
+      "category": "mixed_language",
+      "lang": "mixed",
+      "query": "RAG 청크 크기 어떻게 나누나",
+      "relevant": {
+        "d051": 2,
+        "d050": 1
+      }
+    },
+    {
+      "id": "q090",
+      "category": "mixed_language",
+      "lang": "mixed",
+      "query": "TypeScript any unknown 차이",
+      "relevant": {
+        "d041": 2
+      }
+    },
+    {
+      "id": "q091",
+      "category": "mixed_language",
+      "lang": "mixed",
+      "query": "Railway 배포 환경 변수",
+      "relevant": {
+        "d046": 2
+      }
+    },
+    {
+      "id": "q092",
+      "category": "mixed_language",
+      "lang": "mixed",
+      "query": "ETF index fund 처음 투자",
+      "relevant": {
+        "d058": 2,
+        "d059": 2
+      }
+    },
+    {
+      "id": "q093",
+      "category": "mixed_language",
+      "lang": "mixed",
+      "query": "Docker 컨테이너 localhost 연결 거부",
+      "relevant": {
+        "d039": 2
+      }
+    },
+    {
+      "id": "q094",
+      "category": "mixed_language",
+      "lang": "mixed",
+      "query": "Wi-Fi 느릴 때 공유기 위치",
+      "relevant": {
+        "d212": 2,
+        "d211": 1
+      }
+    },
+    {
+      "id": "q095",
+      "category": "no_relevant",
+      "lang": "ko",
+      "query": "비트코인 채굴 수익성",
+      "relevant": {}
+    },
+    {
+      "id": "q096",
+      "category": "no_relevant",
+      "lang": "en",
+      "query": "how to train a puppy not to bite",
+      "relevant": {}
+    },
+    {
+      "id": "q097",
+      "category": "no_relevant",
+      "lang": "ko",
+      "query": "결혼식 축의금 얼마가 적당한가",
+      "relevant": {}
+    },
+    {
+      "id": "q098",
+      "category": "no_relevant",
+      "lang": "en",
+      "query": "best hiking trails in Patagonia",
+      "relevant": {}
+    },
+    {
+      "id": "q099",
+      "category": "no_relevant",
+      "lang": "ko",
+      "query": "0x80070057 윈도우 업데이트 오류",
+      "relevant": {}
+    },
+    {
+      "id": "q100",
+      "category": "no_relevant",
+      "lang": "ko",
+      "query": "스위프트 UI 애니메이션 튜토리얼",
+      "relevant": {}
+    }
+  ]
+}

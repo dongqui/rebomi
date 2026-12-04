@@ -56,7 +56,7 @@ function decodeCursor(cursor: string): Cursor | null {
 }
 
 /** 대소문자만 다른 단어는 같은 단어다. 같은 조건을 두 번 걸지 않는다. */
-function uniqueTerms(query: string): string[] {
+export function uniqueTerms(query: string): string[] {
   const seen = new Set<string>()
   return searchTermsOf(query).filter((term) => {
     const key = term.toLowerCase()
@@ -72,7 +72,7 @@ export type SearchDeps = {
   embedder: Embedder | null
   /** 검색어 임베딩을 기다리는 시간(ms). 없으면 `QUERY_EMBED_TIMEOUT_MS`. */
   embedTimeoutMs?: number
-  /** 의미 결과에 넣는 최소 코사인 유사도. 없으면 `SEMANTIC_MIN_SIMILARITY`. */
+  /** 의미 결과에 넣는 최소 코사인 유사도. 없으면 그 모델의 기준(`semanticMinSimilarityOf`). */
   minSimilarity?: number
   /** 의미 결과와 섞는 키워드 결과의 수. 없으면 `HYBRID_KEYWORD_WINDOW`. 테스트가 줄인다. */
   keywordWindow?: number
