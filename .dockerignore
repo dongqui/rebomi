@@ -1,0 +1,29 @@
+# apps/api/Dockerfile, apps/worker/Dockerfile 의 빌드 컨텍스트(저장소 루트)에서 뺄 것.
+# 비밀값(.env)과 빌드 산출물이 이미지에 들어가지 않게 한다.
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/.expo
+**/*.tsbuildinfo
+**/*.log
+.env
+.env.*
+!.env.example
+.git
+.github
+.vercel
+.claude
+.agents
+.codex
+.superpowers
+.mcp.json
+
+# api·워커 이미지에 필요 없는 것. 잠금 파일과 맞추려고 package.json 만 남긴다.
+docs
+docker
+apps/web/**
+apps/mobile/**
+apps/extension/**
+apps/e2e/**
+!apps/*/package.json

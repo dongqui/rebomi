@@ -15,6 +15,7 @@
     "dev:mobile": "turbo run dev --filter=@rebomi/mobile",
     "format": "prettier --write .",
     "db:migrate": "pnpm --filter @rebomi/db migrate",
+    "db:migrate:deploy": "pnpm --filter @rebomi/db migrate:deploy",
     "db:generate": "pnpm --filter @rebomi/db generate"
   },
   "devDependencies": {
