@@ -2,6 +2,9 @@ import type { Account } from '@rebomi/api-contract'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,13 +21,16 @@ import { ChevronIcon, ChevronLeftIcon } from '../ui/icons'
 import { useStrings } from '../use-strings'
 import {
   createAccountStore,
+  deleteMessage,
   displayName,
+  emailMatches,
   initialOf,
   nameMessage,
   nameProblem,
   type AccountClient,
   type AccountStore,
   type NameEdit,
+  type Removal,
 } from './account-store'
 
 type Props = {
@@ -40,7 +46,8 @@ type Props = {
  *
  * 화면을 열 때마다 계정 정보를 새로 받는다 — 웹에서 고친 이름이 이때 들어온다.
  *
- * 디자인에 있지만 아직 없는 것: 구독 관리 버튼(결제), 고객센터의 다른 줄, 계정 삭제, 버전 표기.
+ * 디자인에 있지만 아직 없는 것: 구독 관리 버튼(결제), 고객센터의 다른 줄, 버전 표기. 계정 삭제는
+ * 로그아웃 아래의 조용한 붉은 글자 버튼이고, 확인 창에 계정 이메일 입력이 더 있다 (account.md ACC-5).
  */
 export function AccountScreen({ client, onBack, onContact }: Props) {
   const theme = useTheme()
@@ -149,9 +156,189 @@ export function AccountScreen({ client, onBack, onContact }: Props) {
               void signOut()
             }}
           />
+          {/* 확인할 이메일을 알아야 하므로 계정 정보를 받은 뒤에만 있다. */}
+          {state.account !== null && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={strings.account.deleteAccount}
+              hitSlop={8}
+              onPress={store.beginDelete}
+              style={({ pressed }) => [styles.deleteButton, pressed && { opacity: 0.6 }]}
+            >
+              <Text style={[styles.deleteLabel, { color: theme.dangerText }]}>
+                {strings.account.deleteAccount}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
+
+      {state.account !== null && (
+        <DeleteDialog
+          removal={state.removal}
+          email={state.account.email}
+          store={store}
+          theme={theme}
+        />
+      )}
     </SafeAreaView>
+  )
+}
+
+/**
+ * 계정 삭제의 확인 (디자인의 Dialog `confirm` 에 계정 이메일 입력을 더했다, account.md ACC-5).
+ * 이메일을 똑같이 써야 삭제 버튼이 켜진다. 지우는 동안에는 닫히지 않는다 — 끝나면 세션이
+ * `signed-out` 이 되어 화면이 통째로 사라진다.
+ */
+function DeleteDialog({
+  removal,
+  email,
+  store,
+  theme,
+}: {
+  removal: Removal | null
+  email: string
+  store: AccountStore
+  theme: Theme
+}) {
+  const strings = useStrings()
+  const failure = deleteMessage(removal?.failure ?? null, strings)
+  const matches = removal !== null && emailMatches(removal.draft, email)
+  const deleting = removal?.deleting ?? false
+
+  return (
+    <Modal
+      visible={removal !== null}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={store.cancelDelete}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.dialogRoot}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={strings.account.cancel}
+          onPress={store.cancelDelete}
+          style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }]}
+        />
+        <View
+          accessibilityViewIsModal
+          style={[styles.dialog, { backgroundColor: theme.surfaceFloating }]}
+        >
+          <Text
+            accessibilityRole="header"
+            style={[styles.dialogTitle, { color: theme.textStrong }]}
+          >
+            {strings.account.deleteTitle}
+          </Text>
+          <Text style={[styles.dialogBody, { color: theme.textSub }]}>
+            {strings.account.deleteDesc}
+          </Text>
+
+          <Text style={[styles.label, styles.dialogLabel, { color: theme.textMuted }]}>
+            {strings.account.deleteEmailLabel}
+          </Text>
+          {/* 써야 할 이메일을 보여 준다 — 뒤의 화면은 가려져 있고, 이메일 숨기기를 쓴 계정은 외우기 어렵다. */}
+          <Text selectable style={[styles.dialogEmail, { color: theme.textSub }]}>
+            {email}
+          </Text>
+          <TextInput
+            value={removal?.draft ?? ''}
+            onChangeText={store.setDeleteDraft}
+            onSubmitEditing={() => void store.confirmDelete()}
+            accessibilityLabel={strings.account.deleteEmailLabel}
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            keyboardType="email-address"
+            returnKeyType="done"
+            enterKeyHint="done"
+            editable={!deleting}
+            selectionColor={theme.link}
+            style={[
+              styles.input,
+              {
+                color: theme.textStrong,
+                backgroundColor: theme.surface,
+                borderColor: failure !== null ? theme.dangerText : theme.border,
+              },
+            ]}
+          />
+          {failure !== null && (
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={[styles.hint, { color: theme.dangerText }]}
+            >
+              {failure}
+            </Text>
+          )}
+
+          <View style={styles.dialogButtons}>
+            <DialogButton
+              label={strings.account.cancel}
+              color={theme.textStrong}
+              disabled={deleting}
+              onPress={store.cancelDelete}
+              theme={theme}
+            />
+            <DialogButton
+              label={strings.account.deleteConfirm}
+              color={theme.dangerText}
+              disabled={!matches}
+              loading={deleting}
+              onPress={() => void store.confirmDelete()}
+              theme={theme}
+            />
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  )
+}
+
+/** 확인 창의 버튼. 둘이 폭을 나눠 갖는다 (디자인의 TDS Button L, 높이 48). */
+function DialogButton({
+  label,
+  color,
+  onPress,
+  theme,
+  loading = false,
+  disabled = false,
+}: {
+  label: string
+  color: string
+  onPress(): void
+  theme: Theme
+  loading?: boolean
+  disabled?: boolean
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      disabled={disabled || loading}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.dialogButton,
+        { backgroundColor: theme.fillWeak },
+        pressed && { opacity: 0.86 },
+        disabled && !loading && { opacity: 0.4 },
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={color} />
+      ) : (
+        <Text numberOfLines={1} style={[styles.dialogButtonLabel, { color }]}>
+          {label}
+        </Text>
+      )}
+    </Pressable>
   )
 }
 
@@ -374,4 +561,22 @@ const styles = StyleSheet.create({
   },
   rowLabel: { flex: 1, fontSize: 17, lineHeight: 24 },
   signOut: { marginTop: 32 },
+  deleteButton: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', marginTop: 12 },
+  deleteLabel: { fontSize: 15 },
+  dialogRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+  dialog: { width: '100%', maxWidth: 340, borderRadius: 24, padding: 24 },
+  dialogTitle: { fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  dialogBody: { fontSize: 15, lineHeight: 22.5, marginTop: 8 },
+  dialogLabel: { marginTop: 16 },
+  dialogEmail: { fontSize: 14, lineHeight: 19.6, marginBottom: 8 },
+  dialogButtons: { flexDirection: 'row', gap: 8, marginTop: 24 },
+  dialogButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dialogButtonLabel: { fontSize: 17, fontWeight: '600' },
 })

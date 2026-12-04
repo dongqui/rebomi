@@ -25,10 +25,24 @@ export type AppCopy = {
     plans: Record<PlanName, string>
     appearance: string
     themes: Record<Theme, string>
+    /** 내 데이터 묶음과 그 안의 내보내기 줄 (account.md ACC-4). */
+    data: string
+    exportData: string
+    exportDesc: string
+    exportFailed: string
+    exportRateLimited: string
     /** 고객센터 묶음과 그 안의 문의하기 줄. */
     support: string
     contact: string
     signOut: string
+    /** 계정 삭제와 그 확인 (디자인 RebomiAccount, account.md ACC-5). */
+    deleteAccount: string
+    deleteTitle: string
+    deleteDesc: string
+    deleteEmailLabel: string
+    deleteConfirm: string
+    deleteFailed: string
+    deleteMismatch: string
   }
   /** 문의 폼 (디자인 RebomiContact, mypage.md MY-6). */
   contact: {
@@ -263,9 +277,23 @@ const ko: AppCopy = {
     // 디자인(RebomiAccount)에 없는 묶음이다. 설정 자리의 메뉴에 있던 테마를 옮겼다.
     appearance: '화면',
     themes: { system: '시스템 설정', light: '라이트', dark: '다크' },
+    // 디자인(RebomiAccount)에 없는 묶음이다.
+    data: '내 데이터',
+    exportData: '데이터 내보내기',
+    exportDesc: '저장한 링크와 메모, 요약을 JSON 파일로 받아요.',
+    exportFailed: '내보내지 못했어요. 다시 시도해 주세요.',
+    exportRateLimited: '잠시 뒤에 다시 시도해 주세요.',
     support: '고객센터',
     contact: '문의하기',
     signOut: '로그아웃',
+    deleteAccount: '계정 삭제',
+    deleteTitle: '계정을 삭제할까요?',
+    deleteDesc: '저장한 것과 메모, 요약이 모두 영구히 삭제돼요. 되돌릴 수 없어요.',
+    // 여기부터는 디자인에 없는 문구다 — 확인 절차(계정 이메일 입력)는 account.md §4가 정했다.
+    deleteEmailLabel: '확인을 위해 계정 이메일을 입력해 주세요.',
+    deleteConfirm: '삭제하기',
+    deleteFailed: '계정을 삭제하지 못했어요. 다시 시도해 주세요.',
+    deleteMismatch: '계정의 이메일과 달라요. 다시 확인해 주세요.',
   },
   contact: {
     title: '문의하기',
@@ -505,9 +533,22 @@ const en: AppCopy = {
     plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
     appearance: 'Appearance',
     themes: { system: 'System', light: 'Light', dark: 'Dark' },
+    data: 'Your data',
+    exportData: 'Export data',
+    exportDesc: 'Download your saved links, notes and summaries as a JSON file.',
+    exportFailed: 'We couldn’t export your data. Please try again.',
+    exportRateLimited: 'Please try again in a little while.',
     support: 'Support',
     contact: 'Contact us',
     signOut: 'Sign out',
+    deleteAccount: 'Delete account',
+    deleteTitle: 'Delete your account?',
+    deleteDesc:
+      'Everything you saved, with its notes and summaries, will be deleted for good. This can’t be undone.',
+    deleteEmailLabel: 'Type your account email to confirm.',
+    deleteConfirm: 'Delete account',
+    deleteFailed: 'We couldn’t delete your account. Please try again.',
+    deleteMismatch: 'That doesn’t match your account email. Please check it.',
   },
   contact: {
     title: 'Contact us',

@@ -1,7 +1,12 @@
 'use client'
 
 import { ApiError, type ApiClient } from '@rebomi/api-client'
-import { ACCOUNT_NAME_MAX_LENGTH, ERROR_CODES, type Account } from '@rebomi/api-contract'
+import {
+  ACCOUNT_NAME_MAX_LENGTH,
+  ERROR_CODES,
+  type Account,
+  type DataExport,
+} from '@rebomi/api-contract'
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSession } from '@/auth/session'
@@ -10,8 +15,9 @@ import { useCopy } from '@/shell/locale-context'
 import type { AppCopy } from '@/shell/copy'
 import { THEMES, useTheme } from '@/theme/theme'
 import { Button } from '@/ui/buttons'
+import { ConfirmDialog } from '@/ui/confirm-dialog'
 
-type Client = Pick<ApiClient, 'getAccount' | 'updateAccountName'>
+type Client = Pick<ApiClient, 'getAccount' | 'updateAccountName' | 'exportData' | 'deleteAccount'>
 
 type Load =
   | { status: 'loading' }
@@ -65,6 +71,23 @@ const Section = ({ title, children }: { title: string; children: (id: string) =>
   )
 }
 
+/**
+ * 받은 데이터를 브라우저가 파일로 저장하게 한다. 파일 이름의 날짜는 서버가 내보낸 날이다
+ * (`GET /me/export` 의 `Content-Disposition` 과 같은 이름).
+ */
+function saveExportFile(data: DataExport): void {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+  )
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `rebomi-export-${data.exportedAt.slice(0, 10)}.json`
+  document.body.append(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
 const cardClass = 'overflow-hidden rounded-[20px] border border-line bg-surface'
 
 /**
@@ -74,7 +97,9 @@ const cardClass = 'overflow-hidden rounded-[20px] border border-line bg-surface'
  * 화면처럼 앱 틀 안에 놓는다 — 홈으로 가는 길은 틀의 내비게이션에 이미 있다.
  *
  * 디자인에 있지만 아직 없는 것: 구독 카드의 설명 줄과 버튼(결제), 고객센터 묶음의 약관·개인정보
- * 처리방침 줄, 계정 삭제, 로그인 수단 표기. 고객센터 묶음에는 문의하기 줄만 있다 (MY-6). 디자인에 없지만 있는 것: "화면" 묶음(테마) — 설정 자리의 메뉴에서 옮겼다.
+ * 처리방침 줄, 로그인 수단 표기. 계정 삭제는 디자인대로 로그아웃 옆의 조용한 붉은 글자 버튼이고,
+ * 확인 대화상자에 계정 이메일 입력이 더 있다 (account.md ACC-5). 고객센터 묶음에는 문의하기 줄만 있다 (MY-6). 디자인에 없지만 있는 것: "화면" 묶음(테마) — 설정 자리의 메뉴에서 옮겼다. "내 데이터" 묶음(데이터
+ * 내보내기, account.md ACC-4)도 디자인에 없다.
  */
 export function AccountScreen({ client }: { client: Client }) {
   const copy = useCopy()
@@ -158,6 +183,8 @@ export function AccountScreen({ client }: { client: Client }) {
 
       <Section title={copy.account.appearance}>{(id) => <ThemeCard labelledBy={id} />}</Section>
 
+      <Section title={copy.account.data}>{() => <ExportCard client={client} />}</Section>
+
       <Section title={copy.account.support}>
         {() => (
           <div className={cardClass}>
@@ -185,7 +212,7 @@ export function AccountScreen({ client }: { client: Client }) {
         )}
       </Section>
 
-      <div className="mt-8 flex">
+      <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2">
         <Button
           variant="weak"
           disabled={signingOut}
@@ -196,6 +223,8 @@ export function AccountScreen({ client }: { client: Client }) {
         >
           {copy.account.signOut}
         </Button>
+        {/* 확인할 이메일을 알아야 하므로 계정 정보를 받은 뒤에만 있다. */}
+        {load.status === 'ready' && <DeleteAccount client={client} email={load.account.email} />}
       </div>
     </div>
   )
@@ -340,6 +369,191 @@ function Identity({
         </div>
       </div>
     </div>
+  )
+}
+
+/** 확인 입력과 계정의 이메일이 같은가. 서버처럼 앞뒤 공백과 대소문자를 가리지 않는다. */
+function sameEmail(typed: string, email: string): boolean {
+  return typed.trim().toLowerCase() === email.trim().toLowerCase()
+}
+
+/**
+ * 계정 삭제 (account.md ACC-5). 조용한 붉은 글자 버튼이 확인 대화상자를 열고, 계정 이메일을
+ * 똑같이 써야 삭제 버튼이 켜진다. 바로 지워지고 되돌릴 수 없다.
+ *
+ * 성공하면 `api-client` 가 토큰을 지우고, 세션이 그것을 보고 `signed-out` 이 되어 로그인
+ * 화면으로 간다 — 여기서 따로 로그아웃하지 않는다.
+ */
+function DeleteAccount({
+  client,
+  email,
+}: {
+  client: Pick<ApiClient, 'deleteAccount'>
+  email: string
+}) {
+  const copy = useCopy()
+  const inputId = useId()
+  const failureId = useId()
+  const [typed, setTyped] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+
+  async function confirm() {
+    if (typed === null || deleting || !sameEmail(typed, email)) return
+    setDeleting(true)
+    setFailure(null)
+    try {
+      await client.deleteAccount(typed.trim())
+    } catch (error) {
+      setFailure(
+        isUnreachable(error)
+          ? copy.errors.unreachable
+          : error instanceof ApiError && error.code === ERROR_CODES.ACCOUNT_EMAIL_MISMATCH
+            ? copy.account.deleteMismatch
+            : copy.account.deleteFailed,
+      )
+      setDeleting(false)
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setTyped('')
+          setFailure(null)
+        }}
+        className="min-h-12 cursor-pointer px-1 text-[15px] text-danger hover:underline"
+      >
+        {copy.account.deleteAccount}
+      </button>
+
+      {typed !== null && (
+        <ConfirmDialog
+          title={copy.account.deleteTitle}
+          description={copy.account.deleteDesc}
+          confirmLabel={copy.account.deleteConfirm}
+          cancelLabel={copy.account.cancel}
+          confirmVariant="danger"
+          confirmDisabled={!sameEmail(typed, email)}
+          busy={deleting}
+          onCancel={() => setTyped(null)}
+          onConfirm={() => void confirm()}
+        >
+          <label
+            htmlFor={inputId}
+            className="mb-1.5 block text-sm leading-[1.4] font-semibold text-muted"
+          >
+            {copy.account.deleteEmailLabel}
+          </label>
+          {/* 써야 할 이메일을 보여 준다 — 뒤의 화면은 가려져 있고, 이메일 숨기기를 쓴 계정은 외우기 어렵다. */}
+          <p
+            data-testid="delete-email"
+            className="mb-2 text-sm leading-[1.4] [overflow-wrap:anywhere] text-sub select-text"
+          >
+            {email}
+          </p>
+          <input
+            id={inputId}
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={typed}
+            readOnly={deleting}
+            onChange={(event) => {
+              setTyped(event.target.value)
+              setFailure(null)
+            }}
+            aria-invalid={failure !== null}
+            aria-describedby={failure !== null ? failureId : undefined}
+            className={`block h-12 w-full rounded-[14px] border bg-surface px-3.5 text-[17px] text-strong ${
+              failure !== null ? 'border-danger' : 'border-line'
+            }`}
+          />
+          {failure !== null && (
+            <p
+              id={failureId}
+              role="alert"
+              className="mt-1.5 text-[13px] leading-normal text-danger"
+            >
+              {failure}
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
+    </>
+  )
+}
+
+/**
+ * 데이터 내보내기 (account.md ACC-4). 누르면 서버에서 받아 JSON 파일로 내려받는다. 요금제와
+ * 무관하다.
+ */
+function ExportCard({ client }: { client: Pick<ApiClient, 'exportData'> }) {
+  const copy = useCopy()
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+
+  async function download() {
+    if (busy) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      saveExportFile(await client.exportData())
+    } catch (error) {
+      setFailure(
+        isUnreachable(error)
+          ? copy.errors.unreachable
+          : error instanceof ApiError && error.code === ERROR_CODES.RATE_LIMITED
+            ? copy.account.exportRateLimited
+            : copy.account.exportFailed,
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <div className={cardClass}>
+        <button
+          type="button"
+          disabled={busy}
+          aria-busy={busy}
+          onClick={() => void download()}
+          className="flex min-h-16 w-full cursor-pointer items-center justify-between gap-3 px-5 py-3 text-left text-strong transition-[background-color,opacity] duration-[120ms] hover:bg-fill disabled:cursor-default disabled:opacity-50"
+        >
+          <span className="min-w-0">
+            <span className="block">{copy.account.exportData}</span>
+            <span className="block text-sm leading-[1.4] text-muted">
+              {copy.account.exportDesc}
+            </span>
+          </span>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="flex-none text-muted"
+          >
+            <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+          </svg>
+        </button>
+      </div>
+      {failure && (
+        <p role="alert" className="mt-2 text-sm leading-normal text-danger">
+          {failure}
+        </p>
+      )}
+    </>
   )
 }
 

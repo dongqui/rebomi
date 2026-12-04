@@ -18,18 +18,16 @@ import {
   useRefreshToken,
 } from '../auth/accounts.js'
 import { InvalidProviderTokenError } from '../auth/providers.js'
+import * as refreshCookie from '../auth/refresh-cookie.js'
 import {
   ACCESS_TOKEN_TTL_SECONDS,
-  REFRESH_TOKEN_TTL_SECONDS,
   hashRefreshToken,
   newRefreshToken,
   signAccessToken,
 } from '../auth/tokens.js'
 import { errorBody } from '../errors.js'
 
-/** 웹의 갱신 토큰 쿠키. 스크립트가 읽을 수 없고(`HttpOnly`) `/auth` 경로에만 실린다. */
-const REFRESH_COOKIE = 'rebomi_refresh'
-const COOKIE_PATH = '/auth'
+const { REFRESH_COOKIE } = refreshCookie
 
 /**
  * 성공 응답만 계약의 JSON 스키마로 직렬화한다. 에러 응답은 `errorBody` 한 모양이다.
@@ -54,23 +52,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   const { db, auth } = deps
   const now = (): Date => auth.now?.() ?? new Date()
 
-  const cookieOptions = {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: COOKIE_PATH,
-    secure: auth.secureCookies,
-  } as const
+  const setRefreshCookie = (reply: FastifyReply, token: string): void =>
+    refreshCookie.setRefreshCookie(reply, token, auth.secureCookies)
 
-  const setRefreshCookie = (reply: FastifyReply, token: string): void => {
-    void reply.setCookie(REFRESH_COOKIE, token, {
-      ...cookieOptions,
-      maxAge: REFRESH_TOKEN_TTL_SECONDS,
-    })
-  }
-
-  const clearRefreshCookie = (reply: FastifyReply): void => {
-    void reply.setCookie(REFRESH_COOKIE, '', { ...cookieOptions, maxAge: 0 })
-  }
+  const clearRefreshCookie = (reply: FastifyReply): void =>
+    refreshCookie.clearRefreshCookie(reply, auth.secureCookies)
 
   /**
    * 본문의 갱신 토큰이 먼저고, 없으면 쿠키를 본다.

@@ -4,7 +4,9 @@ import { stringsFor } from '../strings'
 import { errorBody, fakeApp, loggedIn, type FakeRequest, type FakeResponse } from '../test/fake-api'
 import {
   createAccountStore,
+  deleteMessage,
   displayName,
+  emailMatches,
   initialOf,
   nameMessage,
   nameProblem,
@@ -369,5 +371,186 @@ describe('로그아웃', () => {
     expect(session.getStatus()).toBe('signed-out')
     expect(storage.value).toBeNull()
     expect(all.some((request) => request.path === '/auth/logout')).toBe(true)
+  })
+})
+
+describe('계정 삭제 (ACC-5)', () => {
+  const deletes = (all: FakeRequest[]) => all.filter((request) => request.path === '/me/delete')
+
+  /** `/me/delete` 는 `respond` 가, 나머지 `/me` 는 계정 정보가 답한다. */
+  const withDelete = (respond: () => FakeResponse) =>
+    loaded((request) => (request.path === '/me/delete' ? respond() : ok(account())))
+
+  const deleting = (store: AccountStore) =>
+    vi.waitFor(() => {
+      if (store.getState().removal?.deleting) throw new Error('아직 지우는 중')
+    })
+
+  it('확인 입력은 계정의 이메일과 같아야 한다 — 앞뒤 공백과 대소문자는 가리지 않는다', () => {
+    expect(emailMatches('user@example.com', 'user@example.com')).toBe(true)
+    expect(emailMatches('  User@Example.COM ', 'user@example.com')).toBe(true)
+    expect(emailMatches('user@example.co', 'user@example.com')).toBe(false)
+    expect(emailMatches('other@example.com', 'user@example.com')).toBe(false)
+    expect(emailMatches('', 'user@example.com')).toBe(false)
+  })
+
+  it('계정 정보를 받기 전에는 삭제 확인을 열 수 없다 — 확인할 이메일을 모른다', async () => {
+    const { store } = await setup(() => ({ status: 500, body: errorBody('INTERNAL') }))
+    store.start()
+    await settled(store)
+
+    store.beginDelete()
+
+    expect(store.getState().removal).toBeNull()
+  })
+
+  it('확인을 열면 입력이 비어 있고, 닫으면 아무것도 보내지 않는다. 다시 열면 또 비어 있다', async () => {
+    const { store, all, session } = await withDelete(() => ({ status: 204 }))
+
+    store.beginDelete()
+    expect(store.getState().removal).toEqual({ draft: '', deleting: false, failure: null })
+    store.setDeleteDraft('user@example.com')
+    store.cancelDelete()
+
+    expect(store.getState().removal).toBeNull()
+    store.beginDelete()
+    expect(store.getState().removal?.draft).toBe('')
+    expect(deletes(all)).toHaveLength(0)
+    expect(session.getStatus()).toBe('signed-in')
+  })
+
+  it('이메일이 맞지 않으면 서버에 보내지 않는다', async () => {
+    const { store, all, session } = await withDelete(() => ({ status: 204 }))
+    store.beginDelete()
+    store.setDeleteDraft('other@example.com')
+
+    await store.confirmDelete()
+
+    expect(deletes(all)).toHaveLength(0)
+    expect(store.getState().removal).toMatchObject({ deleting: false, failure: null })
+    expect(session.getStatus()).toBe('signed-in')
+  })
+
+  it('이메일이 맞으면 서버에 확인 이메일을 보내 지우고, 세션이 끝나 기기의 토큰이 지워진다', async () => {
+    const { store, all, session, storage } = await withDelete(() => ({ status: 204 }))
+    expect(storage.value).not.toBeNull()
+    store.beginDelete()
+    store.setDeleteDraft('  User@example.com ')
+
+    await store.confirmDelete()
+
+    expect(deletes(all)).toHaveLength(1)
+    expect(deletes(all)[0]).toMatchObject({ method: 'POST', body: { email: 'User@example.com' } })
+    expect(session.getStatus()).toBe('signed-out')
+    expect(storage.value).toBeNull()
+    // 지운 계정의 세션을 서버에서 따로 끝낼 것은 없다.
+    expect(all.some((request) => request.path === '/auth/logout')).toBe(false)
+  })
+
+  it('지우는 동안에는 다시 보내지 않고, 입력을 바꾸거나 닫을 수도 없다', async () => {
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const context = await loaded((request) =>
+      request.path === '/me/delete' ? { status: 204 } : ok(account()),
+    )
+    const { store, all } = context
+    // 응답을 붙들어 둔다.
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+      const response = await realFetch(...args)
+      await gate
+      return response
+    })
+    store.beginDelete()
+    store.setDeleteDraft('user@example.com')
+
+    const first = store.confirmDelete()
+    expect(store.getState().removal).toMatchObject({ deleting: true })
+    await store.confirmDelete()
+    store.setDeleteDraft('바꾼 값')
+    store.cancelDelete()
+    expect(store.getState().removal).toMatchObject({ draft: 'user@example.com', deleting: true })
+
+    release?.()
+    await first
+    expect(deletes(all)).toHaveLength(1)
+  })
+
+  it('서버가 이메일이 다르다고 하면 이유를 남기고 확인과 입력을 그대로 둔다', async () => {
+    const { store, session, storage } = await withDelete(() => ({
+      status: 400,
+      body: errorBody('ACCOUNT_EMAIL_MISMATCH'),
+    }))
+    store.beginDelete()
+    store.setDeleteDraft('user@example.com')
+
+    await store.confirmDelete()
+    await deleting(store)
+
+    expect(store.getState().removal).toEqual({
+      draft: 'user@example.com',
+      deleting: false,
+      failure: 'mismatch',
+    })
+    expect(session.getStatus()).toBe('signed-in')
+    expect(storage.value).not.toBeNull()
+  })
+
+  it('서버에 닿지 못했을 때와 그 밖의 실패를 구분하고, 다시 하면 지운다', async () => {
+    let response: FakeResponse = 'offline'
+    const { store, all, session } = await withDelete(() => response)
+    store.beginDelete()
+    store.setDeleteDraft('user@example.com')
+
+    await store.confirmDelete()
+    expect(store.getState().removal?.failure).toBe('unreachable')
+
+    response = { status: 500, body: errorBody('INTERNAL') }
+    await store.confirmDelete()
+    expect(store.getState().removal?.failure).toBe('failed')
+    expect(session.getStatus()).toBe('signed-in')
+
+    response = { status: 204 }
+    await store.confirmDelete()
+    expect(deletes(all)).toHaveLength(3)
+    expect(session.getStatus()).toBe('signed-out')
+  })
+
+  it('입력을 고치면 실패 이유가 지워진다', async () => {
+    const { store } = await withDelete(() => ({ status: 500, body: errorBody('INTERNAL') }))
+    store.beginDelete()
+    store.setDeleteDraft('user@example.com')
+    await store.confirmDelete()
+    expect(store.getState().removal?.failure).toBe('failed')
+
+    store.setDeleteDraft('user@example.co')
+
+    expect(store.getState().removal).toMatchObject({ draft: 'user@example.co', failure: null })
+  })
+
+  it('실패 이유마다 문구가 다르다', () => {
+    const ko = stringsFor('ko')
+    expect(deleteMessage('mismatch', ko)).toBe('계정의 이메일과 달라요. 다시 확인해 주세요.')
+    expect(deleteMessage('unreachable', ko)).toBe(ko.unreachable)
+    expect(deleteMessage('failed', ko)).toBe('계정을 삭제하지 못했어요. 다시 시도해 주세요.')
+    expect(deleteMessage(null, ko)).toBeNull()
+  })
+
+  it('문구는 한국어와 영어가 있다', () => {
+    expect(stringsFor('ko').account).toMatchObject({
+      deleteAccount: '계정 삭제',
+      deleteTitle: '계정을 삭제할까요?',
+      deleteDesc: '저장한 것과 메모, 요약이 모두 영구히 삭제돼요. 되돌릴 수 없어요.',
+      deleteEmailLabel: '확인을 위해 계정 이메일을 입력해 주세요.',
+      deleteConfirm: '삭제하기',
+    })
+    expect(stringsFor('en').account).toMatchObject({
+      deleteAccount: 'Delete account',
+      deleteTitle: 'Delete your account?',
+      deleteDesc:
+        'Everything you saved, with its notes and summaries, will be deleted for good. This can’t be undone.',
+      deleteEmailLabel: 'Type your account email to confirm.',
+      deleteConfirm: 'Delete account',
+    })
   })
 })

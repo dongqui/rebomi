@@ -53,6 +53,15 @@ const ko = {
     supportTitle: '고객센터',
     contact: '문의하기',
     plans: { free: '무료', trial: '체험', paid: '유료' } as Record<PlanName, string>,
+    // 계정 삭제와 그 확인 (디자인 RebomiAccount, account.md ACC-5).
+    deleteAccount: '계정 삭제',
+    deleteTitle: '계정을 삭제할까요?',
+    deleteDesc: '저장한 것과 메모, 요약이 모두 영구히 삭제돼요. 되돌릴 수 없어요.',
+    // 여기부터는 디자인에 없는 문구다 — 확인 절차(계정 이메일 입력)는 account.md §4가 정했다.
+    deleteEmailLabel: '확인을 위해 계정 이메일을 입력해 주세요.',
+    deleteConfirm: '삭제하기',
+    deleteFailed: '계정을 삭제하지 못했어요. 다시 시도해 주세요.',
+    deleteMismatch: '계정의 이메일과 달라요. 다시 확인해 주세요.',
   },
   // 문의 폼 (디자인 RebomiContact의 앱 화면, mypage.md MY-6).
   contact: {
@@ -309,6 +318,14 @@ const en: Strings = {
     supportTitle: 'Support',
     contact: 'Contact us',
     plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
+    deleteAccount: 'Delete account',
+    deleteTitle: 'Delete your account?',
+    deleteDesc:
+      'Everything you saved, with its notes and summaries, will be deleted for good. This can’t be undone.',
+    deleteEmailLabel: 'Type your account email to confirm.',
+    deleteConfirm: 'Delete account',
+    deleteFailed: 'We couldn’t delete your account. Please try again.',
+    deleteMismatch: 'That doesn’t match your account email. Please check it.',
   },
   contact: {
     title: 'Contact us',
