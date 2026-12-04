@@ -14,7 +14,7 @@ import { useSession } from '../auth/session'
 import { useTheme, type Theme } from '../theme'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
-import { ChevronLeftIcon } from '../ui/icons'
+import { ChevronIcon, ChevronLeftIcon } from '../ui/icons'
 import { useStrings } from '../use-strings'
 import {
   createAccountStore,
@@ -31,16 +31,18 @@ type Props = {
   client: AccountClient
   /** 앞 화면으로 돌아간다. */
   onBack(): void
+  /** 문의 폼을 연다. */
+  onContact(): void
 }
 
 /**
- * 마이페이지 (디자인 RebomiAccount의 앱 화면, mypage.md MY-1~5, MY-7).
+ * 마이페이지 (디자인 RebomiAccount의 앱 화면, mypage.md MY-1~7).
  *
  * 화면을 열 때마다 계정 정보를 새로 받는다 — 웹에서 고친 이름이 이때 들어온다.
  *
- * 디자인에 있지만 아직 없는 것: 구독 관리 버튼(결제), 고객센터 묶음(#58), 계정 삭제, 버전 표기.
+ * 디자인에 있지만 아직 없는 것: 구독 관리 버튼(결제), 고객센터의 다른 줄, 계정 삭제, 버전 표기.
  */
-export function AccountScreen({ client, onBack }: Props) {
+export function AccountScreen({ client, onBack, onContact }: Props) {
   const theme = useTheme()
   const strings = useStrings()
   const { signOut } = useSession()
@@ -116,7 +118,26 @@ export function AccountScreen({ client, onBack }: Props) {
           </>
         )}
 
-        {/* 계정 정보를 받지 못했어도 로그아웃은 할 수 있다. */}
+        {/* 계정 정보를 받지 못했어도 문의와 로그아웃은 할 수 있다. */}
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.textMuted }]}>
+          {strings.account.supportTitle}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={strings.account.contact}
+          onPress={onContact}
+          style={({ pressed }) => [
+            styles.row,
+            { borderColor: theme.border, backgroundColor: theme.surface },
+            pressed && { opacity: 0.86 },
+          ]}
+        >
+          <Text style={[styles.rowLabel, { color: theme.textStrong }]}>
+            {strings.account.contact}
+          </Text>
+          <ChevronIcon color={theme.textMuted} size={20} />
+        </Pressable>
+
         <View style={styles.signOut}>
           <Button
             label={strings.signOut}
@@ -342,5 +363,15 @@ const styles = StyleSheet.create({
   },
   card: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 18 },
   plan: { fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  row: {
+    minHeight: 64,
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  rowLabel: { flex: 1, fontSize: 17, lineHeight: 24 },
   signOut: { marginTop: 32 },
 })

@@ -22,6 +22,10 @@ export type ContentProcessDeps = {
    * 경로만 보는 테스트를 위한 것이고, 운영(`main.ts`)은 항상 넘긴다.
    */
   enqueueSummary?: (contentId: string) => Promise<void>
+  /**
+   * 임베딩 잡을 넣는다 (search.md SRCH-2). 없으면 넣지 않는다 — 운영(`main.ts`)은 항상 넘긴다.
+   */
+  enqueueEmbedding?: (contentId: string) => Promise<void>
   /** 지금 시각. 링크 생존 확인의 첫 관찰 시각으로 쓴다. */
   now?: () => Date
   log: (message: string, context?: unknown) => void
@@ -56,6 +60,12 @@ export type ContentProcessHandler = (
  * 처리가 끝났을 때 글(본문·공유 텍스트)이 있으면 요약 잡을 넣는다. 처리는 끝났는데 요약
  * 잡을 넣지 못한 경우(다시 온 잡)에도 넣는다 — 요약 잡은 이미 끝난 요약을 건너뛴다.
  *
+ * 처리가 어떻게 끝났든(본문이 없거나 가져오지 못했어도) 임베딩 잡을 넣는다 — 본문이 없으면
+ * 제목·설명으로 임베딩한다. 요약을 기다리지 않는다. 무엇을 임베딩할지, 할지 말지(요금제,
+ * 휴지통, 링크 소멸)는 임베딩 잡이 정한다. 임베딩 잡은 `embedding_status` 가 `pending` 인
+ * 콘텐츠만 처리하므로, 처리를 마치며 그 상태를 `pending` 으로 둔다(다시 처리한 콘텐츠는 다시
+ * 임베딩된다).
+ *
  * YouTube 영상은 글이 없어도 요약 잡을 넣는다 — 요약 잡이 영상 주소로 요약한다
  * (summary.md SUM-8). 서버가 뽑은 YouTube 페이지의 글은 영상의 내용이 아니므로 본문으로
  * 저장하지 않는다. 페이지를 가져오지 못해도 사라진 것이 아니면 요약은 해 본다.
@@ -63,6 +73,7 @@ export type ContentProcessHandler = (
 export function createContentProcessHandler(deps: ContentProcessDeps): ContentProcessHandler {
   const { db, fetchPage, log } = deps
   const enqueueSummary = deps.enqueueSummary ?? (() => Promise.resolve())
+  const enqueueEmbedding = deps.enqueueEmbedding ?? (() => Promise.resolve())
   const now = deps.now ?? (() => new Date())
 
   /** 처리 중인 행만 고친다. 이미 끝난 행을 늦게 온 잡이 덮어쓰지 않게 한다. */
@@ -136,6 +147,8 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
     await db.transaction(async (tx) => {
       const base = {
         metadataStatus: 'done' as const,
+        // 제목·설명·본문이 채워졌다. 임베딩을 (다시) 만든다.
+        embeddingStatus: 'pending' as const,
         // 저장한 쪽(확장·모바일)이 먼저 채운 값이 있으면 그것을 둔다.
         title: sql`coalesce(${contents.title}, ${page.title})`,
         description: sql`coalesce(${contents.description}, ${page.description})`,
@@ -186,6 +199,7 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
         metadataStatus: contents.metadataStatus,
         extractionLevel: contents.extractionLevel,
         summaryStatus: contents.summaryStatus,
+        embeddingStatus: contents.embeddingStatus,
       })
       .from(contents)
       .where(eq(contents.id, contentId))
@@ -205,6 +219,14 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
       ) {
         await enqueueSummary(contentId)
       }
+      // 임베딩 잡도 같다. 처리 중에 지난 시도가 죽었으면 넣지 못했을 수 있다.
+      if (
+        content &&
+        content.metadataStatus !== 'pending' &&
+        content.embeddingStatus === 'pending'
+      ) {
+        await enqueueEmbedding(contentId)
+      }
       log('worker: content-process skipped', { contentId, found: Boolean(content) })
       return
     }
@@ -214,6 +236,7 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
     if (content.extractionLevel === 'full') {
       await markCaptured(contentId)
       await enqueueSummary(contentId)
+      await enqueueEmbedding(contentId)
       log('worker: content-process done', { contentId, hasBody: true, fetched: false })
       return
     }
@@ -244,6 +267,8 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
       await markFailed(contentId, summarize)
       if (gone) await startLinkWatch(contentId)
       if (summarize) await enqueueSummary(contentId)
+      // 페이지를 가져오지 못해도 저장한 쪽이 보낸 제목·설명·공유 텍스트가 있을 수 있다.
+      await enqueueEmbedding(contentId)
       log('worker: content-process failed', context)
       return
     }
@@ -252,6 +277,7 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
     await markDone(contentId, extracted, keepText, video)
     const hasBody = keepText || (!video && extracted.bodyText !== null)
     if (hasBody || video) await enqueueSummary(contentId)
+    await enqueueEmbedding(contentId)
     log('worker: content-process done', { contentId, hasBody, video })
   }
 }

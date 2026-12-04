@@ -25,7 +25,30 @@ export type AppCopy = {
     plans: Record<PlanName, string>
     appearance: string
     themes: Record<Theme, string>
+    /** 고객센터 묶음과 그 안의 문의하기 줄. */
+    support: string
+    contact: string
     signOut: string
+  }
+  /** 문의 폼 (디자인 RebomiContact, mypage.md MY-6). */
+  contact: {
+    title: string
+    back: string
+    sub: string
+    replyNote: string
+    label: string
+    /** 길이 안내. 넘으면 같은 말이 붉게 보인다. */
+    hint: string
+    /** 글자 수 표기 (`12 / 2,000`). */
+    count: (length: number, max: number) => string
+    send: string
+    sending: string
+    empty: string
+    rateLimited: string
+    failed: string
+    sentTitle: string
+    sentDesc: string
+    again: string
   }
   home: {
     recent: string
@@ -216,6 +239,9 @@ export type AppCopy = {
   }
 }
 
+/** 천 단위 쉼표. 두 언어가 같은 표기를 쓴다 (`2,000`). */
+const formatCount = (value: number) => value.toLocaleString('en-US')
+
 const ko: AppCopy = {
   nav: { label: '주요 메뉴', home: '홈', search: '검색', library: '보관함', account: '마이페이지' },
   saveLink: '링크 저장',
@@ -237,7 +263,27 @@ const ko: AppCopy = {
     // 디자인(RebomiAccount)에 없는 묶음이다. 설정 자리의 메뉴에 있던 테마를 옮겼다.
     appearance: '화면',
     themes: { system: '시스템 설정', light: '라이트', dark: '다크' },
+    support: '고객센터',
+    contact: '문의하기',
     signOut: '로그아웃',
+  },
+  contact: {
+    title: '문의하기',
+    back: '마이페이지로',
+    sub: '불편한 점이나 궁금한 점을 알려 주세요.',
+    replyNote: '답은 계정 이메일로 드려요.',
+    label: '문의 내용',
+    hint: '2,000자까지 쓸 수 있어요.',
+    count: (length, max) => `${formatCount(length)} / ${formatCount(max)}`,
+    send: '보내기',
+    sending: '보내는 중이에요',
+    // 서버가 빈 문의를 거부했을 때만 보인다 — 화면에서는 보내기 버튼이 꺼져 있다.
+    empty: '문의 내용을 입력해 주세요.',
+    rateLimited: '잠시 뒤에 다시 보내 주세요.',
+    failed: '보내지 못했어요. 다시 시도해 주세요.',
+    sentTitle: '문의를 보냈어요',
+    sentDesc: '계정 이메일로 답해 드릴게요.',
+    again: '다른 문의 쓰기',
   },
   home: {
     recent: '최근 저장',
@@ -459,7 +505,26 @@ const en: AppCopy = {
     plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
     appearance: 'Appearance',
     themes: { system: 'System', light: 'Light', dark: 'Dark' },
+    support: 'Support',
+    contact: 'Contact us',
     signOut: 'Sign out',
+  },
+  contact: {
+    title: 'Contact us',
+    back: 'Back to account',
+    sub: 'Tell us what went wrong or what you’d like to know.',
+    replyNote: 'We’ll reply to your account email.',
+    label: 'Your message',
+    hint: 'Up to 2,000 characters.',
+    count: (length, max) => `${formatCount(length)} / ${formatCount(max)}`,
+    send: 'Send',
+    sending: 'Sending',
+    empty: 'Enter a message.',
+    rateLimited: 'Please try again in a little while.',
+    failed: 'Couldn’t send. Please try again.',
+    sentTitle: 'Message sent',
+    sentDesc: 'We’ll reply to your account email.',
+    again: 'Write another',
   },
   home: {
     recent: 'Recently saved',

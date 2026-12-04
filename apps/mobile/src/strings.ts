@@ -1,7 +1,7 @@
 import type { ExtractionLevel, PlanName } from '@rebomi/api-contract'
 
 /**
- * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈·검색과 탭은 RebomiMobile, 마이페이지는 RebomiAccount의 것이다.
+ * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈·검색과 탭은 RebomiMobile, 마이페이지는 RebomiAccount, 문의 폼은 RebomiContact의 것이다.
  * 기기 언어가 한국어면 한국어, 아니면 영어.
  *
  * 웹(`apps/web/src/shell/copy.ts`)과 같은 뜻의 문구는 같은 말로 맞춘다. 두 곳이 문구를
@@ -40,7 +40,25 @@ const ko = {
     saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
     subTitle: '구독',
     // 디자인에는 '무료'만 있다. 나머지는 mypage.md MY-5의 이름이다.
+    supportTitle: '고객센터',
+    contact: '문의하기',
     plans: { free: '무료', trial: '체험', paid: '유료' } as Record<PlanName, string>,
+  },
+  // 문의 폼 (디자인 RebomiContact의 앱 화면, mypage.md MY-6).
+  contact: {
+    title: '문의하기',
+    sub: '불편한 점이나 궁금한 점을 알려 주세요.',
+    replyNote: '답은 계정 이메일로 드려요.',
+    label: '문의 내용',
+    hint: '2,000자까지 쓸 수 있어요.',
+    send: '보내기',
+    empty: '문의 내용을 입력해 주세요.',
+    rateLimited: '잠시 뒤에 다시 보내 주세요.',
+    failed: '보내지 못했어요. 다시 시도해 주세요.',
+    sentTitle: '문의를 보냈어요',
+    sentDesc: '계정 이메일로 답해 드릴게요.',
+    backToAccount: '마이페이지로',
+    writeAnother: '다른 문의 쓰기',
   },
   home: {
     recent: '최근 저장',
@@ -229,7 +247,24 @@ const en: Strings = {
     nameEmpty: 'Enter a name.',
     saveFailed: 'We couldn’t save that. Please try again.',
     subTitle: 'Subscription',
+    supportTitle: 'Support',
+    contact: 'Contact us',
     plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
+  },
+  contact: {
+    title: 'Contact us',
+    sub: 'Tell us what went wrong or what you’d like to know.',
+    replyNote: 'We’ll reply to your account email.',
+    label: 'Your message',
+    hint: 'Up to 2,000 characters.',
+    send: 'Send',
+    empty: 'Enter your message.',
+    rateLimited: 'Please try again in a little while.',
+    failed: 'Couldn’t send. Please try again.',
+    sentTitle: 'Message sent',
+    sentDesc: 'We’ll reply to your account email.',
+    backToAccount: 'Back to account',
+    writeAnother: 'Write another',
   },
   home: {
     recent: 'Recently saved',

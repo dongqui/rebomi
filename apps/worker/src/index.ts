@@ -1,13 +1,16 @@
 import {
+  CONTENT_EMBED_RETRY,
   CONTENT_PROCESS_RETRY,
   CONTENT_SUMMARIZE_RETRY,
   QUEUES,
+  type ContentEmbedPayload,
   type ContentProcessPayload,
   type ContentSummarizePayload,
 } from '@rebomi/core'
 // pg-boss 12는 순수 ESM이고 default export가 없다.
 import { PgBoss, type JobWithMetadata } from 'pg-boss'
 import type { AiBacklogHandler } from './jobs/ai-backlog.js'
+import type { ContentEmbedHandler } from './jobs/content-embed.js'
 import type { ContentProcessHandler } from './jobs/content-process.js'
 import type { ContentSummarizeHandler } from './jobs/content-summarize.js'
 import type { InquiryRetentionHandler } from './jobs/inquiry-retention.js'
@@ -40,6 +43,20 @@ export {
   type Summarizer,
 } from './summarizer/types.js'
 export { createGeminiSummarizer, DEFAULT_GEMINI_MODEL } from './summarizer/gemini.js'
+export {
+  createContentEmbedHandler,
+  type ContentEmbedDeps,
+  type ContentEmbedHandler,
+} from './jobs/content-embed.js'
+export { EmbedderError, type EmbedKind, type EmbedResult, type Embedder } from './embedder/types.js'
+export { createFakeEmbedder, fakeVectorOf, type FakeEmbedder } from './embedder/fake.js'
+export { createGeminiEmbedder, DEFAULT_GEMINI_EMBEDDING_MODEL } from './embedder/gemini.js'
+export { createBgeM3Embedder, DEFAULT_BGE_M3_MODEL } from './embedder/bge-m3.js'
+export {
+  embedderFromEnv,
+  EMBEDDING_PROVIDERS,
+  type EmbeddingProvider,
+} from './embedder/from-env.js'
 export { fetchPage, FetchPageError, type FetchedPage } from './fetch-page.js'
 export {
   createResurfacingRoundsHandler,
@@ -88,6 +105,15 @@ export type StartWorkerOptions = {
   contentSummarize?: {
     handler?: ContentSummarizeHandler
     /** 기본은 `QUEUES.CONTENT_SUMMARIZE`. */
+    queue?: string
+  }
+  /**
+   * 임베딩 큐. `handler` 가 없으면 큐만 만들고 소비하지 않는다 — 임베딩 제공자를 정하지 않은
+   * 환경에서 잡이 쌓여 있다가 설정이 생기면 처리된다. 통째로 넘기지 않으면 큐도 만들지 않는다.
+   */
+  contentEmbed?: {
+    handler?: ContentEmbedHandler
+    /** 기본은 `QUEUES.CONTENT_EMBED`. */
     queue?: string
   }
   /**
@@ -172,6 +198,8 @@ export type Worker = {
     payload: ContentSummarizePayload,
     retry?: RetryOptions,
   ): Promise<string | null>
+  /** 임베딩 잡을 넣는다. 콘텐츠 처리 잡이 끝날 때와 `ai-backlog` 잡이 이것으로 넣는다. */
+  sendContentEmbed(payload: ContentEmbedPayload, retry?: RetryOptions): Promise<string | null>
   /** AI 대기 콘텐츠를 다시 보는 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
   sendAiBacklog(): Promise<string | null>
   /** 재노출 회차 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
@@ -272,6 +300,39 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
             } catch (error) {
               log('worker: job failed', {
                 queue: contentSummarizeQueue,
+                jobId: job.id,
+                // 오류 객체를 통째로 적지 않는다 — 요청(키, 글)이 딸려 나올 수 있다.
+                error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+              })
+              throw error
+            }
+          }
+        },
+      )
+    }
+  }
+
+  const contentEmbedQueue = options.contentEmbed
+    ? (options.contentEmbed.queue ?? QUEUES.CONTENT_EMBED)
+    : null
+  if (options.contentEmbed && contentEmbedQueue) {
+    await boss.createQueue(contentEmbedQueue)
+
+    const handleEmbed = options.contentEmbed.handler
+    if (handleEmbed) {
+      await boss.work(
+        contentEmbedQueue,
+        { pollingIntervalSeconds: 1, batchSize: 1, includeMetadata: true },
+        async (jobs: JobWithMetadata<ContentEmbedPayload>[]) => {
+          for (const job of jobs) {
+            try {
+              await handleEmbed(job.data, {
+                retryCount: job.retryCount,
+                isLast: job.retryCount >= job.retryLimit,
+              })
+            } catch (error) {
+              log('worker: job failed', {
+                queue: contentEmbedQueue,
                 jobId: job.id,
                 // 오류 객체를 통째로 적지 않는다 — 요청(키, 글)이 딸려 나올 수 있다.
                 error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
@@ -414,6 +475,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (!contentSummarizeQueue) throw new Error('요약 큐가 없는 워커입니다')
       return boss.send(contentSummarizeQueue, payload, { ...CONTENT_SUMMARIZE_RETRY, ...retry })
     },
+    sendContentEmbed: (payload, retry) => {
+      if (!contentEmbedQueue) throw new Error('임베딩 큐가 없는 워커입니다')
+      return boss.send(contentEmbedQueue, payload, { ...CONTENT_EMBED_RETRY, ...retry })
+    },
     sendAiBacklog: () => {
       if (!aiBacklogQueue) throw new Error('AI 대기 큐를 소비하지 않는 워커입니다')
       return boss.send(aiBacklogQueue, {})
@@ -432,6 +497,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       await boss.deleteQueue(queue)
       if (contentProcessQueue) await boss.deleteQueue(contentProcessQueue)
       if (contentSummarizeQueue) await boss.deleteQueue(contentSummarizeQueue)
+      if (contentEmbedQueue) await boss.deleteQueue(contentEmbedQueue)
       if (aiBacklogQueue) {
         await boss.unschedule(aiBacklogQueue).catch(() => {})
         await boss.deleteQueue(aiBacklogQueue)

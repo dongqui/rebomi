@@ -13,6 +13,15 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   /** 요약 모델. 없으면 기본 모델을 쓴다. */
   SUMMARY_MODEL: z.string().optional(),
+  /**
+   * 임베딩 제공자: `gemini` / `bge-m3`. 없거나 그 제공자에 필요한 값(`GEMINI_API_KEY`,
+   * `BGE_M3_URL`)이 없으면 워커는 뜨지만 임베딩을 만들지 않는다 — 임베딩 잡은 큐에 쌓인다.
+   */
+  EMBEDDING_PROVIDER: z.string().optional(),
+  /** 임베딩 모델. 없으면 제공자의 기본 모델을 쓴다. */
+  EMBEDDING_MODEL: z.string().optional(),
+  /** bge-m3 임베딩 서버의 주소 (`docker/compose.yml` 의 `embeddings` 프로필). */
+  BGE_M3_URL: z.string().optional(),
 })
 
 export type Env = z.infer<typeof schema>
