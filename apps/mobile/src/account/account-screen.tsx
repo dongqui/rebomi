@@ -39,6 +39,8 @@ type Props = {
   onBack(): void
   /** 문의 폼을 연다. */
   onContact(): void
+  /** 재노출 설정을 연다. */
+  onResurfacingSettings(): void
 }
 
 /**
@@ -48,8 +50,10 @@ type Props = {
  *
  * 디자인에 있지만 아직 없는 것: 구독 관리 버튼(결제), 고객센터의 다른 줄, 버전 표기. 계정 삭제는
  * 로그아웃 아래의 조용한 붉은 글자 버튼이고, 확인 창에 계정 이메일 입력이 더 있다 (account.md ACC-5).
+ * "재노출" 묶음의 재노출 설정 줄은 디자인(RebomiAccount)에 없다 — 재노출 설정(RebomiSettings)이
+ * 마이페이지에서 들어온다고 적어 둔 것을 따랐다.
  */
-export function AccountScreen({ client, onBack, onContact }: Props) {
+export function AccountScreen({ client, onBack, onContact, onResurfacingSettings }: Props) {
   const theme = useTheme()
   const strings = useStrings()
   const { signOut } = useSession()
@@ -125,25 +129,20 @@ export function AccountScreen({ client, onBack, onContact }: Props) {
           </>
         )}
 
-        {/* 계정 정보를 받지 못했어도 문의와 로그아웃은 할 수 있다. */}
+        {/* 계정 정보를 받지 못했어도 재노출 설정과 문의, 로그아웃은 할 수 있다. */}
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.textMuted }]}>
+          {strings.account.resurfacingTitle}
+        </Text>
+        <LinkRow
+          label={strings.account.resurfacingSettings}
+          onPress={onResurfacingSettings}
+          theme={theme}
+        />
+
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.textMuted }]}>
           {strings.account.supportTitle}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={strings.account.contact}
-          onPress={onContact}
-          style={({ pressed }) => [
-            styles.row,
-            { borderColor: theme.border, backgroundColor: theme.surface },
-            pressed && { opacity: 0.86 },
-          ]}
-        >
-          <Text style={[styles.rowLabel, { color: theme.textStrong }]}>
-            {strings.account.contact}
-          </Text>
-          <ChevronIcon color={theme.textMuted} size={20} />
-        </Pressable>
+        <LinkRow label={strings.account.contact} onPress={onContact} theme={theme} />
 
         <View style={styles.signOut}>
           <Button
@@ -182,6 +181,25 @@ export function AccountScreen({ client, onBack, onContact }: Props) {
         />
       )}
     </SafeAreaView>
+  )
+}
+
+/** 다른 화면을 여는 줄 (재노출 설정, 문의하기). */
+function LinkRow({ label, onPress, theme }: { label: string; onPress(): void; theme: Theme }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        { borderColor: theme.border, backgroundColor: theme.surface },
+        pressed && { opacity: 0.86 },
+      ]}
+    >
+      <Text style={[styles.rowLabel, { color: theme.textStrong }]}>{label}</Text>
+      <ChevronIcon color={theme.textMuted} size={20} />
+    </Pressable>
   )
 }
 

@@ -241,6 +241,7 @@ export type ApiClient = {
    * - `includedFolders` 는 통째로 바꾼다 — `listImportedFolders()` 가 준 `path` 들을 넣는다.
    * - `timezone` 은 기기의 시간대다(`Intl.DateTimeFormat().resolvedOptions().timeZone`).
    *   회차가 그 시간대의 오전 8시에 만들어진다. 앱을 열 때 보내 둔다.
+   * - `emailEnabled` 는 회차를 이메일로도 받을지다. 기본은 꺼짐이다.
    */
   updateResurfacingSettings(patch: UpdateResurfacingSettingsRequest): Promise<ResurfacingSettings>
   /**

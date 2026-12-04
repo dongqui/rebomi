@@ -10,6 +10,7 @@ export default function Account() {
       client={api}
       onBack={() => router.back()}
       onContact={() => router.push('/contact')}
+      onResurfacingSettings={() => router.push('/resurfacing-settings')}
     />
   )
 }

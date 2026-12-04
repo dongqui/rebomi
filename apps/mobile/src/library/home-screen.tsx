@@ -10,6 +10,8 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { MailAskCard } from '../resurfacing/mail-ask-card'
+import type { MailAskStore } from '../resurfacing/mail-ask-store'
 import type { ResurfacingStore } from '../resurfacing/resurfacing-store'
 import { ResurfacingSection, ResurfacingSnackbar } from '../resurfacing/section'
 import { useResurfacing } from '../resurfacing/use-resurfacing'
@@ -26,6 +28,8 @@ import { useRecent } from './use-recent'
 type Props = {
   store: RecentStore
   resurfacing: ResurfacingStore
+  /** 회차를 처음 볼 때 한 번 권하는 메일 수신. */
+  mailAsk: MailAskStore
   /** 원문을 연다. */
   openUrl(url: string): void
   /** 머리의 버튼이 마이페이지를 연다. */
@@ -40,11 +44,13 @@ const reasonText = (reason: FailReason, strings: Strings) =>
  * 홈: 오늘의 재발견과 최근 저장 (resurfacing.md RES-4·RES-5, library.md LIB-1, capture.md CAP-7).
  *
  * 디자인(RebomiMobile)의 홈은 "오늘의 재발견" 아래에 최근 저장이 온다. 목록은 끝에 닿으면
- * 다음 쪽을 이어 받고, 당기면 재노출 피드와 목록을 함께 새로 받는다.
+ * 다음 쪽을 이어 받고, 당기면 재노출 피드와 목록을 함께 새로 받는다. 회차를 처음 보는 기기에서는
+ * "오늘의 재발견" 위에 메일로도 받을지 한 번 권한다 (resurfacing.md §5 이메일) — 디자인에 없다.
  */
 export function HomeScreen({
   store,
   resurfacing,
+  mailAsk,
   openUrl,
   onOpenAccount,
   now: clock = () => new Date(),
@@ -97,6 +103,11 @@ export function HomeScreen({
                 {(color) => <SettingsIcon color={color} size={22} />}
               </IconButton>
             </View>
+
+            <MailAskCard
+              store={mailAsk}
+              hasRound={feed.load.kind === 'ready' && feed.round !== null}
+            />
 
             <ResurfacingSection store={resurfacing} state={feed} openUrl={openUrl} now={now} />
 

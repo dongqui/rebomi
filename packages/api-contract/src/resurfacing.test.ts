@@ -10,27 +10,42 @@ import {
 } from './index.js'
 
 describe('resurfacingSettingsSchema', () => {
-  it('빈도, 포함한 폴더, 시간대를 싣는다', () => {
+  it('빈도, 포함한 폴더, 시간대, 이메일 수신 여부를 싣는다', () => {
     const settings = {
       frequency: 'thrice_weekly',
       includedFolders: ['Bookmarks bar / 개발'],
       timezone: 'Asia/Seoul',
+      emailEnabled: true,
     }
     expect(resurfacingSettingsSchema.parse(settings)).toEqual(settings)
   })
 
   it('시간대는 아직 없을 수 있다', () => {
     expect(
-      resurfacingSettingsSchema.parse({ frequency: 'off', includedFolders: [], timezone: null })
-        .timezone,
+      resurfacingSettingsSchema.parse({
+        frequency: 'off',
+        includedFolders: [],
+        timezone: null,
+        emailEnabled: false,
+      }).timezone,
     ).toBeNull()
+  })
+
+  it('이메일 수신 여부가 없거나 참·거짓이 아니면 거부한다', () => {
+    const base = { frequency: 'off', includedFolders: [], timezone: null }
+    expect(resurfacingSettingsSchema.safeParse(base).success).toBe(false)
+    expect(resurfacingSettingsSchema.safeParse({ ...base, emailEnabled: 'on' }).success).toBe(false)
   })
 
   it('빈도는 네 선택지뿐이다', () => {
     for (const frequency of ['off', 'weekly', 'thrice_weekly', 'daily']) {
       expect(
-        resurfacingSettingsSchema.safeParse({ frequency, includedFolders: [], timezone: null })
-          .success,
+        resurfacingSettingsSchema.safeParse({
+          frequency,
+          includedFolders: [],
+          timezone: null,
+          emailEnabled: false,
+        }).success,
       ).toBe(true)
     }
     expect(
@@ -38,6 +53,7 @@ describe('resurfacingSettingsSchema', () => {
         frequency: 'hourly',
         includedFolders: [],
         timezone: null,
+        emailEnabled: false,
       }).success,
     ).toBe(false)
   })
@@ -50,6 +66,8 @@ describe('updateResurfacingSettingsRequestSchema', () => {
     expect(parse({ frequency: 'daily' }).success).toBe(true)
     expect(parse({ includedFolders: [] }).success).toBe(true)
     expect(parse({ timezone: 'America/New_York' }).success).toBe(true)
+    expect(parse({ emailEnabled: true }).success).toBe(true)
+    expect(parse({ emailEnabled: false }).success).toBe(true)
     expect(
       parse({ frequency: 'off', includedFolders: ['개발'], timezone: 'Asia/Seoul' }).success,
     ).toBe(true)
@@ -63,6 +81,7 @@ describe('updateResurfacingSettingsRequestSchema', () => {
     expect(parse({ frequency: 'twice' }).success).toBe(false)
     expect(parse({ timezone: 'Seoul' }).success).toBe(false)
     expect(parse({ timezone: '' }).success).toBe(false)
+    expect(parse({ emailEnabled: 'yes' }).success).toBe(false)
   })
 
   it('폴더는 빈 이름과 너무 긴 이름, 너무 많은 개수를 거부한다', () => {
