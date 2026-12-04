@@ -1,0 +1,103 @@
+import type { Locale } from '@/lib/locale'
+import { LEGAL_COPY, LEGAL_PATHS, type LegalDoc } from './copy'
+import type { LegalOperator } from './operator'
+
+/*
+ * 개인정보처리방침·이용약관 (디자인 RebomiLegal). 로그인 없이 열린다 — 세션도 API도 쓰지 않는
+ * 서버 컴포넌트다. 구성과 치수는 디자인 그대로다: 워드마크와 홈 링크 → 제목 → 두 문서의 칩 →
+ * 시행일 → 절 → 운영 주체와 연락처.
+ *
+ * 디자인은 한 화면에서 칩으로 문서를 바꾸지만 여기서는 두 문서가 각자의 주소(`/privacy`,
+ * `/terms`)를 갖는다 — 로그인 화면과 스토어 등록정보가 문서 하나를 가리켜야 해서다. 칩은 링크다.
+ */
+
+const DOCS: LegalDoc[] = ['privacy', 'terms']
+
+/** 디자인의 TDS Chip: 높이 36, 고른 것은 먹색으로 채운다. */
+const chip =
+  'inline-flex h-9 items-center rounded-full px-3.5 text-[15px] leading-none font-semibold'
+
+const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+
+export function LegalPage({
+  doc,
+  locale,
+  lang = null,
+  operator,
+}: {
+  doc: LegalDoc
+  locale: Locale
+  /** 주소의 `?lang=` 으로 고른 언어. 있으면 문서를 오가는 링크에 그대로 붙인다. */
+  lang?: Locale | null
+  operator: LegalOperator
+}) {
+  const c = LEGAL_COPY[locale]
+  const query = lang === null ? '' : `?lang=${lang}`
+
+  return (
+    <>
+      <header className="flex h-14 items-center justify-between px-5 roomy:h-16 roomy:px-10">
+        <div className="text-xl font-bold tracking-[-0.01em] text-strong">Rebomi</div>
+        <a href="/" className="text-[15px] leading-[1.252] font-medium text-muted">
+          {c.toHome}
+        </a>
+      </header>
+
+      <div className="mx-auto w-full max-w-[600px] px-5 pt-3 pb-14 roomy:pt-6 roomy:pb-[88px]">
+        <main>
+          <h1 className="mb-3 text-[30px] leading-[1.15] font-bold tracking-[-0.015em] text-strong roomy:text-[40px]">
+            {c.titles[doc]}
+          </h1>
+
+          <nav aria-label={c.nav} className="mt-1 mb-5 flex gap-2">
+            {DOCS.map((other) => (
+              <a
+                key={other}
+                href={`${LEGAL_PATHS[other]}${query}`}
+                aria-current={other === doc ? 'page' : undefined}
+                className={`${chip} ${other === doc ? 'bg-brand text-on-brand' : 'bg-fill text-sub'}`}
+              >
+                {c.titles[other]}
+              </a>
+            ))}
+          </nav>
+
+          <p className="text-sm leading-normal text-muted">{c.date}</p>
+
+          {c.sections[doc].map((section) => (
+            <section key={section.heading} className="mt-8">
+              <h2 className="mb-2 text-xl leading-[1.35] font-bold text-strong">
+                {section.heading}
+              </h2>
+              <div className="flex flex-col gap-3">
+                {section.paragraphs.map((paragraph) => (
+                  <p key={paragraph} className="text-base leading-[1.7] text-body">
+                    {paragraph}
+                  </p>
+                ))}
+              </div>
+            </section>
+          ))}
+        </main>
+
+        <footer className="mt-10 border-t border-line pt-5 text-sm leading-[1.6] text-muted">
+          <p>
+            {c.operator}: {operator.operator ?? c.operatorPending}
+          </p>
+          <p>
+            {c.contact}:{' '}
+            {operator.contact === null ? (
+              c.contactPending
+            ) : isEmail(operator.contact) ? (
+              <a href={`mailto:${operator.contact}`} className="underline underline-offset-2">
+                {operator.contact}
+              </a>
+            ) : (
+              operator.contact
+            )}
+          </p>
+        </footer>
+      </div>
+    </>
+  )
+}

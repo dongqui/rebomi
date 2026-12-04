@@ -334,7 +334,9 @@ function Dialog({
       className="fixed inset-0 z-40 flex items-center justify-center bg-dim"
       // 키보드가 올라오면 화면에 고정된 것은 키보드 뒤로 깔린다. 보이는 영역에 맞춰 줄여서
       // 아래의 버튼까지 키보드 위에 붙인다.
-      style={visible === null ? undefined : { top: visible.top, height: visible.height, bottom: 'auto' }}
+      style={
+        visible === null ? undefined : { top: visible.top, height: visible.height, bottom: 'auto' }
+      }
       onKeyDown={onKeyDown}
     >
       <div
@@ -461,7 +463,10 @@ function QuestionStep({
                       const input = otherInput.current
                       input?.focus({ preventScroll: true })
                       // 칸이 화면 밖이나 키보드 뒤에 있으면 보이는 곳까지만 올린다.
-                      setTimeout(() => input?.scrollIntoView?.({ block: 'nearest' }), REVEAL_DELAY_MS)
+                      setTimeout(
+                        () => input?.scrollIntoView?.({ block: 'nearest' }),
+                        REVEAL_DELAY_MS,
+                      )
                     })
                   }
                 }}
@@ -573,7 +578,12 @@ function EmailStep({
             {invalid ? dialog.emailError : dialog.emailHelp}
           </p>
         )}
-        <p className="mt-4 text-[13px] leading-normal text-muted">{dialog.privacy}</p>
+        <p className="mt-4 text-[13px] leading-normal text-muted">
+          {dialog.privacy}{' '}
+          <a href="/privacy" className="underline underline-offset-2">
+            {dialog.privacyLink}
+          </a>
+        </p>
       </div>
       <div className="flex flex-none items-center justify-between gap-3 px-6 pt-3 pb-6">
         <TextButton onClick={onBack}>{dialog.back}</TextButton>

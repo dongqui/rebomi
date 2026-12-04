@@ -357,6 +357,15 @@ describe('이메일', () => {
     expect(notice.textContent).toContain('projectn.contact@gmail.com')
   })
 
+  it('수집 고지에서 개인정보처리방침으로 갈 수 있다', async () => {
+    const app = setup()
+    await answerAll(app)
+
+    const link = within(app.dialog()).getByRole('link', { name: 'Privacy policy' })
+
+    expect(link.getAttribute('href')).toBe('/privacy')
+  })
+
   it('고쳐 쓰면 오류 표시가 사라진다', async () => {
     const app = setup()
     await answerAll(app)
