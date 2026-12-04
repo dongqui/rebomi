@@ -99,6 +99,17 @@ export {
 } from './content.js'
 export { recordEventRequestSchema, type RecordEventRequest } from './event.js'
 export {
+  INQUIRY_APP_VERSION_MAX_LENGTH,
+  INQUIRY_MESSAGE_MAX_LENGTH,
+  createInquiryRequestSchema,
+  createInquiryResponseJsonSchema,
+  createInquiryResponseSchema,
+  inquiryClientSchema,
+  type CreateInquiryRequest,
+  type CreateInquiryResponse,
+  type InquiryClient,
+} from './inquiry.js'
+export {
   RESURFACING_INCLUDED_FOLDERS_MAX,
   TIMEZONE_MAX_LENGTH,
   resurfacingCardActionSchema,
