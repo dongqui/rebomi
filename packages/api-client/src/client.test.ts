@@ -1094,6 +1094,48 @@ describe('recordEvent()', () => {
   })
 })
 
+describe('sendInquiry()', () => {
+  const CREATED = { id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11' }
+
+  it('/inquiries 로 토큰과 함께 POST하고 접수된 문의의 ID를 돌려준다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json(CREATED, 201)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+    const inquiry = { message: '저장이 안 돼요', client: 'ios', appVersion: '1.4.0' } as const
+
+    expect(await client.sendInquiry(inquiry)).toEqual(CREATED)
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/inquiries')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('POST')
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual(inquiry)
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('앱 버전을 모르면 보내지 않는다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json(CREATED, 201)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await client.sendInquiry({ message: '안녕하세요', client: 'web' })
+
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ message: '안녕하세요', client: 'web' })
+  })
+
+  it('서버가 거부하면 그 코드의 ApiError 를 던진다', async () => {
+    stubFetch(() =>
+      Promise.resolve(
+        json({ error: { code: 'RATE_LIMITED', message: '요청이 너무 많습니다' } }, 429),
+      ),
+    )
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    const error = await client
+      .sendInquiry({ message: '안녕하세요', client: 'web' })
+      .catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).code).toBe('RATE_LIMITED')
+  })
+})
+
 describe('createImport() · getImport()', () => {
   const IMPORT = {
     id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',

@@ -1,10 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { SettingsMenu } from '@/shell/settings-menu'
 import { fakeApi, refreshRejected, refreshed } from '@/test/fake-api'
 import { RequireSession } from './require-session'
-import { SessionProvider } from './session'
+import { SessionProvider, useSession } from './session'
 
 const replace = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }))
@@ -13,13 +12,22 @@ beforeEach(() => {
   replace.mockReset()
 })
 
+function SignOutButton() {
+  const { signOut } = useSession()
+  return (
+    <button type="button" onClick={() => void signOut()}>
+      로그아웃
+    </button>
+  )
+}
+
 function setup(handler: Parameters<typeof fakeApi>[0]) {
   const fake = fakeApi(handler)
   render(
     <SessionProvider client={fake.api} tokens={fake.tokens}>
       <RequireSession>
         <p>앱 화면</p>
-        <SettingsMenu variant="row" />
+        <SignOutButton />
       </RequireSession>
     </SessionProvider>,
   )
@@ -65,8 +73,7 @@ describe('RequireSession', () => {
       request.path === '/auth/logout' ? { status: 204 } : refreshed,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: '설정' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: '로그아웃' }))
+    await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'))
     expect(requests.some((request) => request.path === '/auth/logout')).toBe(true)

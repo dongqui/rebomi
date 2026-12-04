@@ -90,6 +90,7 @@ describe('마이그레이션 적용', () => {
           'refresh_tokens',
           'content_bodies',
           'waitlist_responses',
+          'inquiries',
         ]),
       )
     })

@@ -9,6 +9,7 @@ import {
   listImportedFoldersResponseSchema,
   contentSchema,
   createContentResponseSchema,
+  createInquiryResponseSchema,
   bulkTrashResponseSchema,
   emptyTrashResponseSchema,
   healthResponseSchema,
@@ -31,6 +32,8 @@ import {
   type Content,
   type CreateContentRequest,
   type CreateContentResponse,
+  type CreateInquiryRequest,
+  type CreateInquiryResponse,
   type BulkTrashResponse,
   type EmptyTrashResponse,
   type SaveWaitlistResponseRequest,
@@ -180,6 +183,16 @@ export type ApiClient = {
    * 기록이므로 부르는 쪽은 실패를 사용자에게 보이지 않는다.
    */
   recordEvent(event: RecordEventRequest): Promise<void>
+  /**
+   * 문의를 보낸다 (내용은 앞뒤 공백을 떼고 1~2000자). 보낸 계정은 로그인한 계정이고, 답은
+   * 운영자가 그 계정의 이메일로 보낸다. `client` 는 부르는 앱의 종류, `appVersion` 은 그
+   * 버전이다(모르면 생략). 접수된 문의의 ID를 돌려준다.
+   *
+   * 거부되면 `VALIDATION_FAILED` 코드의 `ApiError` 를 던지고, `details[0].code` 가 빈 문의는
+   * `too_small`, 긴 문의는 `too_big` 이다. 짧은 시간에 너무 많이 보내면 `RATE_LIMITED` 다.
+   * 실패하면 부르는 쪽은 쓴 내용을 지우지 않는다.
+   */
+  sendInquiry(inquiry: CreateInquiryRequest): Promise<CreateInquiryResponse>
   /** 내 계정 정보: 이름(없으면 null), 이메일, 요금제 이름. */
   getAccount(): Promise<Account>
   /**
@@ -566,6 +579,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       request(`/imports/${encodeURIComponent(id)}`, importSchema, { authenticated: true }),
     recordEvent: (event) =>
       request('/events', null, { method: 'POST', body: event, authenticated: true }),
+    sendInquiry: ({ message, client, appVersion }) =>
+      request('/inquiries', createInquiryResponseSchema, {
+        method: 'POST',
+        body: { message, client, appVersion },
+        authenticated: true,
+      }),
     getAccount: () => request('/me', accountSchema, { authenticated: true }),
     getPlanStatus: () => request('/me/plan', planStatusSchema, { authenticated: true }),
     exportData: () => request('/me/export', dataExportSchema, { authenticated: true }),
