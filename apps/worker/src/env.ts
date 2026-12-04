@@ -1,8 +1,23 @@
 import { fileURLToPath } from 'node:url'
+import { UNSUBSCRIBE_SECRET_MIN_LENGTH } from '@rebomi/mail'
 import { config } from 'dotenv'
 import { z } from 'zod'
 
 config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)), quiet: true })
+
+/** 없어도 되는 값. `.env` 의 빈 값(`KEY=`)도 없는 것으로 본다. */
+const optionalText = z
+  .string()
+  .optional()
+  .transform((value) => value?.trim() || undefined)
+
+/** 없어도 되는 http(s) 주소. */
+const optionalUrl = optionalText.pipe(
+  z
+    .string()
+    .refine((value) => /^https?:\/\/\S+$/.test(value), 'http(s) 주소여야 합니다')
+    .optional(),
+)
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
@@ -22,6 +37,27 @@ const schema = z.object({
   EMBEDDING_MODEL: z.string().optional(),
   /** bge-m3 임베딩 서버의 주소 (`docker/compose.yml` 의 `embeddings` 프로필). */
   BGE_M3_URL: z.string().optional(),
+  /**
+   * 재노출 메일 (resurfacing.md RES-8). 아래 다섯 값이 모두 있어야 보낸다. 하나라도 없으면
+   * 워커는 뜨고 회차도 만들지만 메일은 보내지 않는다.
+   */
+  RESEND_API_KEY: optionalText,
+  /** 보내는 주소. Resend에서 인증한 도메인의 주소다. */
+  MAIL_FROM: optionalText,
+  /** 수신 거부 링크의 서명 키. api와 같은 값이어야 한다. 짧은 키는 받지 않는다. */
+  MAIL_UNSUBSCRIBE_SECRET: optionalText.pipe(
+    z
+      .string()
+      .min(
+        UNSUBSCRIBE_SECRET_MIN_LENGTH,
+        `MAIL_UNSUBSCRIBE_SECRET은 ${UNSUBSCRIBE_SECRET_MIN_LENGTH}자 이상이어야 합니다`,
+      )
+      .optional(),
+  ),
+  /** 사용자가 여는 웹의 주소. 메일의 링크가 `<이 값>/app` 으로 간다. */
+  WEB_BASE_URL: optionalUrl,
+  /** 밖에서 보는 api의 주소. 메일의 수신 거부 링크가 이 아래로 간다. */
+  API_BASE_URL: optionalUrl,
 })
 
 export type Env = z.infer<typeof schema>
@@ -31,7 +67,12 @@ export function loadEnv(): Env {
   const parsed = schema.safeParse(process.env)
 
   if (!parsed.success) {
-    console.error('환경변수가 올바르지 않습니다:', JSON.stringify(parsed.error.issues, null, 2))
+    // 값은 찍지 않는다. 어느 키가 왜 틀렸는지만 알린다.
+    const problems = parsed.error.issues.map((issue) => ({
+      key: issue.path.join('.'),
+      message: issue.message,
+    }))
+    console.error('환경변수가 올바르지 않습니다:', JSON.stringify(problems, null, 2))
     process.exit(1)
   }
 

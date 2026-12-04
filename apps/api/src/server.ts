@@ -5,7 +5,7 @@ import type { AuthDeps } from './auth.js'
 import { appleVerifier, googleVerifier } from './auth/providers.js'
 import { loadEnv } from './env.js'
 import { startJobQueue } from './jobs.js'
-import { createResendSender } from './mail/resend.js'
+import { createResendSender } from '@rebomi/mail'
 
 const env = loadEnv()
 const db = createDb(env.DATABASE_URL)
@@ -32,9 +32,15 @@ const inquiryMail =
 // 임베딩 설정이 없으면 검색은 키워드 결과만 준다. 워커와 같은 환경 변수를 읽는다.
 const embedding = embedderFromEnv(env)
 
+// 서명 키가 없으면 재노출 메일의 수신 거부 링크를 확인할 수 없다.
+const resurfacingUnsubscribe = env.MAIL_UNSUBSCRIBE_SECRET
+  ? { secret: env.MAIL_UNSUBSCRIBE_SECRET, webBaseUrl: env.WEB_BASE_URL }
+  : null
+
 const app = buildApp({
   db,
   inquiryMail,
+  resurfacingUnsubscribe,
   search: {
     embedder: embedding.embedder,
     minSimilarity: env.SEARCH_SEMANTIC_MIN_SIMILARITY,
@@ -56,6 +62,10 @@ if (!inquiryMail) {
   app.log.warn(
     'RESEND_API_KEY·MAIL_FROM·INQUIRY_MAIL_TO 중 빈 것이 있어 문의를 저장만 하고 메일로 보내지 않습니다',
   )
+}
+
+if (!resurfacingUnsubscribe) {
+  app.log.warn('MAIL_UNSUBSCRIBE_SECRET이 비어 있어 재노출 메일의 수신 거부 링크를 받지 못합니다')
 }
 
 if (embedding.embedder) {

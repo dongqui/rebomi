@@ -44,6 +44,9 @@ importers:
       '@rebomi/embedding':
         specifier: workspace:*
         version: link:../../packages/embedding
+      '@rebomi/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       dotenv:
         specifier: ^17.2.3
         version: 17.4.2
@@ -96,6 +99,9 @@ importers:
       '@rebomi/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@rebomi/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       '@rebomi/worker':
         specifier: workspace:*
         version: link:../worker
@@ -336,6 +342,9 @@ importers:
       '@rebomi/embedding':
         specifier: workspace:*
         version: link:../../packages/embedding
+      '@rebomi/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       dotenv:
         specifier: ^17.2.3
         version: 17.4.2
@@ -475,6 +484,24 @@ importers:
       '@rebomi/core':
         specifier: workspace:*
         version: link:../core
+    devDependencies:
+      '@rebomi/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
+      eslint:
+        specifier: ^10.14.0
+        version: 10.14.0(jiti@2.7.0)(supports-color@8.1.1)
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.0
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(jsdom@31.0.0)(vite@8.3.7(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15))
+
+  packages/mail:
     devDependencies:
       '@rebomi/config':
         specifier: workspace:*

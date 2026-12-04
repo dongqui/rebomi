@@ -10,6 +10,7 @@ import type { Locale } from '@/lib/locale'
  * 각 문단의 근거:
  * - 본문 수집: capture.md §5 "본문 저장 고지", architecture.md §8
  * - 외부로 나가는 곳(Gemini, Resend): architecture.md §8·§9
+ * - 재노출 메일: resurfacing.md §5 "이메일", architecture.md §6
  * - 휴지통: library.md LIB-9 / 계정 삭제와 남는 것: account.md §4, architecture.md §8
  * - 행동 기록 1년: architecture.md §6 / 문의 1년: mypage.md §5 (D-21) / 대기 명단 1년: waitlist.md WAIT-12
  * - 요금제: billing.md §2·§5
@@ -94,6 +95,7 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
           paragraphs: [
             '요약과 검색용 벡터를 만들 때 본문의 앞부분과 제목을 Google Gemini API로 보내요. YouTube 영상은 영상 주소를 보내요. 요약과 의미 검색을 쓰지 않는 요금제에서는 보내지 않아요.',
             '문의하기로 보낸 내용은 메일 발송 서비스 Resend를 거쳐 운영자에게 메일로 전달돼요. 이 메일에는 문의 내용과 계정 이메일이 들어 있어요.',
+            '재노출 설정에서 “메일로도 받기”를 켠 분께는 재노출 콘텐츠의 제목과 출처를 Resend를 거쳐 계정 이메일로 보내요. 메일 아래의 수신 거부 링크나 재노출 설정에서 끌 수 있어요.',
             '로그인할 때 Google 또는 Apple이 본인임을 확인해 줘요.',
             '서버와 데이터베이스를 맡기는 호스팅 업체는 출시 전에 여기에 적어요. (준비 중)',
           ],
@@ -199,6 +201,7 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
           paragraphs: [
             'To write summaries and build search vectors, we send the first part of the page text and the title to the Google Gemini API. For YouTube videos, we send the video’s address. On a plan without summaries and semantic search, nothing is sent.',
             'Messages from the contact form are forwarded to the operator by email through Resend, a mail delivery service. That email contains your message and your account email.',
+            'If you turn on email in your resurfacing settings, we send the titles and sources of your resurfaced items to your account email through Resend. You can turn it off from the unsubscribe link at the bottom of the email or in your resurfacing settings.',
             'Google or Apple confirms who you are when you sign in.',
             'The hosting providers for our servers and database will be listed here before launch. (Coming soon)',
           ],

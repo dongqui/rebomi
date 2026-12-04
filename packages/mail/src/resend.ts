@@ -30,13 +30,17 @@ export function createResendSender(options: ResendSenderOptions): MailSender {
         headers: {
           authorization: `Bearer ${options.apiKey}`,
           'content-type': 'application/json',
+          // 같은 키의 두 번째 요청은 Resend가 보내지 않는다 (24시간 동안).
+          ...(message.idempotencyKey ? { 'idempotency-key': message.idempotencyKey } : {}),
         },
         body: JSON.stringify({
           from: options.from,
           to: [message.to],
           subject: message.subject,
           text: message.text,
+          ...(message.html ? { html: message.html } : {}),
           ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+          ...(message.headers ? { headers: message.headers } : {}),
         }),
         signal: AbortSignal.timeout(timeoutMs),
       })

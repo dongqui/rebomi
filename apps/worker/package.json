@@ -23,6 +23,7 @@
     "@rebomi/core": "workspace:*",
     "@rebomi/db": "workspace:*",
     "@rebomi/embedding": "workspace:*",
+    "@rebomi/mail": "workspace:*",
     "dotenv": "^17.2.3",
     "linkedom": "^0.18.15",
     "pg-boss": "^12.38.1",

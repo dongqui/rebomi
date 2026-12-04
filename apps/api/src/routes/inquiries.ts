@@ -8,7 +8,7 @@ import {
 import { eq, schema, type Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
-import type { MailMessage, MailSender } from '../mail/sender.js'
+import type { MailMessage, MailSender } from '@rebomi/mail'
 
 const { inquiries, users } = schema
 
