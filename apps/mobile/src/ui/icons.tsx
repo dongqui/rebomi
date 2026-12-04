@@ -25,6 +25,11 @@ export const SearchIcon = (props: Props) => (
   <Line d="M10.5 3a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM16 16l5 5" {...props} />
 )
 
+/** 보관함 (세워 둔 책 셋). */
+export const LibraryIcon = (props: Props) => (
+  <Line d="M5 4h4v16H5zM10.5 4h4v16h-4zM16.5 6l3-1l2.5 14l-3 1z" {...props} />
+)
+
 export const CloseIcon = (props: Props) => <Line d="M6 6l12 12M18 6L6 18" {...props} />
 
 /** 이전으로 (되돌아가는 화살표). */

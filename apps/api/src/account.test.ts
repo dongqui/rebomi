@@ -6,12 +6,13 @@ import {
   type Account,
   type DataExport,
 } from '@rebomi/api-contract'
-import { createDb, eq, inArray, schema, type Db, type SQL } from '@rebomi/db'
+import { createDb, eq, inArray, schema, sql, type Db, type SQL } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from './app.js'
 import { signAccessToken } from './auth/tokens.js'
 import type { JobQueue } from './jobs.js'
+import { EXPORT_BATCH_SIZE, EXPORT_RATE_LIMIT } from './routes/account.js'
 
 const connectionString = process.env.DATABASE_URL
 
@@ -251,11 +252,71 @@ describe('GET /me/export — 데이터 내보내기 (ACC-4)', () => {
     expect(res.json<DataExport>().contents).toHaveLength(1)
   })
 
+  it('한 번에 읽는 묶음보다 많아도 빠짐없이, 겹침 없이, 최근 것부터 든다', async () => {
+    const app = exportApp()
+    const user = await newUser()
+    const total = EXPORT_BATCH_SIZE * 2 + 3
+    // 저장일이 같은 것이 묶음의 경계에 걸리도록 셋씩 같은 시각에 둔다.
+    const base = Date.parse('2026-06-01T00:00:00.000Z')
+    await db.drizzle.insert(schema.contents).values(
+      Array.from({ length: total }, (_, n) => ({
+        userId: user.id,
+        url: `https://example.com/many-${n}`,
+        normalizedUrl: `https://example.com/many-${n}`,
+        domain: 'example.com',
+        source: 'web' as const,
+        resurfacingIncluded: true,
+        savedAt: new Date(base + Math.floor(n / 3) * 60_000),
+      })),
+    )
+
+    // 같은 밀리초 안에서 마이크로초만 다른 저장일도 건너뛰지 않는다.
+    await db.drizzle.execute(
+      sql`update contents set saved_at = saved_at + (('x' || substr(md5(id::text), 1, 4))::bit(16)::int % 1000) * interval '1 microsecond' where user_id = ${user.id}`,
+    )
+
+    const body = (await getExport(app, user.token)).json<DataExport>()
+
+    expect(body.contents).toHaveLength(total)
+    expect(new Set(body.contents.map((item) => item.url)).size).toBe(total)
+    const times = body.contents.map((item) => Date.parse(item.savedAt))
+    expect(times).toEqual([...times].sort((a, b) => b - a))
+  })
+
+  it('받은 응답은 캐시하지 않는다', async () => {
+    const res = await getExport(exportApp(), (await newUser()).token)
+
+    expect(res.headers['cache-control']).toBe('no-store')
+  })
+
   it('로그인하지 않으면 401 UNAUTHORIZED', async () => {
     const res = await getExport(exportApp(), null)
 
     expect(res.statusCode).toBe(401)
     expect(res.json<ErrorBody>().error.code).toBe('UNAUTHORIZED')
+  })
+
+  it('한 사용자가 한도를 넘겨 받으면 429 RATE_LIMITED이고, 다른 사용자와 다른 경로는 막히지 않는다', async () => {
+    const app = exportApp()
+    const busy = await newUser()
+    const other = await newUser()
+    for (let n = 0; n < EXPORT_RATE_LIMIT.max; n += 1) {
+      expect((await getExport(app, busy.token)).statusCode).toBe(200)
+    }
+
+    const res = await getExport(app, busy.token)
+
+    expect(res.statusCode).toBe(429)
+    expect(res.json<ErrorBody>().error.code).toBe('RATE_LIMITED')
+    expect((await getExport(app, other.token)).statusCode).toBe(200)
+    expect((await getMe(app, busy.token)).statusCode).toBe(200)
+  })
+
+  it('로그인하지 않은 요청은 한도를 넘겨도 401이다', async () => {
+    const app = exportApp()
+    for (let n = 0; n < EXPORT_RATE_LIMIT.max + 1; n += 1) {
+      expect((await getExport(app, null)).statusCode).toBe(401)
+    }
   })
 })
 
