@@ -13,6 +13,15 @@ export type EmbedResult = {
   costMicroUsd: number
 }
 
+export type EmbedOptions = {
+  kind: EmbedKind
+  /**
+   * 부른 쪽이 호출을 끊는 신호. 검색은 검색어 임베딩을 오래 기다리지 않는다 — 끊기면
+   * `transient` 오류다. 없으면 구현의 제한 시간만 적용된다.
+   */
+  signal?: AbortSignal
+}
+
 /**
  * 임베딩 모델. 제공자를 이 뒤에 둔다 — 잡은 어느 모델인지 모르고, 자동 테스트는 가짜 구현으로
  * 돈다. 모델은 한·영 혼합 쿼리 평가(#77)로 고른다.
@@ -24,7 +33,7 @@ export type Embedder = {
   readonly model: string
   /** 벡터의 차원. DB 컬럼의 차원(`EMBEDDING_DIMENSIONS`)과 같아야 한다. */
   readonly dimensions: number
-  embed(texts: readonly string[], options: { kind: EmbedKind }): Promise<EmbedResult>
+  embed(texts: readonly string[], options: EmbedOptions): Promise<EmbedResult>
 }
 
 export type EmbedderErrorKind = 'transient' | 'permanent'
@@ -80,4 +89,10 @@ export function batchesOf<T>(items: readonly T[], size: number): T[][] {
   const batches: T[][] = []
   for (let at = 0; at < items.length; at += size) batches.push(items.slice(at, at + size))
   return batches
+}
+
+/** 요청에 거는 신호: 구현의 제한 시간과, 부른 쪽이 준 신호 가운데 먼저 끊기는 것. */
+export function requestSignalOf(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs)
+  return signal ? AbortSignal.any([timeout, signal]) : timeout
 }

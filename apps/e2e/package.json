@@ -12,6 +12,7 @@
     "@rebomi/api": "workspace:*",
     "@rebomi/api-client": "workspace:*",
     "@rebomi/config": "workspace:*",
+    "@rebomi/core": "workspace:*",
     "@rebomi/db": "workspace:*",
     "@rebomi/worker": "workspace:*",
     "@types/node": "^26.6.6",

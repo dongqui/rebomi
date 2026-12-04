@@ -3,7 +3,7 @@
  * (`apps/e2e` 의 연결 테스트). 실행 진입점은 `server.ts` 다 — 이 파일은 환경변수를
  * 읽지 않고 아무것도 띄우지 않는다.
  */
-export { buildApp, type BuildAppDeps } from './app.js'
+export { buildApp, type BuildAppDeps, type SearchDeps } from './app.js'
 export {
   startJobQueue,
   type JobQueue,

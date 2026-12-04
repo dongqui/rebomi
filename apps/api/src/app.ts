@@ -13,8 +13,10 @@ import { registerImportRoutes } from './routes/imports.js'
 import { registerInquiryRoutes, type InquiryMail } from './routes/inquiries.js'
 import { registerResurfacingRoutes } from './routes/resurfacing.js'
 import { registerHealthRoute } from './routes/health.js'
-import { registerSearchRoutes } from './routes/search.js'
+import { registerSearchRoutes, type SearchDeps } from './routes/search.js'
 import { registerWaitlistRoutes } from './routes/waitlist.js'
+
+export type { SearchDeps }
 
 export type BuildAppDeps = {
   /** 주입받는다 — 테스트가 더블을 끼울 수 있어야 한다. 실제 createDb 호출은 server.ts 만. */
@@ -38,6 +40,11 @@ export type BuildAppDeps = {
    * server.ts 만 만든다.
    */
   inquiryMail?: InquiryMail | null
+  /**
+   * 의미 검색의 설정. 없거나 임베딩 구현이 없으면 검색은 키워드 결과만 준다. 실제 임베딩
+   * 구현은 server.ts 만 만든다.
+   */
+  search?: SearchDeps
 }
 
 export function buildApp(deps: BuildAppDeps): FastifyInstance {
@@ -63,7 +70,7 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
     secureCookies: deps.auth.secureCookies,
   })
   registerContentRoutes(app, { db: deps.db, jobs: deps.jobs })
-  registerSearchRoutes(app, { db: deps.db })
+  registerSearchRoutes(app, { db: deps.db, search: deps.search, now: deps.now })
   registerEventRoutes(app, { db: deps.db })
   registerImportRoutes(app, { db: deps.db, jobs: deps.jobs, now: deps.now })
   registerResurfacingRoutes(app, { db: deps.db, now: deps.now })

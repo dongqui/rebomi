@@ -11,15 +11,16 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 
 | 경로 | 역할 | 기술 | 현재 상태 |
 | --- | --- | --- | --- |
-| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 내 계정 정보 조회·이름 수정(`GET /me`·`PUT /me/name`), 데이터 내보내기(`GET /me/export` — §8), 계정·데이터 삭제(`POST /me/delete` — §8), 요금제 상태 조회(`GET /me/plan` — §7), 행동 이벤트 기록(`POST /events` — §6), 문의 접수(`POST /inquiries` — §8), 북마크 가져오기와 진행 상태(`POST /imports`·`GET /imports/:id` — §5), 재노출 설정과 콘텐츠별 중단·포함(`GET`·`PUT /resurfacing/settings`, `PUT /contents/:id/resurfacing` — §6), 홈 재노출 피드와 카드 액션(`GET /resurfacing/feed`, `POST /resurfacing/cards/:contentId/:action` — §6), 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 가져온 폴더 목록(`GET /contents/folders` — §5), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 한 줄 메모(`PUT`·`DELETE /contents/:id/note`), 일괄 삭제(`POST /contents/bulk-trash`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 키워드 검색(`POST /search`), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
+| `apps/api` | 공개 REST API | Fastify 5, Zod 4 | **골격만.** `GET /health`(DB 핑 포함)와 인증 경로(`POST /auth/login`·`/auth/refresh`·`/auth/logout`), `requireAuth`, 내 계정 정보 조회·이름 수정(`GET /me`·`PUT /me/name`), 데이터 내보내기(`GET /me/export` — §8), 계정·데이터 삭제(`POST /me/delete` — §8), 요금제 상태 조회(`GET /me/plan` — §7), 행동 이벤트 기록(`POST /events` — §6), 문의 접수(`POST /inquiries` — §8), 북마크 가져오기와 진행 상태(`POST /imports`·`GET /imports/:id` — §5), 재노출 설정과 콘텐츠별 중단·포함(`GET`·`PUT /resurfacing/settings`, `PUT /contents/:id/resurfacing` — §6), 홈 재노출 피드와 카드 액션(`GET /resurfacing/feed`, `POST /resurfacing/cards/:contentId/:action` — §6), 콘텐츠 저장·목록·단건 조회(`POST /contents`·`GET /contents`·`GET /contents/:id`), 가져온 폴더 목록(`GET /contents/folders` — §5), 삭제·복구(`POST /contents/:id/trash`·`/restore`), 한 줄 메모(`PUT`·`DELETE /contents/:id/note`), 일괄 삭제(`POST /contents/bulk-trash`), 완전 삭제·휴지통 비우기(`DELETE /contents/:id`·`/contents/trash`), 검색(`POST /search` — 키워드, 그리고 체험·유료 사용자에게는 의미 결과와의 결합. §5), 대기 명단 설문 응답 저장(`PUT /waitlist/responses/:id`, 인증 없음 — §8). 공통 에러 핸들러와 CORS 구현됨 |
 | `apps/worker` | 잡 컨슈머 + 스케줄러 | pg-boss 12, @mozilla/readability, linkedom | **구현됨(범위 작음).** `content-process` 큐를 소비해 페이지를 가져오고 제목·설명·이미지·본문을 채운다(§5). `resurfacing-rounds` 큐와 15분 주기 스케줄로 재노출 회차를 만든다(§6). `content-summarize` 큐로 글이 있는 콘텐츠와 YouTube 영상을 요약한다(§5 "요약"). `link-check` 큐와 10분 주기 스케줄로 링크 생존을 확인한다(§5 "링크 생존 확인"). `content-embed` 큐로 저장한 콘텐츠를 청크로 나눠 임베딩한다(§5 "임베딩" — 제공자를 정한 환경에서만 소비한다). `inquiry-retention` 큐와 하루 주기 스케줄로 1년 지난 문의를 지운다(§8 "문의 접수"). `noop` 큐와 1분 주기 스케줄. 푸시·이메일 잡은 없음 |
 | `apps/web` | 웹 앱 | Next.js 16 (App Router), React 19 | **구현됨(범위 작음).** `/`는 누구에게나 보이는 대기 명단 랜딩이다(§8). 랜딩의 설문 응답을 받는 서버 경로 `/api/waitlist/responses/:id`가 있다(§8). 로그인 화면(`/login`, Google·Apple)과 세션 유지·로그아웃(§3). 모바일 앱의 로그인을 중계하는 경로 `/login/app/start`·`/login/app/return`이 있다(§3). 로그인해야 보이는 `/app`은 디자인(RebomiWeb)의 틀을 갖는다: 넓은 화면은 사이드바, 860px 이하는 상단 바, 상단의 검색창과 "링크 저장"(대화상자), 설정 자리의 마이페이지 링크(넓은 화면은 사이드바 맨 아래의 줄, 좁은 화면은 상단 바의 아이콘). 홈은 재노출 카드("오늘의 재발견": 카드 넘기기, 네 액션, 자세히 보기 — `apps/web/src/resurfacing`)와 그 아래의 최근 저장 목록, 첫 사용 안내다(§5). 검색 화면(`/app/search`)은 키워드 검색 결과와 결과에서의 삭제·삭제 되돌리기다(§5). 마이페이지(`/app/account`, `apps/web/src/account`)는 이름·이메일·요금제 이름을 보이고 이름을 고치며(`GET /me`·`PUT /me/name`), 화면 테마 선택과 로그아웃이 여기에 있다 — 설정 화면은 따로 없고, 전에 설정 자리에 있던 메뉴는 없앴다. 마이페이지의 "고객센터" 묶음에서 문의 폼(`/app/contact`, `apps/web/src/account/contact-screen.tsx`)으로 가고, 폼은 `POST /inquiries`로 문의를 보낸다(§8 "문의 접수"). 보관함 화면(`/app/library`, `apps/web/src/library/library-screen.tsx`)은 보관함과 휴지통 두 보기다 — 최근순·오래된 순 정렬, 가져온 폴더 필터, 삭제·복구, 휴지통에서 완전히 지우기와 비우기, 메모 쓰기·고치기, 여러 개를 골라 한 번에 삭제(§5 "웹의 보관함 화면"). 내비게이션에 보관함 항목이 있다. 정리 보기는 없음. 스타일은 Tailwind CSS 4이고 랜딩과 `/app`에 적용돼 있다 — 로그인 화면은 토큰의 배경·글꼴만 따른다. 화면 언어(ko/en)는 `/app`·`/login`에서 요청의 `Accept-Language`로 정하고(랜딩은 영어 고정), 테마는 마이페이지에서 고른 값(기기 설정·라이트·다크)을 브라우저에 저장해 `<html data-theme>`로 적용한다(랜딩은 늘 기기 설정). 토큰은 `light-dark()`로 한 번만 정의한다(`apps/web/src/app/globals.css`) |
 | `apps/extension` | Chrome 확장 | Vite 8 + @crxjs/vite-plugin, MV3, React 19 | **원클릭 저장.** 팝업을 열면 웹 로그인을 재사용해(§3) 지금 탭의 제목·설명·대표 이미지·본문을 뽑아 저장하고 결과와 추출 수준을 보인다(§5). 권한은 `activeTab`·`scripting`과 API 오리진. background·상시 content script·단축키·우클릭 메뉴 없음 |
 | `apps/mobile` | iOS·Android | Expo SDK 58, React Native 0.88, expo-router | **로그인, 홈(오늘의 재발견·최근 저장), 검색, 보관함·휴지통, 마이페이지, Android 공유 메뉴로 저장.** 로그인 화면(디자인 RebomiLogin, Google·Apple — 시스템 브라우저 창에서 웹을 거친다), 세션 유지·로그아웃(§3). 로그인한 뒤에는 아래 탭이 있는 앱 뼈대와 홈의 재노출 카드와 최근 저장 목록, 검색 화면, 보관함 화면이 있다(§3 "모바일의 앱 뼈대와 홈", "모바일의 검색", "모바일의 재노출", "모바일의 보관함"). 보관함 탭은 보관함과 휴지통 두 보기이고 하나씩 삭제·복구·완전히 지우며 휴지통을 비운다. 홈 머리의 버튼이 마이페이지를 연다: 이름·이메일·요금제 이름, 이름 수정, 문의 폼, 로그아웃(§3 "모바일의 마이페이지", "모바일의 문의 폼"). Android에서는 다른 앱의 공유 메뉴로 저장한다(§3 "모바일의 공유 저장"). 화면은 `app/`(expo-router), 로직은 `src/`. 밝은/어두운 화면과 한국어/영어는 기기 설정을 따른다. 네이티브 프로젝트(`android/`·`ios/`)는 저장소에 두지 않고 `expo prebuild`로 만든다 — 앱 식별자 `app.rebomi`, 딥링크 scheme `rebomi`. Expo Go가 아니라 개발 빌드(`expo-dev-client`)로 띄운다. 재노출 설정, iOS 공유 수신(Share Extension), 푸시 없음. Android 에뮬레이터에서만 확인했다 — iOS는 빌드해 보지 않았다 |
 | `apps/e2e` | 연결 테스트 | Vitest | **구현됨(범위 작음).** 실제 api + worker + Postgres를 한 프로세스에 띄워 저장 → 목록(처리 중) → 워커 처리 → 목록(완료·추출 수준)을 `api-client`로 확인하는 테스트와, 본문과 함께 저장하면 워커가 페이지를 요청하지 않고 완료하는지 확인하는 테스트, 저장 → 보관 → 삭제 → 휴지통 목록 → 복구를 확인하는 테스트. 배포되지 않는다. api·worker는 이를 위해 `buildApp`·`startJobQueue`(api), `startWorker`·처리 핸들러(worker)를 패키지 입구로 내보낸다. 브라우저 E2E는 없음 |
-| `packages/api-contract` | 요청·응답 Zod 스키마 | Zod 4 | **구현됨(범위 작음).** health 응답, 공통 에러 코드·에러 바디, 로그인·갱신·로그아웃 계약, 콘텐츠·저장 요청/응답·목록 쿼리/응답 스키마, 검색 요청/응답(매칭 근거 포함) 스키마, 대기 명단 설문 응답 저장 요청과 답의 고정 키 |
+| `packages/api-contract` | 요청·응답 Zod 스키마 | Zod 4 | **구현됨(범위 작음).** health 응답, 공통 에러 코드·에러 바디, 로그인·갱신·로그아웃 계약, 콘텐츠·저장 요청/응답·목록 쿼리/응답 스키마, 검색 요청/응답(매칭 근거와 그 종류, 검색 방식 포함) 스키마, 대기 명단 설문 응답 저장 요청과 답의 고정 키 |
 | `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `getAccount()`·`updateAccountName()`, `recordEvent()`, `createImport()`·`getImport()`, `saveContent()`, `listContents()`, `getContent()`, `trashContent()`·`restoreContent()`, `saveNote()`·`deleteNote()`, `trashContents()`, `deleteContent()`·`emptyTrash()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
-| `packages/core` | 순수 도메인 로직 | — | **구현됨(범위 작음).** `normalizeUrl`(트래킹 파라미터 제거·정규화), `domainOf`, 큐 이름(`QUEUES`)·잡 페이로드 타입·재시도 정책(`CONTENT_PROCESS_RETRY`), 북마크 HTML 파서(`parseBookmarksHtml` — §5), 행동 이벤트의 종류(`EVENT_TYPES`·`REUSE_EVENT_TYPES` — §6), 재노출 선정 규칙(`selectResurfacingRound` — §6), 임베딩용 청크 규칙(`chunkText`·`embeddingChunksOf` — §5 "임베딩") 문의의 보관 기간(`INQUIRY_RETENTION_YEARS`·`inquiryRetentionCutoff` — §8) |
+| `packages/core` | 순수 도메인 로직 | — | **구현됨(범위 작음).** `normalizeUrl`(트래킹 파라미터 제거·정규화), `domainOf`, 큐 이름(`QUEUES`)·잡 페이로드 타입·재시도 정책(`CONTENT_PROCESS_RETRY`), 북마크 HTML 파서(`parseBookmarksHtml` — §5), 행동 이벤트의 종류(`EVENT_TYPES`·`REUSE_EVENT_TYPES` — §6), 재노출 선정 규칙(`selectResurfacingRound` — §6), 임베딩용 청크 규칙(`chunkText`·`embeddingChunksOf` — §5 "임베딩"), 검색 결과의 결합 규칙(`rrfFuse`·`passageOf`와 그 수치 — §5 "의미 검색과 결합"), 문의의 보관 기간(`INQUIRY_RETENTION_YEARS`·`inquiryRetentionCutoff` — §8) |
+| `packages/embedding` | 임베딩 모델 호출 | fetch만 사용 | **구현됨.** `Embedder` 인터페이스와 구현 셋(Gemini, bge-m3, 가짜), 환경 변수로 고르는 `embedderFromEnv`(§5 "임베딩"). 워커는 저장한 글을, api는 검색어를 이것으로 임베딩한다. DB를 모른다 |
 | `packages/db` | Drizzle 스키마·마이그레이션 | Drizzle 0.45, pg | **골격만.** `users(id, email, name, timezone, resurfacing_frequency, created_at)`, `auth_identities`·`refresh_tokens`(§3), `contents`·`content_bodies`(§4), `imports`(§5), `events`(§6), `resurfacing_folders`·`resurfacing_rounds`·`resurfacing_round_items`(§6), `waitlist_responses`(§8) 테이블, `content_chunks`(§5 "임베딩") 테이블, 키워드 검색용 PGroonga 인덱스 2개(§5), 임베딩용 HNSW 인덱스 1개, PGroonga·pgvector 확장 활성화 |
 | `packages/config` | tsconfig·eslint·prettier 공유 | — | 구현됨 |
 | `docker/` | Postgres 이미지(PGroonga + pgvector) | compose | 구현됨 |
@@ -36,13 +37,16 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 ```
 extension ─┐
 web ───────┼─→ api-client ─→ api-contract ←─ api ─→ db ─→ Postgres
-mobile ────┘                                  │ └→ core
-                                              └─→ pg-boss ─→ worker ─→ db, core
+mobile ────┘                                  │ └→ core, embedding
+                                              └─→ pg-boss ─→ worker ─→ db, core, embedding
+
+embedding ─→ core            (외부 임베딩 API를 부른다. db를 모른다)
 ```
 
 - `api-contract`가 서버와 클라이언트 사이의 **유일한 계약**이다. 엔드포인트를 추가하면 여기에 Zod 스키마를 먼저 둔다.
 - 세 클라이언트는 `api-client`만으로 서버와 통신한다. `api-client`는 `fetch` 외 플랫폼 API를 쓰지 않는다(React Native 번들 호환).
 - `core`는 DB·HTTP를 모르는 순수 함수다. URL 정규화, 재노출 선정 규칙, RRF 결합처럼 입출력이 없는 로직이 여기 온다.
+- `embedding`은 임베딩 모델을 부르는 코드다(Issue #76에서 `apps/worker`에서 옮겼다). 저장한 글을 임베딩하는 워커와 검색어를 임베딩하는 api가 **같은 구현**을 써야 해서 패키지로 뺐다 — 모델이나 지시 문구가 어긋나면 두 벡터를 비교할 수 없다. HTTP를 부르므로 `core`에 둘 수 없고, 앱끼리는 서로 의존하지 않는다. `core`에만 의존하고 DB를 모른다: 무엇을 임베딩하고 어디에 저장·기록할지는 부르는 앱이 정한다. 클라이언트(web·mobile·extension)는 이 패키지를 쓰지 않는다.
 - API 응답은 계약의 JSON 스키마로 직렬화해 계약에 없는 필드가 나가지 못하게 한다(`routes/health.ts`의 방식).
 - 에러는 `{ error: { code, message, details? } }` 한 모양이고 클라이언트는 `code`로만 분기한다. 새 코드는 `api-contract`의 `ERROR_CODES`에 추가한다.
 
@@ -314,7 +318,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **모델에 넣는 글:** 본문 청크에는 제목(200자까지)을 앞에 붙인다 — 글의 가운데 토막만으로는 무엇에 관한 글인지 드러나지 않는다. 저장하는 청크의 글에는 제목이 없다.
   - **저장 (`content_chunks`):** 청크마다 한 행 — `content_id`·`user_id`(둘 다 cascade), `chunk_index`, `source`(`body`/`metadata`), `text`, `start_offset`·`end_offset`(본문에서의 위치, JS 문자열 `slice` 기준 — 검색 #76이 일치한 구절을 보여 주는 데 쓴다), `embedding vector(1024)`, `model`, `created_at`. 다시 임베딩하면 그 콘텐츠의 행을 한 트랜잭션에서 전부 지우고 새로 넣는다. 인덱스는 HNSW(`vector_cosine_ops`, 기본 파라미터)와 `user_id` btree. 벡터는 길이 1로 맞춰 넣는다.
   - **벡터는 1024차원 하나로 고정한다(`EMBEDDING_DIMENSIONS`).** bge-m3의 밀집 벡터가 1024차원이고 Gemini는 출력 차원을 128~3072에서 고를 수 있어 1024로 맞춘다 — 두 제공자의 벡터가 같은 컬럼과 인덱스에 들어간다. **모델이 다른 벡터는 서로 비교할 수 없다.** 행마다 `model`이 있고, 검색(#76)은 검색어를 임베딩한 모델과 같은 행만 봐야 한다. 모델을 바꾸면 전부 다시 임베딩한다.
-  - **임베딩 호출은 인터페이스 뒤에 있다 (`apps/worker/src/embedder`의 `Embedder`):** `embed(texts, { kind: 'document' | 'query' })`가 벡터·입력 토큰 수·비용을 준다. 구현은 셋이다.
+  - **임베딩 호출은 인터페이스 뒤에 있다 (`packages/embedding`의 `Embedder` — §2. Issue #76에서 워커에서 옮겼고 동작은 같다):** `embed(texts, { kind: 'document' | 'query', signal? })`가 벡터·입력 토큰 수·비용을 준다. `signal`은 부른 쪽이 호출을 끊는 신호다(검색이 쓴다). 구현은 셋이다.
     - `createGeminiEmbedder` — Gemini `gemini-embedding-2`의 `batchEmbedContents`를 REST로 부른다(32개씩). 이 모델은 작업의 종류를 파라미터가 아니라 글 앞의 문구로 받는다: 저장하는 글은 `title: none | text: …`, 검색어는 `task: search result | query: …`. 요청마다 `outputDimensionality: 1024`. 2026-12-04에 실제 호출로 확인했다: 1024차원이 길이 1로 오고, 응답의 `usageMetadata.promptTokenCount`가 입력 토큰 수다.
     - `createBgeM3Embedder` — 직접 띄운 서버의 OpenAI 호환 경로(`POST /v1/embeddings`)를 부른다(8개씩, 제한 시간 120초). `docker/compose.yml`의 `embeddings` 프로필이 Hugging Face text-embeddings-inference로 `BAAI/bge-m3`를 `http://localhost:8081`에 띄운다 — 프로필이라 기본으로는 뜨지 않는다. **실제 서버로는 아직 돌려 보지 않았다**(평가 #77에서 한다). 운영 호스팅은 정해지지 않았다.
     - `createFakeEmbedder` — 글자에서 벡터를 만드는 가짜. 자동 테스트가 쓴다.
@@ -327,7 +331,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **요금제 집행:** §7 "AI 처리의 집행".
   - **비용 기록:** 성공한 임베딩마다 `llm_calls`에 `purpose: 'embedding'`으로 모델·입력 토큰 수·비용이 한 행 남는다(출력 토큰은 0). 글과 벡터는 싣지 않는다.
   - **계약:** 임베딩 상태·청크·벡터는 계약에 없고 응답에 실리지 않는다.
-  - **아직 없는 것:** 검색어 임베딩과 의미 검색 질의(#76 — api도 `Embedder`를 써야 하므로 그때 구현을 둘 자리를 정한다), 사용자 간 재사용(#74), 모델 평가(#77), 메모·요약을 임베딩 입력에 넣는 것.
+  - **아직 없는 것:** 사용자 간 재사용(#74), 모델 평가(#77), 메모·요약을 임베딩 입력에 넣는 것. 검색어 임베딩과 의미 검색 질의는 아래 "의미 검색과 결합"에 있다(#76).
 - **내 계정 API (`GET /me` · `PUT /me/name` · `PUT /me/locale`, 구현됨, mypage MY-2~5):** 응답은 `{ id, email, name, plan, locale }`이다. `locale`은 클라이언트가 알린 화면 언어이고 알린 적이 없으면 null이다. 대상은 늘 액세스 토큰의 사용자이고 경로에 사용자 ID가 없다. `name`은 `users.name`이며 정한 적이 없으면 null이다 — 대신 무엇을 보여줄지는 화면이 정한다. 이름 수정은 본문 `{ name }` — 앞뒤 공백을 뗀 뒤 1~50자(`ACCOUNT_NAME_MAX_LENGTH`)이고, 어기면 400 `VALIDATION_FAILED`이며 `details[0].code`가 빈 이름은 `too_small`, 긴 이름은 `too_big`이다. `plan`은 `free`/`trial`/`paid`이고 §7의 규칙으로 정한다(가입 직후는 `trial`). 가입할 때 제공자의 이름을 저장하는 것은 아직 없다(Issue #53).
 - **메모 API (`PUT` · `DELETE /contents/:id/note`, 구현됨, library LIB-5):** 한 줄 메모를 `contents.note`에 둔다(없으면 null). 계약의 콘텐츠에 `note`로 실린다. 저장은 본문 `{ note }` — 앞뒤 공백을 뗀 뒤 1~200자(`CONTENT_NOTE_MAX_LENGTH`)이고 줄바꿈을 받지 않는다. 어기면 400 `VALIDATION_FAILED`. 둘 다 바뀐 콘텐츠를 준다. 없는 메모를 지워도 오류가 아니다. 휴지통의 콘텐츠는 단건 조회와 같게 404다. 메모는 삭제·복구·다시 저장을 거쳐도 그대로이고, 콘텐츠를 완전히 지우면 함께 지워진다.
 - **일괄 삭제 API (`POST /contents/bulk-trash`, 구현됨, library LIB-8):** 본문 `{ ids }`로 1~100개(`api-contract`의 `BULK_TRASH_MAX_IDS`, 목록 한 페이지의 상한과 같다)를 받아 한 번에 휴지통으로 보낸다. 응답은 `{ trashed, notFound }`다. 없거나 남의 것인 ID는 바꾸지 않고 `notFound`로 알리며 나머지는 삭제한다 — 일부 때문에 전체를 실패시키지 않는다. 이미 휴지통인 것은 삭제 시각을 그대로 두고 `trashed`에 넣는다. 개수가 넘거나 UUID가 아닌 값이 섞이면 400이고 아무것도 바뀌지 않는다. 복구는 하나씩 한다.
@@ -339,7 +343,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - 판정은 조건을 건 UPDATE 한 번이다 — 읽고 나서 바꾸지 않으므로 동시에 온 요청이 서로를 덮어쓰지 않는다.
 - **웹의 처리 상태 갱신 (`apps/web/src/library/`):** 저장은 즉시 응답하고 처리는 워커가 나중에 하므로, 웹은 처리 중(`metadataStatus: pending`)인 항목만 3초마다 단건 조회로 다시 확인한다. 처리 중인 항목이 없거나 탭이 숨겨져 있으면 묻지 않는다. 확인에 실패하면 항목을 그대로 두고 다음 차례에 다시 묻고, 404면 목록에서 뺀다. 서버가 변경을 밀어 주는 방식(SSE·웹소켓)은 쓰지 않는다. 목록은 첫 페이지 50개와 "더 보기"다. 목록 상태는 `/app` 레이아웃의 `LibraryProvider`에 있어, 앱 틀의 링크 저장 결과가 홈 목록에 바로 나타난다.
 - **검색 대상:** 제목, URL·도메인, 요약, 메모, 추출된 본문. 긴 본문은 청크 단위로 임베딩해 매칭 근거 문장을 제시한다. **[원문 8장]**
-- **키워드 검색 API (`POST /search`, 구현됨):** 요청한 사용자의 콘텐츠를 키워드로 찾는다. 지금 대상은 제목, URL·도메인, 설명, 메모, 요약(한 줄 요약과 핵심 포인트), 추출된 본문이다 — 의미 검색과 RRF 결합은 아직 없다.
+- **키워드 검색 API (`POST /search`, 구현됨):** 요청한 사용자의 콘텐츠를 키워드로 찾는다. 지금 대상은 제목, URL·도메인, 설명, 메모, 요약(한 줄 요약과 핵심 포인트), 추출된 본문이다. 같은 경로가 의미 결과도 합쳐 준다 — 아래 "의미 검색과 결합".
   - **요청은 본문으로 보낸다:** `{ query, limit?, cursor? }`. 조회지만 POST다 — 검색어를 주소에 실으면 서버 로그와 프록시에 남는다.
   - **검색어:** 앞뒤 공백을 뗀 뒤 1~200자, 공백으로 나눈 단어는 10개까지다. 넘거나 비면 400 `VALIDATION_FAILED`다. 단어가 **모두** 들어 있는 콘텐츠만 결과다. 단어마다 어느 대상에 있어도 된다. `OR`·`-`·따옴표 같은 검색 문법은 없고 글자 그대로 찾는다. 단어의 일부로도 찾고(한국어·영어 모두), 대소문자와 전각·반각을 가리지 않는다.
   - **범위:** 휴지통은 빠지고 보관함이 대상이다. 남의 콘텐츠는 나오지 않는다(§3).
@@ -347,7 +351,20 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **정렬:** 관련도순이다. 단어마다 제목 일치를 가장 높게, 그다음 설명·주소·도메인·메모·요약, 그다음 본문으로 점수를 더한다. 점수가 같으면 최근 저장이 먼저다.
   - **페이지:** `limit` 기본 20, 최대 50. 커서는 "몇 번째부터"를 담은 불투명한 값이다(최대 10,000번째). 관련도순에는 키셋으로 삼을 고정된 기준이 없어서다 — 페이지 사이에 새 콘텐츠가 저장되면 한 항목이 겹칠 수 있다.
   - **인덱스:** PGroonga 인덱스 둘 — `contents_search_idx`(제목·설명·URL·도메인·메모·한 줄 요약·핵심 포인트를 한 배열로. 핵심 포인트는 JSON 배열을 글로 바꿔 넣는다)와 `content_bodies_search_idx`(본문). 토크나이저는 알파벳·숫자·기호를 단어로 묶지 않는 N-gram, 정규화는 `NormalizerNFKC150`이다. Drizzle 스키마로 표현할 수 없어 마이그레이션 `0007_search_indexes`, `0012_content_note`(메모를 넣어 다시 만듦), `0021_summary_search`(요약을 넣어 다시 만듦)에 직접 쓴 SQL로 있다. 인덱스는 사용자별로 나뉘어 있지 않다 — 일치를 찾은 뒤 사용자로 거른다.
-  - **엔진에 묶인 SQL은 `apps/api/src/search/keyword.ts` 한 파일에만 있다.** 경로(`routes/search.ts`)는 그 함수의 입력과 결과만 본다. Phase 2 평가에서 엔진을 바꾸면 그 파일만 바꾼다.
+  - **엔진에 묶인 SQL은 `apps/api/src/search/keyword.ts` 한 파일에만 있다.** 경로(`routes/search.ts`)는 그 함수의 입력과 결과만 본다. Phase 2 평가에서 엔진을 바꾸면 그 파일만 바꾼다. 순위(`keywordRank`)와 근거(`keywordEvidence`)가 따로 있고 `keywordSearch`가 둘을 잇는다 — 결합한 검색이 순위만 먼저 쓴다.
+- **의미 검색과 결합 (`POST /search`, 구현됨, Issue #76, search SRCH-2~4):** 같은 요청에 대해, 체험·유료 사용자에게는 검색어와 뜻이 가까운 콘텐츠도 찾아 키워드 결과와 합친다. 요청의 모양은 그대로다.
+  - **흐름:** 검색어를 임베딩한다(`kind: 'query'`) → 키워드 순위의 위 100개와 의미 결과(많아야 50개)를 함께 구한다 → RRF로 합친다 → 그 쪽에 실릴 콘텐츠의 근거를 만든다. 코드는 `apps/api/src/search/`의 `query-embedding.ts`(검색어 임베딩), `semantic.ts`(pgvector 질의 — 이 엔진의 SQL은 이 파일에만 있다), `hybrid.ts`(결합과 페이지), 규칙과 수치는 `packages/core`의 `search.ts`다.
+  - **키워드 결과만 주는 경우 (`mode: 'keyword'`):** 무료 요금제(§7), 임베딩 설정이 없는 서버, 공백을 뺀 글자가 2자 미만인 검색어(`SEMANTIC_MIN_QUERY_CHARS`), 검색어 임베딩의 실패·지연, 키워드 순서로 시작한 검색의 다음 쪽. **검색은 임베딩 때문에 실패하지 않는다** — 어느 경우든 200이고 키워드 결과가 지금과 같게 온다.
+  - **검색어 임베딩:** 2초(`QUERY_EMBED_TIMEOUT_MS`)를 넘으면 호출을 끊고 키워드 결과로 답한다. 같은 검색어의 벡터는 서버 프로세스가 5분 동안(500개까지) 기억해, 다음 쪽을 받을 때 다시 임베딩하지 않는다 — 키는 검색어의 해시이고 원문을 쥐고 있지 않는다. 검색어의 길이는 계약이 이미 200자로 막는다. 성공한 호출마다 `llm_calls`에 `purpose: 'query_embedding'`으로 모델·입력 토큰 수·비용이 남는다(콘텐츠 참조 없음, 검색어와 벡터는 싣지 않는다). 기록에 실패해도 검색은 답한다. 로그에도 검색어를 남기지 않는다(실패의 짧은 이유와 모델 이름만).
+  - **의미 질의 (`semanticSearch`):** 그 사용자의, 검색어를 임베딩한 모델과 **같은 `model`**의 청크 가운데 휴지통이 아닌 콘텐츠의 것만 본다(청크의 `user_id`와 콘텐츠의 `user_id`를 둘 다 건다). 코사인 유사도가 기준(`SEMANTIC_MIN_SIMILARITY` 0.65, 설정 `SEARCH_SEMANTIC_MIN_SIMILARITY`) 이상인 것을 가까운 순서로, 콘텐츠마다 가장 가까운 청크 하나만, 50개(`SEMANTIC_MAX_CONTENTS`)까지 준다. 기준이 없으면 어떤 검색어에도 저장한 것이 전부 딸려 나온다.
+    - **기준 0.65는 어림이다.** `gemini-embedding-2`로 예시 글 6개(한·영)와 검색어 9개를 실제 호출해 보니(2026-12-04) 무관한 쌍은 0.48~0.62, 관련된 쌍은 0.66~0.77이었다. 표본이 작고 bge-m3는 재지 않았다 — 평가(#77)에서 모델별로 맞춘다.
+    - **HNSW 인덱스를 쓰지 않고 그 사용자의 청크를 전부 비교한다.** 인덱스에는 모든 사용자의 청크가 섞여 있어, 가까운 것부터 읽고 그 뒤에 사용자로 거르면 남의 청크가 많을 때 내 것을 놓친다. 2026-12-04에 로컬에서 확인했다: 남의 가까운 청크 3,000개 뒤에 있는 내 청크 하나는 `hnsw.iterative_scan`(pgvector 0.8)을 켜도 나오지 않았다. 한 사람의 청크는 콘텐츠 수 × 40개 이하라 지금 규모에서는 전부 비교해도 된다(`user_id` 인덱스로 고른다). 사용자의 보관함이 아주 커지면 다시 본다 — 인덱스(`content_chunks_embedding_idx`)는 그때를 위해 남겨 둔다.
+  - **결합 (`hybrid.ts`, `core`의 `rrfFuse`):** 순서는 두 부분이다. ① 앞부분 — 키워드 순위의 위 100개(`HYBRID_KEYWORD_WINDOW`)와 의미 결과를 RRF로 합친 것. 항목의 점수는 그 항목이 든 목록마다 `1 / (60 + 순위)`를 더한 값이다(`RRF_K` 60). 점수가 같으면 키워드 결과가 먼저다 — 의미로만 찾은 콘텐츠는 키워드 1위보다 위에 오지 못하고(키워드 1위 위에는 양쪽에서 다 찾은 것만 온다), 양쪽에서 찾은 것이 가장 위다. ② 뒷부분 — 키워드 순위 101번째부터를 키워드 순서대로 잇는다(앞부분에 이미 나온 것은 뺀다). 뒷부분의 키워드 결과는 RRF 점수로도 앞부분의 어느 의미 결과보다 낮아 순서가 어긋나지 않는다.
+  - **페이지:** 커서는 여전히 "몇 번째부터"이고(최대 10,000번째) 어느 순서의 위치인지(키워드 / 결합)를 함께 담는다. 앞부분은 요청마다 처음부터 다시 구하므로 어느 쪽을 요청해도 같은 순서에서 잘라 준다. 키워드 순서로 시작한 검색(첫 쪽에서 임베딩이 실패한 경우 등)의 다음 쪽은 임베딩하지 않고 키워드 순서를 잇는다. 결합한 순서의 커서인데 그 쪽에서 임베딩하지 못하면 같은 위치의 키워드 결과로 잇는다 — 항목이 겹치거나 빠질 수 있지만 오류보다 낫다. 페이지 사이에 콘텐츠가 저장되거나 임베딩이 끝나도 겹칠 수 있다(키워드와 같다).
+  - **근거:** 키워드로 찾은 결과(앞부분의 키워드 100개 안이거나 뒷부분)의 `matches`는 키워드만 쓸 때와 같다. 의미로만 찾은 결과는 근거가 하나다: `{ field, text, ranges: [], kind: 'semantic' }` — `text`는 가장 가까운 청크의 앞부분(300자 안에서 마지막 문장 끝까지, `passageOf`)이고, `field`는 본문 청크면 `body`, 제목·설명으로 만든 청크면 `description`이다. 청크의 어느 문장이 가까운지는 알 수 없어(임베딩이 청크 단위다) 앞부분을 싣는다.
+  - **계약의 변경 (뒤로 호환):** 응답에 `mode`(`keyword`/`hybrid`)가, 근거에 `kind`(`keyword`/`semantic`, 없으면 `keyword`)가 생겼다. 둘 다 선택 필드다. 새 `field` 값을 더하지 않았다 — 이 변경을 모르는 클라이언트(이미 배포된 앱)도 응답을 그대로 읽고, 의미 근거를 본문·설명 근거로 그린다(일치 구간이 없을 뿐이다). 웹과 모바일의 검색 화면은 고치지 않았다: 의미 근거가 "관련 문장" 상자에 그대로 보인다. `mode`와 `kind`로 "뜻이 비슷해요"를 따로 표시하는 것은 화면 작업이다.
+  - **설정 (api):** 워커와 같은 `EMBEDDING_PROVIDER`·`EMBEDDING_MODEL`·`GEMINI_API_KEY`·`BGE_M3_URL`를 읽는다. **api와 워커의 제공자·모델이 같아야 한다** — 다르면 `model`이 맞는 청크가 없어 의미 결과가 비고 키워드 결과만 나온다(오류는 아니다). 모델을 바꾼 뒤 다시 임베딩하는 동안에도 같다.
+  - **아직 없는 것:** 모델·기준·창의 평가(#77), 검색 화면의 "뜻이 비슷해요" 표시, 검색어 임베딩의 사용자별 횟수 제한(정해진 정책이 없다 — search §8).
 - **웹의 보관함 화면 (`apps/web/src/library/library-screen.tsx`, `/app/library`, Issue #82):** 한 화면의 두 보기(전체·휴지통)다. 보기·정렬·폴더는 주소의 `?` 뒤에 있다(`?view=trash`, `?sort=oldest`, `?folder=<경로>` — 기본값은 적지 않는다). 바꿀 때마다 기록이 쌓여 새로고침과 뒤로 가기에서 유지된다. 주소는 화면이 브라우저에서 직접 읽는다(`library-query.ts`, 검색 화면과 같은 방식).
   - **목록:** 화면이 자기 목록을 따로 갖는다(`use-library-list.ts`) — `GET /contents`를 보기에 맞는 `archiveState`·`sort`·`folder`로 부르고 "더 보기"로 다음 페이지를 받는다. 전체 개수는 서버가 주지 않으므로 다 받았을 때만 적는다. 앱 틀에서 링크를 저장하면(`LibraryProvider`의 `saves`) 첫 페이지를 조용히 다시 받아 새 콘텐츠가 나타난다. 처리 중인 항목은 `LibraryProvider`가 다시 확인하고 있는 값을 가져다 쓴다. 폴더를 고르는 자리는 `GET /contents/folders`가 폴더를 하나라도 줄 때만 보인다.
   - **삭제·복구:** 보관함의 삭제는 확인을 거쳐 휴지통으로 보내고, 알림이 떠 있는 동안 되돌리면 제자리로 돌아온다. 휴지통의 복구는 확인 없이 바로 한다. 완전히 지우기(`DELETE /contents/:id`)와 휴지통 비우기(`DELETE /contents/trash`)는 되돌릴 수 없다는 확인을 거치고 되돌리기가 없다. 삭제·복구는 홈의 최근 저장에도 반영한다.
@@ -442,7 +459,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   | --- | --- | --- | --- |
   | `save_attempted` | 로그인한 저장 요청이 서버에 닿았을 때. 거부돼도 남는다 | 없음 | `source`(계약에 없는 값이면 null) |
   | `save_completed` | 저장이 끝났을 때 | 그 콘텐츠 | `status`(`created`/`duplicate`/`restored`), `source`, `extractionLevel`(저장 직후의 값) |
-  | `search_executed` | 검색을 실행했을 때(다음 쪽 포함) | 없음 | `resultCount`(그 쪽의 개수), `hasMore`, `offset`(0이면 새 검색), `termCount`, `queryLength` |
+  | `search_executed` | 검색을 실행했을 때(다음 쪽 포함) | 없음 | `resultCount`(그 쪽의 개수), `hasMore`, `offset`(0이면 새 검색), `termCount`, `queryLength`, `mode`(`keyword`/`hybrid` — Issue #76) |
   | `search_result_opened` | 검색 결과에서 원문을 열었을 때 — 클라이언트가 `POST /events`로 알린다 | 그 콘텐츠 | `position`(보이는 목록에서의 순위, 1부터) |
   | `import_executed` | 북마크 가져오기를 실행했을 때 | 없음 | `total`, `registered`, `duplicates`, `skipped` |
   | `import_blocked` | 무료·체험 사용자의 가져오기가 거부됐을 때 | 없음 | `plan`(`free`/`trial`) |
@@ -464,6 +481,8 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 | --- | --- |
 | 가져오기는 유료만 | `apps/api` — 가져오기 접수 시점. 저장 개수의 한도는 없다 |
 | AI 요약·임베딩: 무료는 하지 않음, 체험·유료는 한도까지 | `apps/worker` — 잡을 실행하기 직전. 하지 않은 것은 메타데이터만 유지하고, 한도 초과분은 다음 달에 이어서 처리 |
+| 의미 검색: 무료는 키워드 결과만 | `apps/api` — 검색 요청마다 그 시각의 요금제를 본다(`planAt`). 무료면 검색어를 임베딩하지 않는다(§5 "의미 검색과 결합") |
+| 검색어 임베딩의 비용 안전선 | `apps/api` — 검색어 200자 상한(계약), 호출 제한 시간 2초, 같은 검색어 5분 기억, 의미 결과 50개 상한. 호출마다 `llm_calls`에 `query_embedding`으로 남는다 |
 | 본문 입력 토큰 상한(예: 4,000) | `apps/worker` — 요약 잡 |
 | 링크 소멸 콘텐츠 AI 생략 | `apps/worker` — 링크 생존 확인이 요약보다 앞선다 |
 | 동일 URL 요약·임베딩 캐시 공유(공개 페이지 한정) | `apps/worker` — 서버가 로그인 없이 직접 가져온 본문으로 만든 것만 공유한다. 클라이언트가 보낸 본문으로 만든 것은 그 사용자만 쓴다(summary §5, 2026-11-30 결정) |
@@ -487,7 +506,8 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - 요약할 글이 없어 세지 않은 콘텐츠(제목·설명만 있는 것)의 임베딩은 한도가 남아 있는 동안 세지 않고 만든다 — 한 청크라 비용이 거의 없다(아래 측정). 요약이 실패한 콘텐츠의 임베딩도 세지 않는다.
   - 임베딩과 요약은 따로 돌므로, 한도의 마지막 몇 건에서는 임베딩만 되고 요약은 기다리는 콘텐츠가 생길 수 있다. 다음 달에 요약이 이어진다.
   - 기다리는 임베딩은 `ai-backlog` 잡이 다시 보낸다: 무료가 아니고 한도가 남았으면 요약이 기다리지 않는 것 전부를, 한도가 찼으면 요약이 만들어진 것만 보낸다. 요약을 다시 연 콘텐츠의 임베딩도 같은 실행에서 함께 보낸다.
-  - 이미 만든 청크는 요금제가 바뀌어도 지우지 않는다. 무료 사용자에게 의미 검색을 끄는 것은 검색(#76)이 한다.
+  - 이미 만든 청크는 요금제가 바뀌어도 지우지 않는다. 무료 사용자에게 의미 검색을 끄는 것은 검색이 한다(Issue #76): 체험이 끝나거나 해지해 무료가 되면 그 사용자의 검색은 검색어를 임베딩하지 않고 키워드 결과만 준다. 다시 유료가 되면 남아 있던 청크가 바로 쓰인다.
+- **검색어 임베딩은 AI 처리 수에 세지 않는다 (Issue #76).** AI 처리 수는 콘텐츠 단위다(billing §2). 검색어 하나는 수십 토큰이라 `gemini-embedding-2`(100만 토큰당 $0.20)로 1,000번에 약 0.6센트(검색어 30토큰 기준), 상한인 200자여도 약 3센트다. 사용자별 검색 횟수 제한은 없다 — 정책이 정해지지 않았다.
 
 - **요금제는 저장하지 않고 그때그때 정한다.** 저장하는 것은 사실 둘이다: `users.trial_started_at`(가입 시각, 기본 `now()`)과 `users.paid_since`(유료가 된 시각, 아니면 null). `@rebomi/core`의 `planAt(state, now)`가 유료 → 체험(시작에서 14일 미만, `TRIAL_DAYS`) → 무료 순으로 정한다. 체험이 끝났다고 행을 고치는 잡이 없다. `paid_since`는 결제(#99)가 넣고 구독이 끝나면 비운다.
 - **체험이 생기기 전에 가입한 계정**은 컬럼이 생긴 시각(마이그레이션 적용 시각)부터 14일을 센다(2026-12-03 결정 — 그때 실사용자가 없었다).
@@ -526,7 +546,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 
 - 클라이언트 캡처는 로그인·페이월 뒤 본문까지 서버에 저장한다. 캡처 전 안내는 두지 않고, 저장 결과의 추출 수준 표시와 스토어 등록정보·개인정보처리방침으로 알린다([capture](features/capture.md) §5 "본문 저장 고지", 2026-11-13 결정 — 원문 11.8의 사전 안내를 대체).
 - 서버가 가져온 페이지의 원본 HTML은 저장하지 않는다. 추출한 본문 텍스트만 저장하고, 콘텐츠를 지우면 함께 지운다.
-- 외부 AI로 본문을 보낼 때의 데이터 정책을 명시한다. 지금 본문이 나가는 곳은 Gemini API다: 요약(본문 앞 8,000자, YouTube는 영상 주소)과, `EMBEDDING_PROVIDER=gemini`일 때의 임베딩(본문 앞 약 3만 4천 자의 청크와 제목). bge-m3는 직접 띄운 서버라 밖으로 나가지 않는다. 사용자에게 알리는 문구와 방침은 아직 적지 않았다.
+- 외부 AI로 본문을 보낼 때의 데이터 정책을 명시한다. `EMBEDDING_PROVIDER=gemini`이면 체험·유료 사용자의 **검색어**도 Gemini API로 나간다(Issue #76 — 검색어 임베딩. 서버에는 검색어를 저장하지도 로그에 남기지도 않는다). 지금 본문이 나가는 곳은 Gemini API다: 요약(본문 앞 8,000자, YouTube는 영상 주소)과, `EMBEDDING_PROVIDER=gemini`일 때의 임베딩(본문 앞 약 3만 4천 자의 청크와 제목). bge-m3는 직접 띄운 서버라 밖으로 나가지 않는다. 사용자에게 알리는 문구와 방침은 아직 적지 않았다.
 - 내보내기와 계정·데이터 삭제는 P0다(account ACC-4~5, 2026-11-30 결정).
 - **데이터 내보내기 (`GET /me/export`, 구현됨, Issue #65):** 응답 본문이 곧 파일이다(`dataExportSchema`): `{ format: 'rebomi-export', version: 1, exportedAt, contents: [{ url, title, savedAt, note, summary, summaryPoints }] }`. 보관함의 콘텐츠 전부가 저장일이 최근인 것부터 들어 있고 휴지통의 콘텐츠는 없다. `url`은 저장한 그대로이고, 요약이 없으면 `summary`는 null, `summaryPoints`는 빈 배열이다. 본문 텍스트·상태 값·재노출 기록은 넣지 않는다(ACC-4가 정한 다섯 항목만). 요금제를 보지 않는다. `Content-Disposition: attachment; filename="rebomi-export-<날짜>.json"`을 붙인다. 한 응답으로 보낸다 — 나누어 받거나 비동기로 만드는 방식은 없다. `api-client`의 `exportData()`가 부른다.
   - **읽는 방식 (2026-12-04):** DB에서는 500개씩(`EXPORT_BATCH_SIZE`) `(saved_at, id)` 순서의 다음 묶음을 이어 읽는다 — 이어 읽는 자리의 저장일은 목록의 커서처럼 마이크로초까지 쥔다. 응답은 스트림이 아니라 한 문서로 모아 계약의 스키마로 직렬화한다: 항목은 본문 없이 짧은 글뿐이라 메모리에 둘 수 있다고 봤다. `Cache-Control: no-store`.
@@ -562,8 +582,8 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 | 잡 큐 | pg-boss | — | 교체 지점은 `apps/worker` 내부 |
 | 서버 본문 추출 | `@mozilla/readability` + `linkedom` (규칙 기반) | AI 추출 보완 | H4(서버 추출 성공률) 측정 뒤 |
 | 키워드 검색 | PGroonga로 구현됨(인덱스·쿼리, §5). 엔진 확정은 아니다 | 대안 pg_bigm | Phase 2 평가 |
-| 의미 검색 | pgvector로 청크 임베딩을 저장한다(`content_chunks`, 1024차원, HNSW 코사인 인덱스 — §5 "임베딩", #75). 임베딩 호출은 `apps/worker/src/embedder` 뒤에 있고 Gemini(`gemini-embedding-2`)와 bge-m3(OpenAI 호환 서버 — 로컬은 text-embeddings-inference) 구현이 둘 다 있다. 쿼리는 없다(#76) | 임베딩 모델: Gemini 임베딩 API와 bge-m3를 둘 다 붙여 비교한다(2026-12-04 결정). bge-m3는 평가 때만 로컬 Docker로 돌리고, 운영 호스팅은 평가에서 이긴 쪽으로 정한다. 평가 쿼리와 정답은 공개 글로 만들고 사용자가 검토한다 | Phase 2, 한·영 혼합 쿼리 100개 비교 |
-| 결과 결합 | — | RRF | 검색 구현 시 |
+| 의미 검색 | pgvector로 청크 임베딩을 저장한다(`content_chunks`, 1024차원, HNSW 코사인 인덱스 — §5 "임베딩", #75). 임베딩 호출은 `packages/embedding` 뒤에 있고 Gemini(`gemini-embedding-2`)와 bge-m3(OpenAI 호환 서버 — 로컬은 text-embeddings-inference) 구현이 둘 다 있다. 쿼리는 `apps/api/src/search/semantic.ts`에 있다(#76 — 사용자의 청크를 전부 비교하고 HNSW 인덱스는 쓰지 않는다, §5) | 임베딩 모델: Gemini 임베딩 API와 bge-m3를 둘 다 붙여 비교한다(2026-12-04 결정). bge-m3는 평가 때만 로컬 Docker로 돌리고, 운영 호스팅은 평가에서 이긴 쪽으로 정한다. 평가 쿼리와 정답은 공개 글로 만들고 사용자가 검토한다 | Phase 2, 한·영 혼합 쿼리 100개 비교 |
+| 결과 결합 | RRF로 구현됨(`core`의 `rrfFuse`, k=60, 키워드 위 100개 + 의미 50개 — §5 "의미 검색과 결합", #76) | 상수·창·유사도 기준은 시작 값이다 | Phase 2 평가(#77) |
 | 요약 LLM | Gemini `gemini-3.5-flash-lite` (2026-12-03 결정). `apps/worker/src/summarizer` 뒤에 있어 바꿀 수 있다. SDK 없이 REST로 부른다 | — | YouTube 영상 입력은 프리뷰 기능이고 공개 영상만 된다 — 쓰고 있다(#70). 영상 요약의 건당 비용은 쟀다(§5 "요약", 15분 분량에 약 1센트, 3시간 안전선에서 약 12센트). 글 요약의 건당 비용은 아직 재지 못했다. 응답의 토큰 내역은 전부 영상(`VIDEO`)으로 나온다 — 말소리가 따로 더 비싸게 청구되는지는 청구서로 확인해야 한다 |
 | 웹 | Next.js 16, Tailwind CSS 4, Pretendard 가변 글꼴(로컬 파일) | — | — |
 | 확장 | Vite + @crxjs, MV3. 본문 추출 `@mozilla/readability`(워커와 같은 라이브러리) | — | — |
