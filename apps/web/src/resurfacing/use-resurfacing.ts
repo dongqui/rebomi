@@ -6,11 +6,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Library } from '@/library/use-library'
 import { useCopy } from '@/shell/locale-context'
 import { useToast } from '@/ui/toast'
+import { useMailAsk, type MailAsk, type MailAskClient } from './use-mail-ask'
 
 export type ResurfacingClient = Pick<
   ApiClient,
   'getResurfacingFeed' | 'actOnResurfacingCard' | 'restoreContent'
->
+> &
+  MailAskClient
 
 /** 피드를 받았는지. 받지 못한 것과 회차가 없는 것을 구분한다. */
 export type FeedLoad = { kind: 'loading' } | { kind: 'ready' } | { kind: 'failed' }
@@ -28,6 +30,8 @@ export type Resurfacing = {
   index: number
   current: ResurfacingCard | undefined
   tally: Tally
+  /** 회차를 처음 볼 때 한 번 권하는 메일 수신 (resurfacing.md §5 이메일). */
+  mailAsk: MailAsk
   /** 이번에 원문을 연 콘텐츠인가 ("방금 열어 봄"). */
   justOpened(contentId: string): boolean
   reload(): void
@@ -188,6 +192,7 @@ export function useResurfacing(client: ResurfacingClient, library: Library): Res
   )
 
   const justOpened = useCallback((contentId: string) => opened.has(contentId), [opened])
+  const mailAsk = useMailAsk(client)
   const at = Math.min(index, cards.length)
 
   return {
@@ -197,6 +202,7 @@ export function useResurfacing(client: ResurfacingClient, library: Library): Res
     index: at,
     current: cards[at],
     tally,
+    mailAsk,
     justOpened,
     reload,
     skip,

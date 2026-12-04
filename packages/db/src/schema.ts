@@ -48,6 +48,11 @@ export const users = pgTable(
       .notNull()
       .default('thrice_weekly'),
     /**
+     * 재노출 회차를 이메일로도 받겠다는 동의 (resurfacing.md RES-8). 기본은 꺼짐이고 사용자가
+     * 재노출 설정에서 켠다. 재노출 빈도와는 다른 축이다 — 재노출을 꺼도 이 값은 남는다.
+     */
+    resurfacingEmailEnabled: boolean('resurfacing_email_enabled').notNull().default(false),
+    /**
      * 체험이 시작된 시각 (billing.md BILL-5). 가입할 때 정해지고 14일 뒤에 체험이 끝난다.
      * 체험이 생기기 전에 가입한 계정은 이 컬럼이 생긴 시각부터 센다.
      */

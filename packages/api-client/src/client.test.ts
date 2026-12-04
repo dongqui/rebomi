@@ -1291,6 +1291,7 @@ describe('재노출 설정 — getResurfacingSettings() · updateResurfacingSett
     frequency: 'thrice_weekly',
     includedFolders: ['Bookmarks bar / 개발'],
     timezone: 'Asia/Seoul',
+    emailEnabled: false,
   }
 
   it('/resurfacing/settings 를 GET하고 설정을 돌려준다', async () => {
@@ -1312,6 +1313,15 @@ describe('재노출 설정 — getResurfacingSettings() · updateResurfacingSett
     expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/resurfacing/settings')
     expect(spy.mock.calls[0]?.[1]?.method).toBe('PUT')
     expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ frequency: 'off' })
+  })
+
+  it('이메일 수신 여부를 PUT으로 싣고 바뀐 설정을 돌려준다', async () => {
+    const changed = { ...SETTINGS, emailEnabled: true }
+    const spy = stubFetch(() => Promise.resolve(json(changed)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.updateResurfacingSettings({ emailEnabled: true })).toEqual(changed)
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ emailEnabled: true })
   })
 
   it('콘텐츠의 재노출 경로로 PUT하고 바뀐 콘텐츠를 돌려준다', async () => {

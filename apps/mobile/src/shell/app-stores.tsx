@@ -2,12 +2,16 @@ import type { ApiClient } from '@rebomi/api-client'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { createLibraryStore, type LibraryStore } from '../library/library-store'
 import { createRecentStore, type RecentStore } from '../library/recent-store'
+import { secureMailAskStorage } from '../resurfacing/mail-ask-storage'
+import { createMailAskStore, type MailAskStore } from '../resurfacing/mail-ask-store'
 import { createResurfacingStore, type ResurfacingStore } from '../resurfacing/resurfacing-store'
 import { createSearchStore, type SearchStore } from '../search/search-store'
 
 export type AppStores = {
   recent: RecentStore
   resurfacing: ResurfacingStore
+  /** 홈에서 회차를 처음 볼 때 한 번 권하는 메일 수신 (resurfacing.md §5 이메일). */
+  mailAsk: MailAskStore
   search: SearchStore
   library: LibraryStore
 }
@@ -46,7 +50,8 @@ export function createAppStores(client: ApiClient): AppStores {
     },
     onRestored,
   })
-  return { recent, resurfacing, search, library }
+  const mailAsk = createMailAskStore({ client, storage: secureMailAskStorage })
+  return { recent, resurfacing, mailAsk, search, library }
 }
 
 const AppStoresContext = createContext<AppStores | null>(null)

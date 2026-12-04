@@ -147,7 +147,7 @@ const eventsOf = (userId: string, type: string) =>
     .where(and(eq(events.userId, userId), eq(events.type, type)))
 
 describe('GET /resurfacing/settings', () => {
-  it('정한 적 없으면 주 3회, 포함한 폴더 없음, 시간대 없음이다', async () => {
+  it('정한 적 없으면 주 3회, 포함한 폴더 없음, 시간대 없음, 이메일 수신 꺼짐이다', async () => {
     const app = newApp()
     const user = await newUser()
 
@@ -158,6 +158,7 @@ describe('GET /resurfacing/settings', () => {
       frequency: 'thrice_weekly',
       includedFolders: [],
       timezone: null,
+      emailEnabled: false,
     })
   })
 
@@ -180,6 +181,7 @@ describe('PUT /resurfacing/settings', () => {
         frequency,
         includedFolders: [],
         timezone: null,
+        emailEnabled: false,
       })
     }
   })
@@ -200,12 +202,42 @@ describe('PUT /resurfacing/settings', () => {
       frequency: 'daily',
       includedFolders: ['개발'],
       timezone: 'Asia/Seoul',
+      emailEnabled: false,
     })
     expect(afterFrequency).toEqual({
       frequency: 'weekly',
       includedFolders: ['개발'],
       timezone: 'Asia/Seoul',
+      emailEnabled: false,
     })
+  })
+
+  it('이메일 수신을 켜고 끌 수 있고 다시 조회해도 그 값이다 — 다른 항목은 그대로다 (RES-8)', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const other = await newUser()
+    await putSettingsOk(app, user.token, { frequency: 'weekly', includedFolders: ['개발'] })
+
+    const on = await putSettingsOk(app, user.token, { emailEnabled: true })
+    expect(on).toEqual({
+      frequency: 'weekly',
+      includedFolders: ['개발'],
+      timezone: null,
+      emailEnabled: true,
+    })
+    expect(resurfacingSettingsSchema.parse((await getSettings(app, user.token)).json())).toEqual(on)
+    // 다른 항목을 바꿔도 수신 여부는 남는다.
+    expect((await putSettingsOk(app, user.token, { frequency: 'daily' })).emailEnabled).toBe(true)
+    // 다른 사용자는 꺼진 채다.
+    expect(
+      resurfacingSettingsSchema.parse((await getSettings(app, other.token)).json()).emailEnabled,
+    ).toBe(false)
+
+    const off = await putSettingsOk(app, user.token, { emailEnabled: false })
+    expect(off.emailEnabled).toBe(false)
+    expect(
+      resurfacingSettingsSchema.parse((await getSettings(app, user.token)).json()).emailEnabled,
+    ).toBe(false)
   })
 
   it('포함한 폴더는 통째로 바뀌고 글자순으로 온다 — 겹친 것은 하나로', async () => {
@@ -238,6 +270,7 @@ describe('PUT /resurfacing/settings', () => {
       frequency: 'thrice_weekly',
       includedFolders: [],
       timezone: null,
+      emailEnabled: false,
     })
   })
 
@@ -264,6 +297,7 @@ describe('PUT /resurfacing/settings', () => {
       { timezone: 'Seoul' },
       { includedFolders: [''] },
       { includedFolders: 'a' },
+      { emailEnabled: 'yes' },
     ]) {
       const response = await putSettings(app, user.token, payload)
       expect(response.statusCode).toBe(400)
@@ -273,6 +307,7 @@ describe('PUT /resurfacing/settings', () => {
       frequency: 'thrice_weekly',
       includedFolders: [],
       timezone: null,
+      emailEnabled: false,
     })
   })
 
