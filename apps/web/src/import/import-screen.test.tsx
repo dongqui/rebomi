@@ -97,7 +97,8 @@ const file = (content = BOOKMARKS, name = 'bookmarks.html') =>
   new File([content], name, { type: 'text/html' })
 
 async function choose(chosen: File = file(), label = '파일 고르기') {
-  const input = await screen.findByLabelText<HTMLInputElement>(label)
+  // 화면은 세션과 계정 정보를 받은 뒤에 뜬다. 느린 CI에서 기본 1초를 넘긴 적이 있다.
+  const input = await screen.findByLabelText<HTMLInputElement>(label, {}, { timeout: 5000 })
   await userEvent.upload(input, chosen)
 }
 
@@ -256,7 +257,7 @@ describe('북마크 가져오기 화면', () => {
 
       await userEvent.click(await screen.findByRole('button', { name: '다른 파일 가져오기' }))
 
-      expect(screen.getByRole('button', { name: '파일 고르기' })).toBeTruthy()
+      expect(await screen.findByRole('button', { name: '파일 고르기' })).toBeTruthy()
     })
   })
 
@@ -281,7 +282,8 @@ describe('북마크 가져오기 화면', () => {
       server({ polls: [ok(anImport({ processed: 1284 }))] }).open()
 
       expect(await screen.findByText('1,284개를 모두 읽었어요')).toBeTruthy()
-      expect(window.localStorage.getItem(IMPORT_STORAGE_KEY)).toBeNull()
+      // 잊는 것은 그린 뒤의 이펙트다.
+      await waitFor(() => expect(window.localStorage.getItem(IMPORT_STORAGE_KEY)).toBeNull())
     })
 
     it('찾을 수 없는 가져오기는 잊고 파일 고르기를 보인다', async () => {
