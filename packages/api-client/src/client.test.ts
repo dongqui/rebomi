@@ -772,6 +772,23 @@ describe('searchContents()', () => {
     expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
   })
 
+  it('의미로 찾은 근거와 검색 방식을 그대로 돌려준다', async () => {
+    const hybrid = {
+      items: [
+        {
+          content: CONTENT,
+          matches: [{ field: 'body', text: '앱을 잠그면 덜 쓴다.', ranges: [], kind: 'semantic' }],
+        },
+      ],
+      nextCursor: null,
+      mode: 'hybrid',
+    }
+    stubFetch(() => Promise.resolve(json(hybrid)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.searchContents({ query: '앱을 잠그는 방법' })).toEqual(hybrid)
+  })
+
   it('크기와 커서를 함께 보낸다', async () => {
     const spy = stubFetch(() => Promise.resolve(json({ items: [], nextCursor: null })))
     const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })

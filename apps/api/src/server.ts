@@ -1,4 +1,5 @@
 import { createDb } from '@rebomi/db'
+import { embedderFromEnv } from '@rebomi/embedding'
 import { buildApp } from './app.js'
 import type { AuthDeps } from './auth.js'
 import { appleVerifier, googleVerifier } from './auth/providers.js'
@@ -28,9 +29,16 @@ const inquiryMail =
       }
     : null
 
+// 임베딩 설정이 없으면 검색은 키워드 결과만 준다. 워커와 같은 환경 변수를 읽는다.
+const embedding = embedderFromEnv(env)
+
 const app = buildApp({
   db,
   inquiryMail,
+  search: {
+    embedder: embedding.embedder,
+    minSimilarity: env.SEARCH_SEMANTIC_MIN_SIMILARITY,
+  },
   corsOrigins: env.CORS_ORIGINS,
   auth: {
     jwtSecret: env.AUTH_JWT_SECRET,
@@ -48,6 +56,15 @@ if (!inquiryMail) {
   app.log.warn(
     'RESEND_API_KEY·MAIL_FROM·INQUIRY_MAIL_TO 중 빈 것이 있어 문의를 저장만 하고 메일로 보내지 않습니다',
   )
+}
+
+if (embedding.embedder) {
+  app.log.info(
+    { provider: embedding.provider, model: embedding.embedder.model },
+    '의미 검색의 임베딩 제공자',
+  )
+} else {
+  app.log.warn(embedding.reason + ' — 검색은 키워드 결과만 줍니다')
 }
 
 async function shutdown(signal: string): Promise<void> {

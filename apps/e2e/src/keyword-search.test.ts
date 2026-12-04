@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { buildApp, signAccessToken, startJobQueue, type StartedJobQueue } from '@rebomi/api'
 import { createApiClient, type ApiClient } from '@rebomi/api-client'
+import { EMBEDDING_DIMENSIONS } from '@rebomi/core'
 import { createDb, eq, schema, type Db } from '@rebomi/db'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 
 /*
- * 저장 → 키워드 검색의 연결 검증 (search.md SRCH-1, SRCH-4).
+ * 저장 → 검색의 연결 검증 (search.md SRCH-1~4).
  *
  * 실제 Postgres(PGroonga) 위에 api를 띄우고 클라이언트가 쓰는 경로(`@rebomi/api-client`
  * → HTTP) 그대로 부른다. 일치 규칙의 세부는 api의 테스트가 본다 — 여기서는 계약·서버·
@@ -105,6 +106,7 @@ it('저장한 콘텐츠가 제목·본문·주소의 단어로 검색되고, 휴
   expect(await client.searchContents({ query: '어디에도없는말' })).toEqual({
     items: [],
     nextCursor: null,
+    mode: 'keyword',
   })
 
   // 빈 검색어는 거부된다.
@@ -116,4 +118,63 @@ it('저장한 콘텐츠가 제목·본문·주소의 단어로 검색되고, 휴
   // 휴지통으로 보낸 콘텐츠는 검색에서 빠진다.
   await client.trashContent(withBody.content.id)
   expect((await client.searchContents({ query: '검색엔진' })).items).toEqual([])
+})
+
+it('임베딩이 있는 서버에서는 검색어의 단어가 없어도 뜻이 가까운 콘텐츠가 관련 구절과 함께 온다', async () => {
+  // 어떤 글이든 같은 방향으로 임베딩하는 가짜 구현. 실제 모델은 부르지 않는다.
+  const direction = new Array<number>(EMBEDDING_DIMENSIONS).fill(0)
+  direction[0] = 1
+  const semanticApp = buildApp({
+    db,
+    corsOrigins: [],
+    auth: { jwtSecret: JWT_SECRET, verifiers: {}, secureCookies: false },
+    jobs,
+    search: {
+      embedder: {
+        model: 'e2e-embedding',
+        dimensions: EMBEDDING_DIMENSIONS,
+        embed: (texts) =>
+          Promise.resolve({ vectors: texts.map(() => direction), inputTokens: 0, costMicroUsd: 0 }),
+      },
+    },
+  })
+  try {
+    await semanticApp.listen({ port: 0, host: '127.0.0.1' })
+    const { port } = semanticApp.server.address() as AddressInfo
+    const accessToken = await signAccessToken(JWT_SECRET, userId, new Date())
+    const semanticClient = createApiClient({
+      baseUrl: `http://127.0.0.1:${port}`,
+      tokenStore: { get: () => ({ accessToken, refreshToken: null }), set: () => {} },
+    })
+
+    const passage = '스크린타임으로 하루 사용 시간을 정해 두면 휴대폰을 덜 보게 된다.'
+    const saved = await semanticClient.saveContent({
+      url: 'https://example.com/e2e/digital-detox',
+      source: 'extension',
+      title: '디지털 디톡스 실천기',
+      body: passage,
+    })
+    // 워커가 만들었을 청크를 직접 넣는다 — 임베딩 잡은 워커의 테스트가 본다.
+    await db.drizzle.insert(schema.contentChunks).values({
+      contentId: saved.content.id,
+      userId,
+      chunkIndex: 0,
+      source: 'body',
+      text: passage,
+      startOffset: 0,
+      endOffset: passage.length,
+      embedding: direction,
+      model: 'e2e-embedding',
+    })
+
+    const found = await semanticClient.searchContents({ query: '앱을 잠그는 방법' })
+
+    expect(found.mode).toBe('hybrid')
+    expect(found.items.map((item) => item.content.id)).toEqual([saved.content.id])
+    expect(found.items[0]!.matches).toEqual([
+      { field: 'body', text: passage, ranges: [], kind: 'semantic' },
+    ])
+  } finally {
+    await semanticApp.close()
+  }
 })

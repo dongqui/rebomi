@@ -5,6 +5,7 @@ import {
   SEARCH_MAX_TERMS,
   SEARCH_QUERY_MAX_LENGTH,
   searchRequestSchema,
+  searchResponseJsonSchema,
   searchResponseSchema,
   searchTermsOf,
 } from './search.js'
@@ -107,5 +108,44 @@ describe('searchResponseSchema', () => {
       nextCursor: null,
     }
     expect(searchResponseSchema.safeParse(response).success).toBe(false)
+  })
+  it('의미로 찾은 결과의 근거와 검색 방식을 받는다', () => {
+    const response = {
+      items: [
+        {
+          content,
+          matches: [{ field: 'body', text: '앱을 잠그면 덜 쓴다.', ranges: [], kind: 'semantic' }],
+        },
+      ],
+      nextCursor: null,
+      mode: 'hybrid',
+    }
+    expect(searchResponseSchema.parse(response)).toEqual(response)
+  })
+
+  it('검색 방식과 근거의 종류가 없는 응답(이전 서버)도 받는다', () => {
+    const parsed = searchResponseSchema.parse({
+      items: [{ content, matches: [{ field: 'title', text: 'x', ranges: [] }] }],
+      nextCursor: null,
+    })
+    expect(parsed.mode).toBeUndefined()
+    expect(parsed.items[0]!.matches[0]!.kind).toBeUndefined()
+  })
+
+  it('모르는 검색 방식과 근거의 종류는 거부한다', () => {
+    expect(
+      searchResponseSchema.safeParse({ items: [], nextCursor: null, mode: 'vector' }).success,
+    ).toBe(false)
+    const response = {
+      items: [{ content, matches: [{ field: 'body', text: 'x', ranges: [], kind: 'fuzzy' }] }],
+      nextCursor: null,
+    }
+    expect(searchResponseSchema.safeParse(response).success).toBe(false)
+  })
+
+  it('직렬화 스키마에 검색 방식과 근거의 종류가 있다 — 없으면 응답에서 빠진다', () => {
+    const text = JSON.stringify(searchResponseJsonSchema)
+    expect(text).toContain('"mode"')
+    expect(text).toContain('"kind"')
   })
 })

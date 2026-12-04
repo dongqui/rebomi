@@ -45,6 +45,25 @@ const schema = z.object({
   MAIL_FROM: optionalText,
   /** 문의를 받는 운영자의 주소. */
   INQUIRY_MAIL_TO: optionalText,
+  /**
+   * 검색어를 임베딩할 제공자: `gemini` / `bge-m3`. 워커가 저장한 글을 임베딩한 것과 같은
+   * 제공자·모델이어야 한다 — 모델이 다른 벡터는 비교하지 않는다. 없거나 그 제공자에 필요한
+   * 값(`GEMINI_API_KEY`, `BGE_M3_URL`)이 없으면 서버는 뜨고 검색은 키워드 결과만 준다.
+   */
+  EMBEDDING_PROVIDER: optionalText,
+  /** 임베딩 모델. 없으면 제공자의 기본 모델. */
+  EMBEDDING_MODEL: optionalText,
+  GEMINI_API_KEY: optionalText,
+  /** bge-m3 임베딩 서버의 주소. */
+  BGE_M3_URL: optionalText,
+  /**
+   * 의미 결과에 넣는 최소 코사인 유사도(0~1). 없으면 `SEMANTIC_MIN_SIMILARITY`. 적당한 값은
+   * 모델마다 달라 평가(#77)에서 맞춘다.
+   */
+  SEARCH_SEMANTIC_MIN_SIMILARITY: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.coerce.number().min(0).max(1).optional(),
+  ),
 })
 
 export type Env = z.infer<typeof schema>

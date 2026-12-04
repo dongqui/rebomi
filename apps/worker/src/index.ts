@@ -48,15 +48,23 @@ export {
   type ContentEmbedDeps,
   type ContentEmbedHandler,
 } from './jobs/content-embed.js'
-export { EmbedderError, type EmbedKind, type EmbedResult, type Embedder } from './embedder/types.js'
-export { createFakeEmbedder, fakeVectorOf, type FakeEmbedder } from './embedder/fake.js'
-export { createGeminiEmbedder, DEFAULT_GEMINI_EMBEDDING_MODEL } from './embedder/gemini.js'
-export { createBgeM3Embedder, DEFAULT_BGE_M3_MODEL } from './embedder/bge-m3.js'
+// 임베딩 구현은 `@rebomi/embedding` 에 있다. e2e가 워커와 함께 쓰도록 다시 내보낸다.
 export {
-  embedderFromEnv,
+  DEFAULT_BGE_M3_MODEL,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
   EMBEDDING_PROVIDERS,
+  EmbedderError,
+  createBgeM3Embedder,
+  createFakeEmbedder,
+  createGeminiEmbedder,
+  embedderFromEnv,
+  fakeVectorOf,
+  type EmbedKind,
+  type EmbedResult,
+  type Embedder,
   type EmbeddingProvider,
-} from './embedder/from-env.js'
+  type FakeEmbedder,
+} from '@rebomi/embedding'
 export { fetchPage, FetchPageError, type FetchedPage } from './fetch-page.js'
 export {
   createResurfacingRoundsHandler,
