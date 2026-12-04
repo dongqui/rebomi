@@ -9,6 +9,7 @@ import {
   refreshed,
   type FakeResponse,
 } from '@/test/fake-api'
+import { LocaleProvider } from '@/shell/locale-context'
 import { fakeAppleSdk, fakeGoogleSdk } from '@/test/fake-sdk'
 import { LoginScreen } from './login-screen'
 import { createAppleMethod } from './methods/apple'
@@ -50,6 +51,38 @@ const loginRequests = (requests: { path: string }[]) =>
   requests.filter((request) => request.path === '/auth/login')
 
 describe('LoginScreen', () => {
+  it('이용약관과 개인정보 처리방침으로 가는 링크가 있다', async () => {
+    setup([google()])
+
+    const terms = await screen.findByRole('link', { name: '이용약관' })
+    const privacy = screen.getByRole('link', { name: '개인정보 처리방침' })
+
+    expect(terms.getAttribute('href')).toBe('/terms')
+    expect(privacy.getAttribute('href')).toBe('/privacy')
+    expect(terms.closest('p')?.textContent).toBe(
+      '계속하면 이용약관과 개인정보 처리방침에 동의하게 돼요.',
+    )
+  })
+
+  it('영어 화면에서는 약관 문구도 영어다', async () => {
+    const fake = fakeApi(() => refreshRejected)
+    render(
+      <LocaleProvider locale="en">
+        <SessionProvider client={fake.api} tokens={fake.tokens}>
+          <LoginScreen methods={[google()]} />
+        </SessionProvider>
+      </LocaleProvider>,
+    )
+
+    const terms = await screen.findByRole('link', { name: 'Terms' })
+    expect(terms.closest('p')?.textContent).toBe(
+      'By continuing, you agree to our Terms and Privacy Policy.',
+    )
+    expect(screen.getByRole('link', { name: 'Privacy Policy' }).getAttribute('href')).toBe(
+      '/privacy',
+    )
+  })
+
   it('Google로 로그인하면 신원 토큰을 서버에 보내고 앱 화면으로 간다', async () => {
     const { requests } = setup([google()])
 
