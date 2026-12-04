@@ -39,6 +39,9 @@ const ACCOUNT_ICON = 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 1
 /** 마이페이지의 주소. 설정 화면을 따로 두지 않는다 (mypage.md MY-1). */
 export const ACCOUNT_PATH = '/app/account'
 
+/** 문의 폼의 주소. 마이페이지에서 들어온다 (mypage.md MY-6). */
+export const CONTACT_PATH = '/app/contact'
+
 const NavIcon = ({ d }: { d: string }) => (
   <svg
     width="22"
@@ -72,7 +75,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const { openSaveLink } = useLibraryContext()
 
-  const onAccount = pathname === ACCOUNT_PATH
+  // 문의 폼은 마이페이지에서 들어가는 화면이라 같은 자리가 켜진다.
+  const onAccount = pathname === ACCOUNT_PATH || pathname === CONTACT_PATH
 
   const home = { href: '/app', label: copy.nav.home, icon: HOME_ICON }
   // 좁은 화면의 탭에는 검색이 없다 (디자인). 검색창이 늘 보여서 따로 갈 필요가 없다.
