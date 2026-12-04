@@ -3,7 +3,7 @@ import { ACCOUNT_NAME_MAX_LENGTH, ERROR_CODES, type Account } from '@rebomi/api-
 import { failReasonOf, type FailReason } from '../library/labels'
 import type { Strings } from '../strings'
 
-export type AccountClient = Pick<ApiClient, 'getAccount' | 'updateAccountName'>
+export type AccountClient = Pick<ApiClient, 'getAccount' | 'updateAccountName' | 'deleteAccount'>
 
 /** 이름 자리에 보일 말. 이름이 없으면 이메일의 `@` 앞부분이다 (mypage.md §5). */
 export function displayName(account: Pick<Account, 'name' | 'email'>): string {
@@ -48,11 +48,44 @@ export type NameEdit = {
   failure: SaveFailure | null
 }
 
+/** 확인 입력과 계정의 이메일이 같은가. 서버처럼 앞뒤 공백과 대소문자를 가리지 않는다. */
+export function emailMatches(typed: string, email: string): boolean {
+  return typed.trim().toLowerCase() === email.trim().toLowerCase()
+}
+
+/** 계정을 지우지 못한 이유: 서버가 이메일이 다르다고 했거나, 닿지 못했거나, 그 밖의 실패. */
+export type DeleteFailure = 'mismatch' | FailReason
+
+/** 계정 삭제의 확인 (account.md ACC-5). 계정 이메일을 똑같이 써야 지울 수 있다. */
+export type Removal = {
+  /** 쓰고 있는 확인 이메일. 실패해도 지우지 않는다. */
+  draft: string
+  deleting: boolean
+  /** 서버가 돌려준 실패. 입력을 고치면 지운다. */
+  failure: DeleteFailure | null
+}
+
+/** 확인 입력 아래에 보일 실패 문구. 실패가 없으면 null. */
+export function deleteMessage(failure: DeleteFailure | null, strings: Strings): string | null {
+  switch (failure) {
+    case null:
+      return null
+    case 'mismatch':
+      return strings.account.deleteMismatch
+    case 'unreachable':
+      return strings.unreachable
+    case 'failed':
+      return strings.account.deleteFailed
+  }
+}
+
 export type AccountState = {
   load: { kind: 'loading' } | { kind: 'ready' } | { kind: 'failed'; reason: FailReason }
   account: Account | null
   /** 이름을 고치는 중이면 그 상태, 아니면 null. */
   edit: NameEdit | null
+  /** 계정 삭제의 확인이 열려 있으면 그 상태, 아니면 null. */
+  removal: Removal | null
 }
 
 export type AccountStore = {
@@ -67,6 +100,17 @@ export type AccountStore = {
   cancel(): void
   /** 쓰던 이름을 저장한다. 규칙에 맞지 않으면 서버에 보내지 않는다. */
   save(): Promise<void>
+  /** 계정 삭제의 확인을 연다. 계정 정보를 받은 뒤에만 열린다 — 확인할 이메일이 있어야 한다. */
+  beginDelete(): void
+  setDeleteDraft(draft: string): void
+  /** 확인을 닫는다. 지우는 중에는 닫히지 않는다. */
+  cancelDelete(): void
+  /**
+   * 계정과 데이터를 지운다. 확인 입력이 계정의 이메일과 다르면 서버에 보내지 않는다.
+   * 성공하면 `api-client` 가 기기의 토큰을 지워 세션이 `signed-out` 이 된다 — 이 화면은
+   * 통째로 사라진다. 바로 지워지고 되돌릴 수 없다.
+   */
+  confirmDelete(): Promise<void>
 }
 
 /**
@@ -97,7 +141,12 @@ export function nameMessage(
  * 테스트한다. 화면을 열 때마다 새로 만들어 서버에서 다시 받는다: 웹에서 고친 이름이 이때 들어온다.
  */
 export function createAccountStore({ client }: { client: AccountClient }): AccountStore {
-  let state: AccountState = { load: { kind: 'loading' }, account: null, edit: null }
+  let state: AccountState = {
+    load: { kind: 'loading' },
+    account: null,
+    edit: null,
+    removal: null,
+  }
   let started = false
   const listeners = new Set<() => void>()
 
@@ -159,6 +208,39 @@ export function createAccountStore({ client }: { client: AccountClient }): Accou
             ...state.edit,
             saving: false,
             failure: serverNameProblem(error) ?? failReasonOf(error),
+          },
+        })
+      }
+    },
+    beginDelete() {
+      if (state.account === null || state.removal !== null) return
+      set({ removal: { draft: '', deleting: false, failure: null } })
+    },
+    setDeleteDraft(draft) {
+      if (state.removal === null || state.removal.deleting) return
+      set({ removal: { ...state.removal, draft, failure: null } })
+    },
+    cancelDelete() {
+      if (state.removal !== null && !state.removal.deleting) set({ removal: null })
+    },
+    async confirmDelete() {
+      const removal = state.removal
+      const account = state.account
+      if (removal === null || account === null || removal.deleting) return
+      if (!emailMatches(removal.draft, account.email)) return
+
+      set({ removal: { ...removal, deleting: true, failure: null } })
+      try {
+        await client.deleteAccount(removal.draft.trim())
+        // 세션이 끝나 화면이 사라진다. 확인은 "지우는 중"인 채로 둔다 — 다시 누를 수 없다.
+      } catch (error) {
+        const mismatch =
+          error instanceof ApiError && error.code === ERROR_CODES.ACCOUNT_EMAIL_MISMATCH
+        set({
+          removal: {
+            ...removal,
+            deleting: false,
+            failure: mismatch ? 'mismatch' : failReasonOf(error),
           },
         })
       }

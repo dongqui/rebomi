@@ -22,6 +22,7 @@ import {
 } from '@rebomi/core'
 import { and, desc, eq, ne, schema, sql, type Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
+import { clearRefreshCookie } from '../auth/refresh-cookie.js'
 import { errorBody } from '../errors.js'
 
 type UserRow = typeof schema.users.$inferSelect
@@ -49,6 +50,8 @@ export type AccountRouteDeps = {
   db: Db
   /** 지금 시각. 테스트가 체험 만료와 달의 경계를 넘길 수 있게 주입받는다. */
   now?: () => Date
+  /** 갱신 토큰 쿠키에 Secure 를 붙일지 (계정 삭제가 그 쿠키를 지운다). 운영에서 true. */
+  secureCookies?: boolean
 }
 
 /**
@@ -238,8 +241,13 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
    * 재노출 설정·회차, AI 처리 수가 참조 제약(cascade)으로 함께 지워진다. LLM 비용 기록
    * (`llm_calls`)은 계정·콘텐츠 참조만 비우고 남는다 — 본문도 요약도 없는 비용 숫자다.
    *
-   * 바로 지우고 되돌릴 수 없다. 이미 발급된 액세스 토큰은 만료(15분)까지 서명이 유효하지만
-   * 가리키는 계정이 없다.
+   * 지우는 것은 `delete from users` 한 문장이다 — 딸린 행까지 함께 지워지거나 아무것도
+   * 지워지지 않는다. 계정에 딸린 테이블의 목록은 `@rebomi/db` 의 `userOwnedTables()` 이고
+   * account-delete.test.ts 가 테이블마다 확인한다.
+   *
+   * 바로 지우고 되돌릴 수 없다. 이미 발급된 액세스 토큰은 `requireAuth` 가 계정을 확인하므로
+   * 그 순간부터 401이다. 웹의 갱신 토큰 쿠키는 지우라고 답한다 — 쿠키로 로그인하지 않은
+   * 클라이언트에게는 뜻이 없는 헤더다.
    */
   app.post('/me/delete', { preHandler: app.requireAuth }, async (request, reply) => {
     const { email } = deleteAccountRequestSchema.parse(request.body)
@@ -256,6 +264,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
         )
     }
     await db.drizzle.delete(schema.users).where(eq(schema.users.id, request.userId))
+    clearRefreshCookie(reply, deps.secureCookies ?? false)
     return reply.status(204).send()
   })
 

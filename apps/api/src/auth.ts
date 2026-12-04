@@ -1,4 +1,5 @@
 import { ERROR_CODES, type AuthProvider } from '@rebomi/api-contract'
+import { eq, schema, type Db } from '@rebomi/db'
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify'
 import type { IdentityVerifier } from './auth/providers.js'
 import { verifyAccessToken } from './auth/tokens.js'
@@ -35,8 +36,12 @@ const BEARER = /^Bearer[ \t]+(\S+)\s*$/i
  *
  * 만료(`ACCESS_TOKEN_EXPIRED`)와 그 밖의 실패(`UNAUTHORIZED`)를 구분한다 — 클라이언트는
  * 만료일 때만 갱신을 시도하고, 나머지는 로그인으로 보낸다.
+ *
+ * 서명이 맞아도 그 계정이 지금 있는지 DB에서 확인한다. 계정을 삭제하면(account.md ACC-5)
+ * 이미 발급된 액세스 토큰은 만료 전이어도 그 순간부터 어느 경로에서도 통하지 않는다 —
+ * 요청마다 기본 키 조회가 한 번 든다.
  */
-export function createRequireAuth(auth: AuthDeps): preHandlerAsyncHookHandler {
+export function createRequireAuth(auth: AuthDeps, db: Db): preHandlerAsyncHookHandler {
   return async function requireAuth(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const header = request.headers.authorization
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined
@@ -49,7 +54,16 @@ export function createRequireAuth(auth: AuthDeps): preHandlerAsyncHookHandler {
 
     const result = await verifyAccessToken(auth.jwtSecret, token, auth.now?.() ?? new Date())
     if (result.ok) {
-      request.userId = result.userId
+      const [account] = await db.drizzle
+        .select({ id: schema.users.id })
+        .from(schema.users)
+        .where(eq(schema.users.id, result.userId))
+      if (account) {
+        request.userId = result.userId
+        return
+      }
+      // 토큰은 유효한데 계정이 없다 — 그 사이에 계정이 삭제됐다.
+      await reply.status(401).send(errorBody(ERROR_CODES.UNAUTHORIZED, '인증이 필요합니다'))
       return
     }
 
