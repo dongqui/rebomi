@@ -1,6 +1,7 @@
 import {
   AI_LIMITS,
   DEFAULT_LOCALE,
+  SUMMARY_CACHE_VERSION,
   VIDEO_SUMMARY_FPS,
   VIDEO_SUMMARY_MAX_SECONDS,
   aiUsagePeriod,
@@ -13,10 +14,11 @@ import {
   type ContentSummarizePayload,
 } from '@rebomi/core'
 import { and, eq, gt, lt, schema, sql, type Db } from '@rebomi/db'
+import { sharedCacheKeyOf } from '../shared-cache.js'
 import { SummarizerError, type Summarizer } from '../summarizer/types.js'
 import type { Attempt } from './content-process.js'
 
-const { aiUsage, contents, contentBodies, llmCalls, users } = schema
+const { aiUsage, contents, contentBodies, llmCalls, sharedSummaries, users } = schema
 
 /** 영상 요약에 참고로 넘기는 설명의 상한(글자 수). 설명란은 링크와 홍보 문구로 길어지곤 한다. */
 const VIDEO_DESCRIPTION_MAX_CHARS = 1_000
@@ -48,6 +50,7 @@ export type ContentSummarizeHandler = (
  * | 글이 없음 (YouTube 영상이 아님) | 없음 | no_content |
  * | 무료 요금제 | 없음 | plan_required |
  * | 체험·유료인데 한도를 다 씀 | 없음 | limit_waiting |
+ * | 같은 주소·언어·본문의 요약이 이미 있음 (서버가 가져온 본문만) | 없음 | done |
  * | 요약됨 | 1회 | done |
  * | 모델이 영상을 읽지 못함 (비공개·삭제) | 1회 | no_content |
  * | 다시 해도 같은 오류 · 재시도 소진 | — | failed |
@@ -64,6 +67,13 @@ export type ContentSummarizeHandler = (
  * 체험·유료는 그 집계 기간의 AI 처리 수를 먼저 하나 올리고(한도 미만일 때만 — 한 문장이라
  * 동시에 돌아도 한도를 넘지 않는다) 부른다. 호출이 실패하면 올린 수를 되돌린다.
  * 기다리게 된 콘텐츠는 `ai-backlog` 잡이 한도가 돌아왔을 때 다시 요약 큐로 보낸다.
+ *
+ * **사용자 간 재사용 (SUM-6, §5):** 서버가 로그인 없이 직접 가져온 본문이면, 부르기 전에
+ * 같은 주소·같은 언어·같은 제목과 본문으로 만든 요약이 있는지 본다(`shared_summaries`). 있으면
+ * 부르지 않고 그것을 쓴다 — 비용 기록(`llm_calls`)도 없다. 없으면 부르고 결과를 넣어 둔다.
+ * 저장한 쪽이 보낸 본문과 YouTube 영상은 보지도 넣지도 않는다. 요금제와 한도는 재사용보다
+ * 앞선다: 무료는 재사용도 받지 않고, 재사용한 요약도 AI 처리 수에 1건으로 센다(세는 방식을
+ * 바꾸지 않았다 — 재사용을 세지 않을지는 정해지지 않았다).
  */
 export function createContentSummarizeHandler(deps: ContentSummarizeDeps): ContentSummarizeHandler {
   const { db, summarizer, log } = deps
@@ -125,7 +135,9 @@ export function createContentSummarizeHandler(deps: ContentSummarizeDeps): Conte
         description: contents.description,
         linkState: contents.linkState,
         summaryStatus: contents.summaryStatus,
+        normalizedUrl: contents.normalizedUrl,
         text: contentBodies.text,
+        bodyOrigin: contentBodies.origin,
         locale: users.locale,
         trialStartedAt: users.trialStartedAt,
         paidSince: users.paidSince,
@@ -173,6 +185,45 @@ export function createContentSummarizeHandler(deps: ContentSummarizeDeps): Conte
 
     const language = content.locale ?? DEFAULT_LOCALE
 
+    // 사용자 간 재사용. 서버가 직접 가져온 본문이 아니면 열쇠가 없다 — 읽지도 넣지도 않는다.
+    // YouTube 영상은 본문이 아니라 영상에서 요약하므로 대상이 아니다.
+    const shared =
+      videoId === null
+        ? sharedCacheKeyOf({
+            normalizedUrl: content.normalizedUrl,
+            title: content.title,
+            text: content.text,
+            origin: content.bodyOrigin,
+          })
+        : null
+    if (shared !== null) {
+      const [cached] = await db.drizzle
+        .select({ summary: sharedSummaries.summary, summaryPoints: sharedSummaries.summaryPoints })
+        .from(sharedSummaries)
+        .where(
+          and(
+            eq(sharedSummaries.urlHash, shared.urlHash),
+            eq(sharedSummaries.language, language),
+            eq(sharedSummaries.inputHash, shared.inputHash),
+            eq(sharedSummaries.version, SUMMARY_CACHE_VERSION),
+          ),
+        )
+      if (cached) {
+        // 모델을 부르지 않았다 — 비용 기록을 남기지 않는다. AI 처리 수는 위에서 센 그대로다.
+        await db.drizzle
+          .update(contents)
+          .set({
+            summaryStatus: 'done',
+            summary: cached.summary,
+            summaryPoints: cached.summaryPoints,
+            summaryLanguage: language,
+          })
+          .where(pending(contentId))
+        log('worker: content-summarize reused', { contentId, language })
+        return
+      }
+    }
+
     let result
     try {
       result =
@@ -212,15 +263,13 @@ export function createContentSummarizeHandler(deps: ContentSummarizeDeps): Conte
       return
     }
 
+    const summary = result.summary.trim()
+    const summaryPoints = normalizeSummaryPoints(result.points)
+
     await db.transaction(async (tx) => {
       const updated = await tx.drizzle
         .update(contents)
-        .set({
-          summaryStatus: 'done',
-          summary: result.summary.trim(),
-          summaryPoints: normalizeSummaryPoints(result.points),
-          summaryLanguage: language,
-        })
+        .set({ summaryStatus: 'done', summary, summaryPoints, summaryLanguage: language })
         .where(pending(contentId))
         .returning({ id: contents.id })
 
@@ -234,6 +283,22 @@ export function createContentSummarizeHandler(deps: ContentSummarizeDeps): Conte
         outputTokens: result.outputTokens,
         costMicroUsd: result.costMicroUsd,
       })
+
+      // 다음 사용자가 쓰게 넣어 둔다. 같은 열쇠의 잡이 동시에 돌았으면 먼저 넣은 것이 남는다.
+      if (shared !== null) {
+        await tx.drizzle
+          .insert(sharedSummaries)
+          .values({
+            urlHash: shared.urlHash,
+            language,
+            inputHash: shared.inputHash,
+            version: SUMMARY_CACHE_VERSION,
+            summary,
+            summaryPoints,
+            model: result.model,
+          })
+          .onConflictDoNothing()
+      }
     })
 
     log('worker: content-summarize done', {

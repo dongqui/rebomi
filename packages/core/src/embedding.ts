@@ -32,6 +32,12 @@ export const EMBEDDING_METADATA_MAX_CHARS = 2_600
 /** 임베딩 입력에 붙이는 제목의 최대 글자 수. */
 const EMBEDDING_TITLE_MAX_CHARS = 200
 
+/**
+ * 청크 규칙의 판. 사용자 간에 재사용하는 임베딩(summary.md SUM-6)의 열쇠다 — 같은 글에서 다른
+ * 청크나 다른 모델 입력이 나오게 바꾸면(위 수치, `chunkText`, `embeddingInputOf`) 올린다.
+ */
+export const EMBEDDING_CHUNKING_VERSION = 1
+
 export type TextChunk = {
   /** 0부터 센 순서. */
   index: number

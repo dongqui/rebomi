@@ -129,6 +129,15 @@ async function bodyOf(contentId: string): Promise<string | null> {
   return row?.text ?? null
 }
 
+/** 그 콘텐츠의 본문이 어디서 왔다고 적혀 있는가. 본문이 없으면 null. */
+async function bodyOriginOf(contentId: string): Promise<string | null> {
+  const [row] = await db.drizzle
+    .select({ origin: schema.contentBodies.origin })
+    .from(schema.contentBodies)
+    .where(eq(schema.contentBodies.contentId, contentId))
+  return row?.origin ?? null
+}
+
 /** 그 사용자의 콘텐츠에 딸린 본문 행의 수. */
 async function bodyCount(userId: string): Promise<number> {
   const rows = await db.drizzle
@@ -415,6 +424,30 @@ describe('POST /contents', () => {
       expect(status).toBe('created')
       expect(content.extractionLevel).toBe('full')
       expect(await bodyOf(content.id)).toBe(BODY)
+      // 저장한 쪽이 보낸 본문이다 — 사용자 간 재사용의 대상이 아니다 (summary.md §5).
+      expect(await bodyOriginOf(content.id)).toBe('client')
+    })
+
+    it('이미 저장한 주소에 본문이 와도, 공유 텍스트가 와도 저장한 쪽이 보낸 글로 적힌다', async () => {
+      const app = newApp()
+      const user = await newUser()
+
+      const first = await save(app, user.token, {
+        url: 'https://example.com/origin-upgrade',
+        source: 'mobile',
+        sharedText: '앱이 넘긴 글',
+      })
+      const { content } = createContentResponseSchema.parse(first.json())
+      expect(await bodyOriginOf(content.id)).toBe('client')
+
+      await save(app, user.token, {
+        url: 'https://example.com/origin-upgrade',
+        source: 'extension',
+        body: BODY,
+      })
+
+      expect(await bodyOf(content.id)).toBe(BODY)
+      expect(await bodyOriginOf(content.id)).toBe('client')
     })
 
     it('함께 보낸 제목·설명·대표 이미지가 응답과 목록에 나타난다', async () => {
