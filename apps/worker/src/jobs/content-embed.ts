@@ -1,5 +1,6 @@
 import {
   AI_LIMITS,
+  EMBEDDING_CHUNKING_VERSION,
   aiUsagePeriod,
   embeddingChunksOf,
   embeddingInputOf,
@@ -7,11 +8,21 @@ import {
   youtubeVideoIdOf,
   type ContentEmbedPayload,
 } from '@rebomi/core'
-import { and, eq, schema, type Db } from '@rebomi/db'
+import { and, asc, eq, schema, type Db } from '@rebomi/db'
 import { EmbedderError, type Embedder } from '@rebomi/embedding'
+import { sharedCacheKeyOf } from '../shared-cache.js'
 import type { Attempt } from './content-process.js'
 
-const { aiUsage, contents, contentBodies, contentChunks, llmCalls, users } = schema
+const {
+  aiUsage,
+  contents,
+  contentBodies,
+  contentChunks,
+  llmCalls,
+  sharedEmbeddings,
+  sharedEmbeddingChunks,
+  users,
+} = schema
 
 export type ContentEmbedDeps = {
   db: Db
@@ -37,6 +48,7 @@ export type ContentEmbedHandler = (payload: ContentEmbedPayload, attempt: Attemp
  * | 링크 소멸 | 없음 | waiting | 그대로 |
  * | 본문·제목·설명이 모두 없음 | 없음 | no_content | 지운다 |
  * | 무료 요금제 · 한도를 다 씀 · 요약이 요금제·한도로 대기 중 | 없음 | waiting | 그대로 |
+ * | 같은 주소·본문·모델의 벡터가 이미 있음 (서버가 가져온 본문만) | 없음 | done | 전부 바꾼다 |
  * | 임베딩됨 | 묶음마다 1회 | done | 전부 바꾼다 |
  * | 다시 해도 같은 오류 · 재시도 소진 | — | failed | 그대로 |
  *
@@ -50,6 +62,13 @@ export type ContentEmbedHandler = (payload: ContentEmbedPayload, attempt: Attemp
  * 콘텐츠마다 한 번 센다 — 임베딩은 수를 올리지 않고(같은 콘텐츠를 두 번 세지 않는다) 한도만
  * 따른다. 한도가 찼으면 기다리되, 그 콘텐츠의 요약이 이미 만들어졌으면(이미 센 콘텐츠다)
  * 임베딩한다.
+ *
+ * **사용자 간 재사용 (summary.md SUM-6, §5):** 서버가 로그인 없이 직접 가져온 본문의 청크면,
+ * 부르기 전에 같은 주소·같은 제목과 본문·같은 모델·같은 청크 규칙으로 만든 벡터가 있는지
+ * 본다(`shared_embeddings`). 있으면 부르지 않고 그 벡터를 이 콘텐츠의 청크로 옮긴다 — 청크의
+ * 글과 위치는 이 콘텐츠의 본문에서 나눈 것이고, 비용 기록(`llm_calls`)은 없다. 없으면 부르고
+ * 결과를 넣어 둔다. 저장한 쪽이 보낸 본문, 제목·설명 청크, YouTube 영상은 보지도 넣지도
+ * 않는다. 요금제와 한도는 재사용보다 앞선다 — 무료는 재사용도 받지 않는다.
  *
  * 일시 오류는 던져서 pg-boss가 다시 시도하게 한다. 마지막 시도에서는 던지지 않고 실패를
  * 기록한다. 실패해도 콘텐츠는 그대로이고 키워드 검색에 나온다.
@@ -90,7 +109,9 @@ export function createContentEmbedHandler(deps: ContentEmbedDeps): ContentEmbedH
         linkState: contents.linkState,
         embeddingStatus: contents.embeddingStatus,
         summaryStatus: contents.summaryStatus,
+        normalizedUrl: contents.normalizedUrl,
         text: contentBodies.text,
+        bodyOrigin: contentBodies.origin,
         trialStartedAt: users.trialStartedAt,
         paidSince: users.paidSince,
       })
@@ -160,6 +181,74 @@ export function createContentEmbedHandler(deps: ContentEmbedDeps): ContentEmbedH
       }
     }
 
+    type ChunkRow = typeof contentChunks.$inferInsert
+    const rowsOf = (vectors: readonly number[][]): ChunkRow[] =>
+      chunks.map((chunk, index) => ({
+        contentId,
+        userId: content.userId,
+        chunkIndex: chunk.index,
+        source: chunk.source,
+        text: chunk.text,
+        startOffset: chunk.start,
+        endOffset: chunk.end,
+        embedding: vectors[index]!,
+        model: embedder.model,
+      }))
+
+    // 사용자 간 재사용. 서버가 직접 가져온 본문의 청크만 대상이다 — 그 밖에는 열쇠가 없어
+    // 읽지도 넣지도 않는다. 제목·설명은 저장한 쪽이 보낸 것일 수 있고, 한 청크라 아낄 것도 없다.
+    const shared =
+      !video && chunks[0]!.source === 'body'
+        ? sharedCacheKeyOf({
+            normalizedUrl: content.normalizedUrl,
+            title: content.title,
+            text: content.text,
+            origin: content.bodyOrigin,
+          })
+        : null
+    if (shared !== null) {
+      const cached = await db.drizzle
+        .select({
+          chunkCount: sharedEmbeddings.chunkCount,
+          embedding: sharedEmbeddingChunks.embedding,
+        })
+        .from(sharedEmbeddings)
+        .innerJoin(
+          sharedEmbeddingChunks,
+          eq(sharedEmbeddingChunks.sharedEmbeddingId, sharedEmbeddings.id),
+        )
+        .where(
+          and(
+            eq(sharedEmbeddings.urlHash, shared.urlHash),
+            eq(sharedEmbeddings.inputHash, shared.inputHash),
+            // 모델이 다르면 벡터 공간이 다르다. 차원은 컬럼(`vector(1024)`)이 하나로 묶는다.
+            eq(sharedEmbeddings.model, embedder.model),
+            eq(sharedEmbeddings.chunkingVersion, EMBEDDING_CHUNKING_VERSION),
+          ),
+        )
+        .orderBy(asc(sharedEmbeddingChunks.chunkIndex))
+      // 벡터 수가 이 본문의 청크 수와 다르면 쓰지 않는다 (열쇠가 같으면 일어나지 않는다).
+      if (cached.length === chunks.length && cached[0]?.chunkCount === chunks.length) {
+        await db.transaction(async (tx) => {
+          const updated = await tx.drizzle
+            .update(contents)
+            .set({ embeddingStatus: 'done' })
+            .where(pending(contentId))
+            .returning({ id: contents.id })
+          if (updated.length === 0) return
+          await tx.drizzle.delete(contentChunks).where(eq(contentChunks.contentId, contentId))
+          await tx.drizzle.insert(contentChunks).values(rowsOf(cached.map((row) => row.embedding)))
+        })
+        // 모델을 부르지 않았다 — 비용 기록을 남기지 않는다.
+        log('worker: content-embed reused', {
+          contentId,
+          model: embedder.model,
+          chunks: chunks.length,
+        })
+        return
+      }
+    }
+
     let result
     try {
       result = await embedder.embed(
@@ -193,19 +282,7 @@ export function createContentEmbedHandler(deps: ContentEmbedDeps): ContentEmbedH
       // 새 청크는 한 트랜잭션에서 바뀐다 — 검색이 섞인 것을 보지 않는다.
       if (updated.length > 0) {
         await tx.drizzle.delete(contentChunks).where(eq(contentChunks.contentId, contentId))
-        await tx.drizzle.insert(contentChunks).values(
-          chunks.map((chunk, index) => ({
-            contentId,
-            userId: content.userId,
-            chunkIndex: chunk.index,
-            source: chunk.source,
-            text: chunk.text,
-            startOffset: chunk.start,
-            endOffset: chunk.end,
-            embedding: result.vectors[index]!,
-            model: embedder.model,
-          })),
-        )
+        await tx.drizzle.insert(contentChunks).values(rowsOf(result.vectors))
       }
 
       // 호출은 일어났다 — 그 사이 콘텐츠가 지워졌어도 입력량과 비용은 남긴다.
@@ -218,6 +295,31 @@ export function createContentEmbedHandler(deps: ContentEmbedDeps): ContentEmbedH
         outputTokens: 0,
         costMicroUsd: result.costMicroUsd,
       })
+
+      // 다음 사용자가 쓰게 넣어 둔다. 같은 열쇠의 잡이 동시에 돌았으면 먼저 넣은 한 벌만
+      // 남는다 — 머리 행을 넣은 쪽만 벡터를 넣으므로 두 벌이 섞이지 않는다.
+      if (shared !== null) {
+        const [head] = await tx.drizzle
+          .insert(sharedEmbeddings)
+          .values({
+            urlHash: shared.urlHash,
+            inputHash: shared.inputHash,
+            model: embedder.model,
+            chunkingVersion: EMBEDDING_CHUNKING_VERSION,
+            chunkCount: chunks.length,
+          })
+          .onConflictDoNothing()
+          .returning({ id: sharedEmbeddings.id })
+        if (head) {
+          await tx.drizzle.insert(sharedEmbeddingChunks).values(
+            result.vectors.map((embedding, chunkIndex) => ({
+              sharedEmbeddingId: head.id,
+              chunkIndex,
+              embedding,
+            })),
+          )
+        }
+      }
     })
 
     log('worker: content-embed done', {

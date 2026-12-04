@@ -33,6 +33,12 @@ export const SUMMARY_POINTS_MAX = 5
 export const VIDEO_SUMMARY_MAX_SECONDS = 10_800
 export const VIDEO_SUMMARY_FPS = 0.2
 
+/**
+ * 사용자 간에 재사용하는 요약(SUM-6)의 판. 같은 입력에서 다른 요약이 나오게 규칙을 바꾸면
+ * (입력 상한, 핵심 포인트의 기준, 지시문) 올린다 — 옛 판의 요약은 더 재사용되지 않는다.
+ */
+export const SUMMARY_CACHE_VERSION = 1
+
 /** 요약에 넣을 글. 상한을 넘으면 앞에서부터 자른다. */
 export function summaryInputOf(text: string): string {
   const trimmed = text.trim()

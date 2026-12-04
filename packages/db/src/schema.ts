@@ -176,6 +176,11 @@ export const EMBEDDING_DIMENSIONS = 1024
 export const EMBEDDING_CHUNK_SOURCES = ['body', 'metadata'] as const
 /** 서버 측 메타데이터 수집의 처리 상태: 처리 중 / 완료 / 실패. */
 export const METADATA_STATUSES = ['pending', 'done', 'failed'] as const
+/**
+ * 본문이 어디서 왔는가 (summary.md §5): 저장한 쪽(확장·앱)이 보냄 `client` / 서버가 로그인 없이
+ * 그 URL에서 직접 가져옴 `server`. 사용자 간 재사용(SUM-6)은 `server` 인 본문에서 만든 것만 한다.
+ */
+export const BODY_ORIGINS = ['client', 'server'] as const
 
 /**
  * 값 목록을 DB의 check 제약으로 옮긴다. pg enum 대신 text + check 를 쓰는 이유는
@@ -314,13 +319,23 @@ export const contents = pgTable(
  * `contents` 와 가른 이유는 크기다 — 목록 질의가 수만 자짜리 본문을 함께 읽지 않게 한다.
  * 원본 HTML은 저장하지 않는다. 추출한 텍스트만 둔다 (architecture.md §8).
  */
-export const contentBodies = pgTable('content_bodies', {
-  contentId: uuid('content_id')
-    .primaryKey()
-    .references(() => contents.id, { onDelete: 'cascade' }),
-  text: text('text').notNull(),
-  extractedAt: timestamp('extracted_at', { withTimezone: true }).notNull().defaultNow(),
-})
+export const contentBodies = pgTable(
+  'content_bodies',
+  {
+    contentId: uuid('content_id')
+      .primaryKey()
+      .references(() => contents.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    /**
+     * 본문의 출처. 기본은 `client` 다 — 넣는 쪽이 밝히지 않으면 재사용하지 않는 쪽으로 둔다.
+     * `server` 는 콘텐츠 처리 잡이 직접 가져온 본문을 넣을 때만 쓴다. 이 컬럼이 생기기 전의
+     * 본문은 어디서 왔는지 알 수 없어 `client` 다.
+     */
+    origin: text('origin', { enum: BODY_ORIGINS }).notNull().default('client'),
+    extractedAt: timestamp('extracted_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check('content_bodies_origin_check', oneOf(table.origin, BODY_ORIGINS))],
+)
 
 /**
  * 의미 검색용 청크와 그 임베딩 (search.md SRCH-2). 콘텐츠 하나에 여러 행이다.
@@ -362,6 +377,97 @@ export const contentChunks = pgTable(
     index('content_chunks_embedding_idx').using('hnsw', table.embedding.op('vector_cosine_ops')),
     check('content_chunks_source_check', oneOf(table.source, EMBEDDING_CHUNK_SOURCES)),
   ],
+)
+
+/*
+ * 사용자 간에 재사용하는 요약·임베딩 (summary.md SUM-6, §5 — 2026-11-30 결정).
+ *
+ * 서버가 로그인 없이 그 URL에서 직접 가져온 본문(`content_bodies.origin = 'server'`)으로 만든
+ * 결과만 담는다. 저장한 쪽이 보낸 본문에서 나온 것은 넣지도 읽지도 않는다 — 워커의 요약·임베딩
+ * 잡이 지킨다.
+ *
+ * **계정과 무관한 테이블이다.** `users` 도 `contents` 도 가리키지 않고, 사용자·콘텐츠 ID,
+ * 주소, 본문을 싣지 않는다. 주소와 입력(제목·본문)은 SHA-256 해시로만 있다. 그래서 계정을
+ * 지워도 남고(architecture.md §8), 만든 사용자가 떠난 뒤에도 다른 사용자가 쓴다.
+ */
+
+/**
+ * 재사용하는 요약. 같은 주소·같은 언어·같은 입력에 한 행이다.
+ *
+ * 입력 해시가 열쇠에 있어서 페이지가 바뀌면(서버가 가져온 본문이 달라지면) 옛 요약이 나가지
+ * 않는다 — 그 콘텐츠의 본문으로 만든 것과 같은 요약만 받는다.
+ */
+export const sharedSummaries = pgTable(
+  'shared_summaries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** 정규화 URL의 SHA-256 (hex). 주소 자체는 두지 않는다 — 쿼리에 토큰이 있을 수 있다. */
+    urlHash: text('url_hash').notNull(),
+    /** 요약을 쓴 언어. 언어마다 따로 재사용한다. */
+    language: text('language', { enum: LOCALES }).notNull(),
+    /** 모델에 넣은 제목과 본문의 SHA-256 (hex). */
+    inputHash: text('input_hash').notNull(),
+    /** 요약 입력 규칙의 판 (`core.SUMMARY_CACHE_VERSION`). 규칙이 바뀌면 옛 행은 맞지 않는다. */
+    version: integer('version').notNull(),
+    summary: text('summary').notNull(),
+    summaryPoints: jsonb('summary_points').$type<string[]>().notNull(),
+    /** 요약을 만든 모델. 기록용이고 열쇠가 아니다. */
+    model: text('model').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('shared_summaries_key_unique').on(
+      table.urlHash,
+      table.language,
+      table.inputHash,
+      table.version,
+    ),
+    check('shared_summaries_language_check', oneOf(table.language, LOCALES)),
+  ],
+)
+
+/**
+ * 재사용하는 임베딩 한 벌. 같은 주소·같은 입력·같은 모델·같은 청크 규칙에 한 행이고, 벡터는
+ * `shared_embedding_chunks` 에 있다.
+ */
+export const sharedEmbeddings = pgTable(
+  'shared_embeddings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    urlHash: text('url_hash').notNull(),
+    inputHash: text('input_hash').notNull(),
+    /** 벡터를 만든 모델. 모델이 다르면 벡터 공간이 달라 재사용할 수 없다. */
+    model: text('model').notNull(),
+    /** 청크 규칙의 판 (`core.EMBEDDING_CHUNKING_VERSION`). */
+    chunkingVersion: integer('chunking_version').notNull(),
+    /** 벡터의 수. 받는 쪽이 자기 본문을 나눈 청크 수와 같아야 쓴다. */
+    chunkCount: integer('chunk_count').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('shared_embeddings_key_unique').on(
+      table.urlHash,
+      table.inputHash,
+      table.model,
+      table.chunkingVersion,
+    ),
+  ],
+)
+
+/**
+ * 재사용하는 임베딩의 벡터. 청크의 글은 두지 않는다 — 받는 쪽이 자기 본문을 같은 규칙으로
+ * 나누면 같은 청크가 나온다(입력 해시가 같다). 검색하지 않는 표라 벡터 인덱스가 없다.
+ */
+export const sharedEmbeddingChunks = pgTable(
+  'shared_embedding_chunks',
+  {
+    sharedEmbeddingId: uuid('shared_embedding_id')
+      .notNull()
+      .references(() => sharedEmbeddings.id, { onDelete: 'cascade' }),
+    chunkIndex: integer('chunk_index').notNull(),
+    embedding: vector('embedding', { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.sharedEmbeddingId, table.chunkIndex] })],
 )
 
 /**

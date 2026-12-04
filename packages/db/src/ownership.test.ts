@@ -22,6 +22,13 @@ describe('userOwnedTables — 계정에 딸린 테이블', () => {
     expect(names).not.toContain('waitlist_responses')
   })
 
+  it('사용자 간에 재사용하는 요약·임베딩은 계정에 딸린 테이블이 아니다 — 계정을 지워도 남는다', () => {
+    // 계정도 콘텐츠도 가리키지 않아야 한다 (architecture.md §8, summary.md SUM-6).
+    expect(names).not.toContain('shared_summaries')
+    expect(names).not.toContain('shared_embeddings')
+    expect(names).not.toContain('shared_embedding_chunks')
+  })
+
   it('계정 쪽을 가리키는 참조는 모두 cascade 이거나 set null이다 — 아니면 계정을 지울 수 없다', () => {
     const blocking = tables.flatMap((table) =>
       table.references

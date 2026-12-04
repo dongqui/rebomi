@@ -172,7 +172,10 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
 
       await tx.drizzle
         .insert(contentBodies)
-        .values({ contentId, text: bodyText })
+        // 서버가 로그인 없이 직접 가져온 본문이다. 이 표시가 있는 본문에서 만든 요약·임베딩만
+        // 사용자 간에 재사용한다 (summary.md §5). 이미 본문이 있으면(저장한 쪽이 그 사이
+        // 보냈다) 그 본문과 출처를 그대로 둔다.
+        .values({ contentId, text: bodyText, origin: 'server' })
         .onConflictDoNothing({ target: contentBodies.contentId })
     })
   }

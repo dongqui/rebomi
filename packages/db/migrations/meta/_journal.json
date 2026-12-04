@@ -183,6 +183,13 @@
       "when": 1796378511066,
       "tag": "0025_resurfacing_email",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796380044075,
+      "tag": "0026_shared_ai_cache",
+      "breakpoints": true
     }
   ]
 }

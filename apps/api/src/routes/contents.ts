@@ -247,7 +247,9 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
         if (!row) return null
 
         if (text !== null) {
-          await tx.drizzle.insert(contentBodies).values({ contentId: row.id, text })
+          await tx.drizzle
+            .insert(contentBodies)
+            .values({ contentId: row.id, text, origin: 'client' })
         }
         // 본문이 있어도 잡은 넣는다. 가져올지 말지는 워커가 정한다.
         await jobs.enqueueContentProcess(tx, { contentId: row.id })
@@ -305,7 +307,8 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
               // "일부"에서 "본문"으로 올릴 때는 공유 텍스트가 이미 있다. 본문으로 바꾼다.
               .onConflictDoUpdate({
                 target: contentBodies.contentId,
-                set: { text, extractedAt: sql`now()` },
+                // 저장한 쪽이 보낸 글이다 — 사용자 간 재사용의 대상이 아니다 (summary.md §5).
+                set: { text, origin: 'client', extractedAt: sql`now()` },
               })
           }
         }
