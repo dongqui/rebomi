@@ -1,0 +1,342 @@
+'use client'
+
+import { ApiError, type ApiClient } from '@rebomi/api-client'
+import { ACCOUNT_NAME_MAX_LENGTH, ERROR_CODES, type Account } from '@rebomi/api-contract'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useSession } from '@/auth/session'
+import { useCopy } from '@/shell/locale-context'
+import type { AppCopy } from '@/shell/copy'
+import { THEMES, useTheme } from '@/theme/theme'
+import { Button } from '@/ui/buttons'
+
+type Client = Pick<ApiClient, 'getAccount' | 'updateAccountName'>
+
+type Load =
+  | { status: 'loading' }
+  | { status: 'failed'; message: string }
+  | { status: 'ready'; account: Account }
+
+/** 이름 자리에 보일 말. 이름이 없으면 이메일의 `@` 앞부분이다 (mypage.md §5). */
+export function displayName(account: Pick<Account, 'name' | 'email'>): string {
+  const name = account.name?.trim()
+  if (name) return name
+  const at = account.email.indexOf('@')
+  return at > 0 ? account.email.slice(0, at) : account.email
+}
+
+type NameProblem = 'empty' | 'too_long'
+
+/** 서버와 같은 규칙: 앞뒤 공백을 떼고 1~50자 (`updateAccountNameRequestSchema`). */
+function nameProblem(draft: string): NameProblem | null {
+  const trimmed = draft.trim()
+  if (trimmed === '') return 'empty'
+  if (trimmed.length > ACCOUNT_NAME_MAX_LENGTH) return 'too_long'
+  return null
+}
+
+/** 서버가 이름을 거부한 이유. 검증 실패가 아니면 null이다. */
+function serverNameProblem(error: unknown): NameProblem | null {
+  if (!(error instanceof ApiError) || error.code !== ERROR_CODES.VALIDATION_FAILED) return null
+  const first: unknown = Array.isArray(error.details) ? error.details[0] : undefined
+  const code =
+    typeof first === 'object' && first !== null && 'code' in first ? first.code : undefined
+  return code === 'too_small' ? 'empty' : 'too_long'
+}
+
+function isUnreachable(error: unknown): boolean {
+  return error instanceof ApiError && error.code === ERROR_CODES.NETWORK
+}
+
+function problemMessage(problem: NameProblem, copy: AppCopy): string {
+  return problem === 'empty' ? copy.account.nameEmpty : copy.account.nameHint
+}
+
+const Section = ({ title, children }: { title: string; children: (id: string) => ReactNode }) => {
+  const id = useId()
+  return (
+    <section className="mt-8">
+      <h2 id={id} className="mb-2.5 text-sm leading-[1.4] font-semibold text-muted">
+        {title}
+      </h2>
+      {children(id)}
+    </section>
+  )
+}
+
+const cardClass = 'overflow-hidden rounded-[20px] border border-line bg-surface'
+
+/**
+ * 마이페이지 (디자인 RebomiAccount, mypage.md MY-1~5, MY-7).
+ *
+ * 디자인의 화면은 워드마크와 "홈으로"만 있는 상단 바를 따로 갖지만, 여기서는 `/app` 의 다른
+ * 화면처럼 앱 틀 안에 놓는다 — 홈으로 가는 길은 틀의 내비게이션에 이미 있다.
+ *
+ * 디자인에 있지만 아직 없는 것: 구독 카드의 설명 줄과 버튼(결제), 고객센터 묶음, 계정 삭제,
+ * 로그인 수단 표기. 디자인에 없지만 있는 것: "화면" 묶음(테마) — 설정 자리의 메뉴에서 옮겼다.
+ */
+export function AccountScreen({ client }: { client: Client }) {
+  const copy = useCopy()
+  const { signOut } = useSession()
+  const [load, setLoad] = useState<Load>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const [signingOut, setSigningOut] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    client.getAccount().then(
+      (account) => {
+        if (!cancelled) setLoad({ status: 'ready', account })
+      },
+      (error: unknown) => {
+        if (cancelled) return
+        setLoad({
+          status: 'failed',
+          message: isUnreachable(error) ? copy.errors.unreachable : copy.account.loadFailed,
+        })
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [client, attempt, copy])
+
+  return (
+    <div className="mx-auto max-w-[600px] text-[17px] leading-[1.55]">
+      <h1 className="mb-[22px] text-[30px] leading-[1.15] font-bold tracking-[-0.015em] text-strong roomy:mb-7 roomy:text-[40px]">
+        {copy.account.title}
+      </h1>
+
+      {load.status === 'loading' && (
+        <p role="status" className="text-muted">
+          {copy.home.loading}
+        </p>
+      )}
+
+      {load.status === 'failed' && (
+        <div>
+          <p role="alert" className="text-danger">
+            {load.message}
+          </p>
+          <div className="mt-3">
+            <Button
+              variant="weak"
+              size="M"
+              onClick={() => {
+                setLoad({ status: 'loading' })
+                setAttempt((current) => current + 1)
+              }}
+            >
+              {copy.home.retry}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {load.status === 'ready' && (
+        <>
+          <Identity
+            account={load.account}
+            onSave={async (name) => {
+              const account = await client.updateAccountName(name)
+              setLoad({ status: 'ready', account })
+            }}
+          />
+
+          <Section title={copy.account.subTitle}>
+            {() => (
+              <div className={cardClass}>
+                <div className="px-5 py-[18px] text-xl leading-[1.3] font-bold text-strong">
+                  {copy.account.plans[load.account.plan]}
+                </div>
+              </div>
+            )}
+          </Section>
+        </>
+      )}
+
+      <Section title={copy.account.appearance}>{(id) => <ThemeCard labelledBy={id} />}</Section>
+
+      <div className="mt-8 flex">
+        <Button
+          variant="weak"
+          disabled={signingOut}
+          onClick={() => {
+            setSigningOut(true)
+            void signOut()
+          }}
+        >
+          {copy.account.signOut}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** 머리글자, 이름(고치기), 이메일. 이메일은 글자일 뿐이고 고칠 수 없다 (MY-4). */
+function Identity({
+  account,
+  onSave,
+}: {
+  account: Account
+  onSave: (name: string) => Promise<void>
+}) {
+  const copy = useCopy()
+  const inputId = useId()
+  const hintId = useId()
+  const editButton = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+  const [draft, setDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  // 서버가 돌려준 실패. 입력을 고치면 지운다.
+  const [failure, setFailure] = useState<string | null>(null)
+
+  const name = displayName(account)
+  const editing = draft !== null
+
+  // 편집을 닫으면 초점을 "고치기"로 돌려준다.
+  useEffect(() => {
+    if (!editing && restoreFocus.current) {
+      restoreFocus.current = false
+      editButton.current?.focus()
+    }
+  }, [editing])
+
+  function close() {
+    restoreFocus.current = true
+    setDraft(null)
+    setFailure(null)
+  }
+
+  const problem = editing ? nameProblem(draft) : null
+  const hint = problem ? problemMessage(problem, copy) : (failure ?? copy.account.nameHint)
+  const bad = problem !== null || failure !== null
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (draft === null || saving || nameProblem(draft)) return
+
+    setSaving(true)
+    setFailure(null)
+    try {
+      await onSave(draft.trim())
+      close()
+    } catch (error) {
+      const rejected = serverNameProblem(error)
+      setFailure(
+        rejected
+          ? problemMessage(rejected, copy)
+          : isUnreachable(error)
+            ? copy.errors.unreachable
+            : copy.account.saveFailed,
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="flex items-start gap-4">
+      <div
+        aria-hidden="true"
+        className="flex size-[60px] flex-none items-center justify-center rounded-full bg-fill-pressed text-2xl font-bold text-strong"
+      >
+        {(Array.from(name)[0] ?? '').toUpperCase()}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        {editing ? (
+          <form noValidate onSubmit={(event) => void submit(event)} className="mb-1.5">
+            <label
+              htmlFor={inputId}
+              className="mb-1.5 block text-sm leading-[1.4] font-semibold text-muted"
+            >
+              {copy.account.nameLabel}
+            </label>
+            <input
+              id={inputId}
+              type="text"
+              autoComplete="name"
+              autoFocus
+              value={draft}
+              onChange={(event) => {
+                setDraft(event.target.value)
+                setFailure(null)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') close()
+              }}
+              aria-invalid={bad}
+              aria-describedby={hintId}
+              className={`block h-12 w-full max-w-80 rounded-[14px] border bg-surface px-3.5 text-[17px] text-strong ${
+                bad ? 'border-danger' : 'border-line'
+              }`}
+            />
+            <p
+              id={hintId}
+              role={bad ? 'alert' : undefined}
+              className={`mt-1.5 text-[13px] leading-normal ${bad ? 'text-danger' : 'text-muted'}`}
+            >
+              {hint}
+            </p>
+            <div className="mt-2.5 flex gap-2">
+              <Button type="submit" size="M" disabled={problem !== null || saving}>
+                {copy.account.save}
+              </Button>
+              <Button variant="weak" size="M" onClick={close}>
+                {copy.account.cancel}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+            <div
+              data-testid="account-name"
+              className="text-[22px] leading-[1.3] font-bold [overflow-wrap:anywhere] text-strong"
+            >
+              {name}
+            </div>
+            <button
+              ref={editButton}
+              type="button"
+              // 이름이 비어 있으면 대신 보인 이메일 앞부분이 아니라 빈칸에서 시작한다.
+              onClick={() => setDraft(account.name ?? '')}
+              className="min-h-8 cursor-pointer px-1 text-[15px] text-link hover:underline"
+            >
+              {copy.account.edit}
+            </button>
+          </div>
+        )}
+        <div data-testid="account-email" className="text-base [overflow-wrap:anywhere] text-sub">
+          {account.email}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 화면 테마. 고른 값은 이 브라우저에만 남는다 (`src/theme/theme.ts`). */
+function ThemeCard({ labelledBy }: { labelledBy: string }) {
+  const copy = useCopy()
+  const name = useId()
+  const [theme, setTheme] = useTheme()
+
+  return (
+    <div role="radiogroup" aria-labelledby={labelledBy} className={cardClass}>
+      {THEMES.map((option) => (
+        <label
+          key={option}
+          className="flex min-h-14 cursor-pointer items-center gap-3 border-t border-line px-5 py-2 text-strong transition-[background-color] duration-[120ms] first:border-t-0 hover:bg-fill"
+        >
+          <input
+            type="radio"
+            name={name}
+            checked={theme === option}
+            onChange={() => setTheme(option)}
+            className="size-6 flex-none cursor-pointer appearance-none rounded-full border-2 border-muted bg-surface checked:border-[7px] checked:border-brand"
+          />
+          <span>{copy.account.themes[option]}</span>
+        </label>
+      ))}
+    </div>
+  )
+}
