@@ -2,7 +2,8 @@
  * 키워드 결과와 의미 결과를 합치는 규칙 (search.md SRCH-3). 순수 함수와 수치다 — 질의와
  * 임베딩 호출은 `apps/api` 가 한다.
  *
- * 수치는 시작 값이다. 한·영 혼합 쿼리 100개 평가(#77)에서 다시 맞춘다.
+ * 유사도 기준은 한·영 혼합 쿼리 100개 평가(#77)로 모델마다 맞췄다. RRF 상수와 키워드 창은 그
+ * 평가에서 어떤 값으로도 결과가 달라지지 않아 시작 값 그대로다(`eval/search/results/`).
  */
 
 /** RRF의 상수. 원 논문(Cormack 외, 2009)의 값이고 널리 쓰이는 기본값이다. */
@@ -21,11 +22,35 @@ export const SEMANTIC_MAX_CONTENTS = 50
  * 의미 결과에 넣는 최소 코사인 유사도. 이 기준이 없으면 어떤 검색어에도 저장한 것이 전부
  * 딸려 나온다.
  *
- * 적당한 값은 모델마다 다르다. 0.65는 `gemini-embedding-2` 를 예시 글 6개와 검색어 9개로 실제
- * 호출해 본 값이다(2026-12-04): 무관한 쌍은 0.48~0.62, 관련된 쌍은 0.66~0.77이었다. bge-m3는
- * 재지 않았다 — 설정(`SEARCH_SEMANTIC_MIN_SIMILARITY`)으로 바꾼다. 평가(#77)에서 다시 맞춘다.
+ * 적당한 값은 모델마다 다르다 — 모델별 값은 아래 `SEMANTIC_MIN_SIMILARITY_BY_MODEL` 에 있다.
+ * 이 값은 거기 없는 모델에 쓰는 기본값이고, 재어 본 적 없는 모델에는 맞지 않을 수 있다
+ * (bge-m3에 0.65를 쓰면 정답 글의 3분의 2가 빠진다). 설정 `SEARCH_SEMANTIC_MIN_SIMILARITY` 가
+ * 있으면 그 값이 모델과 무관하게 앞선다.
  */
 export const SEMANTIC_MIN_SIMILARITY = 0.65
+
+/**
+ * 모델별 기준. 한·영 혼합 쿼리 100개 평가(#77, `eval/search/results/2026-12-04.md`)에서, 관련
+ * 글이 없는 쿼리에 아무것도 내지 않는 기준 가운데 순위 품질(nDCG@10)이 가장 높은 값으로 잡았다.
+ *
+ * - `gemini-embedding-2` 0.625: 정답 글의 유사도는 0.63~0.87, 관련 글이 없는 쿼리의 가장 가까운
+ *   글은 0.56~0.61이었다. 0.65에서는 정답 글 하나(0.634)가 빠졌다.
+ * - `BAAI/bge-m3` 0.525: 정답 글 0.45~0.77, 관련 글이 없는 쿼리 0.38~0.51 — 두 범위가 겹쳐
+ *   어느 값도 깨끗하지 않다. 이 값에서 정답 글의 5%가 빠진다.
+ *
+ * 문서 218개짜리 지어낸 묶음에서 잰 값이다. 보관함이 크면 기준을 넘는 무관한 글이 늘어난다.
+ */
+export const SEMANTIC_MIN_SIMILARITY_BY_MODEL: Readonly<Record<string, number>> = {
+  'gemini-embedding-2': 0.625,
+  'BAAI/bge-m3': 0.525,
+}
+
+/** 그 모델의 벡터에 쓰는 최소 코사인 유사도. 표에 없는 모델은 `SEMANTIC_MIN_SIMILARITY`. */
+export function semanticMinSimilarityOf(model: string): number {
+  return Object.hasOwn(SEMANTIC_MIN_SIMILARITY_BY_MODEL, model)
+    ? SEMANTIC_MIN_SIMILARITY_BY_MODEL[model]!
+    : SEMANTIC_MIN_SIMILARITY
+}
 
 /** 공백을 뺀 글자가 이보다 적은 검색어는 의미 검색을 하지 않는다. 한 글자에는 뜻이 없다. */
 export const SEMANTIC_MIN_QUERY_CHARS = 2
