@@ -8,7 +8,6 @@ import { SEARCH_PATH } from '@/search/query'
 import { SearchField } from '@/search/search-field'
 import { Button } from '@/ui/buttons'
 import { useCopy } from './locale-context'
-import { SettingsMenu } from './settings-menu'
 
 /** 디자인의 경계: 860px 이하에서는 사이드바 대신 상단 바를 쓴다. */
 const WIDE_QUERY = '(min-width: 861px)'
@@ -35,6 +34,27 @@ function useWide(): boolean {
 const HOME_ICON = 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z'
 const SEARCH_ICON = 'M10.5 3a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM16 16l5 5'
 
+const ACCOUNT_ICON = 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0'
+
+/** 마이페이지의 주소. 설정 화면을 따로 두지 않는다 (mypage.md MY-1). */
+export const ACCOUNT_PATH = '/app/account'
+
+const NavIcon = ({ d }: { d: string }) => (
+  <svg
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d={d} />
+  </svg>
+)
+
 const Brand = () => <div className="text-xl font-bold tracking-[-0.01em] text-strong">Rebomi</div>
 
 /**
@@ -42,12 +62,17 @@ const Brand = () => <div className="text-xl font-bold tracking-[-0.01em] text-st
  *
  * 상단 검색창은 어느 화면에서나 보인다. 디자인의 내비에는 보관함도 있다. 그 기능이 붙을 때
  * 여기에 항목으로 더한다 — 눌러도 되지 않는 자리는 두지 않는다.
+ *
+ * 디자인의 "설정" 자리는 마이페이지로 가는 링크다 (mypage.md MY-1). 테마와 로그아웃은 그
+ * 화면에 있다. 넓은 화면에서는 사이드바 맨 아래의 줄, 좁은 화면에서는 상단 바의 아이콘이다.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const copy = useCopy()
   const wide = useWide()
   const pathname = usePathname()
   const { openSaveLink } = useLibraryContext()
+
+  const onAccount = pathname === ACCOUNT_PATH
 
   const home = { href: '/app', label: copy.nav.home, icon: HOME_ICON }
   // 좁은 화면의 탭에는 검색이 없다 (디자인). 검색창이 늘 보여서 따로 갈 필요가 없다.
@@ -82,25 +107,22 @@ export function AppShell({ children }: { children: ReactNode }) {
                   current ? 'bg-fill font-semibold text-strong' : 'font-medium text-sub'
                 }`}
               >
-                <svg
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d={item.icon} />
-                </svg>
+                <NavIcon d={item.icon} />
                 <span>{item.label}</span>
               </Link>
             )
           })}
           <div className="flex-1" />
-          <SettingsMenu variant="row" />
+          <Link
+            href={ACCOUNT_PATH}
+            aria-current={onAccount ? 'page' : undefined}
+            className={`flex h-11 items-center gap-3 rounded-xl px-3 hover:bg-fill-pressed ${
+              onAccount ? 'bg-fill font-semibold text-strong' : 'font-medium text-sub'
+            }`}
+          >
+            <NavIcon d={ACCOUNT_ICON} />
+            <span>{copy.nav.account}</span>
+          </Link>
         </nav>
       )}
 
@@ -132,7 +154,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           <SearchField className="order-last basis-full roomy:order-none roomy:max-w-[560px] roomy:flex-1 roomy:basis-0" />
           <div className="ml-auto flex items-center gap-2">
             {saveButton}
-            {!wide && <SettingsMenu variant="icon" />}
+            {!wide && (
+              <Link
+                href={ACCOUNT_PATH}
+                aria-label={copy.nav.account}
+                aria-current={onAccount ? 'page' : undefined}
+                className={`flex size-[38px] flex-none items-center justify-center rounded-[13px] hover:bg-fill-pressed ${
+                  onAccount ? 'bg-fill text-strong' : 'text-icon'
+                }`}
+              >
+                <NavIcon d={ACCOUNT_ICON} />
+              </Link>
+            )}
           </div>
         </header>
 
