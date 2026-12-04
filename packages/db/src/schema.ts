@@ -27,6 +27,15 @@ export const LOCALES = ['ko', 'en'] as const
 export const RESURFACING_CHOICES = ['included', 'stopped'] as const
 /** 재노출 카드를 처리한 액션: 나중에 다시 보기 / 재노출 중단 / 삭제하기. */
 export const RESURFACING_CARD_ACTIONS = ['snoozed', 'stopped', 'trashed'] as const
+/**
+ * 회차의 이메일 발송 상태 (resurfacing.md RES-8).
+ * - `none`: 보내지 않는 회차 — 만들 때 수신 동의가 없었다.
+ * - `pending`: 보낼 차례를 기다린다. 보내다 실패해 다시 시도할 것도 여기다.
+ * - `sending`: 한 실행이 맡아 보내는 중이다. 다른 실행은 건드리지 않는다.
+ * - `sent`: 보냈다.
+ * - `failed`: 시도 횟수를 다 써서 그만뒀다.
+ */
+export const RESURFACING_EMAIL_STATUSES = ['none', 'pending', 'sending', 'sent', 'failed'] as const
 
 /**
  * 계정. 이메일은 제공자가 검증한 것만, 소문자로 넣는다.
@@ -693,11 +702,26 @@ export const resurfacingRounds = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     /** 회차의 날짜 (`YYYY-MM-DD`, 사용자의 시간대). */
     roundDate: date('round_date').notNull(),
+    /**
+     * 이 회차의 이메일 발송 상태. 한 회차의 메일이 두 번 가지 않게 하는 장치다 — 보내기 전에
+     * `pending` → `sending` 으로 바꾼 실행만 보낸다 (architecture.md §6 "재노출 이메일").
+     */
+    emailStatus: text('email_status', { enum: RESURFACING_EMAIL_STATUSES })
+      .notNull()
+      .default('none'),
+    /** 발송을 시도한 횟수. 상한을 넘으면 그만둔다. */
+    emailAttempts: integer('email_attempts').notNull().default(0),
+    /** 메일을 보낸 시각. 보내지 않았으면 null이다. */
+    emailSentAt: timestamp('email_sent_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     // 같은 회차가 두 번 만들어지지 않게 하는 장치다. 가장 최근 회차를 찾는 데도 쓴다.
     unique('resurfacing_rounds_user_id_round_date_unique').on(table.userId, table.roundDate),
+    check(
+      'resurfacing_rounds_email_status_check',
+      sql`${table.emailStatus} in ('none', 'pending', 'sending', 'sent', 'failed')`,
+    ),
   ],
 )
 

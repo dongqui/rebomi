@@ -46,6 +46,20 @@ describe('LegalPage — 개인정보처리방침', () => {
     expect(text()).toContain('Resend')
   })
 
+  it('재노출 메일은 켠 사람에게만 Resend로 가고 메일에서 끌 수 있다고 적는다 (resurfacing §5)', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    expect(text()).toMatch(/“메일로도 받기”를 켠 분께는[^.]*Resend를 거쳐 계정 이메일로 보내요/)
+    expect(text()).toContain('메일 아래의 수신 거부 링크나 재노출 설정에서 끌 수 있어요')
+  })
+
+  it('재노출 메일을 영어로도 적는다', () => {
+    render(<LegalPage doc="privacy" locale="en" operator={UNSET} />)
+
+    expect(text()).toMatch(/If you turn on email in your resurfacing settings[^.]*through Resend/)
+    expect(text()).toContain('unsubscribe link at the bottom of the email')
+  })
+
   it('운영 주체와 연락처가 없으면 준비 중이라고 보인다', () => {
     render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
 

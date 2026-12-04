@@ -49,6 +49,38 @@ describe('createResendSender()', () => {
     expect(JSON.parse(String(fetchStub.mock.calls[0]![1]?.body))).not.toHaveProperty('reply_to')
   })
 
+  it('HTML 본문·헤더·중복 방지 키를 싣는다', async () => {
+    const fetchStub = stubFetch(() => Response.json({ id: 'email-id' }))
+    const sender = createResendSender({ apiKey: 'k', from: 'a@example.com', fetch: fetchStub })
+
+    await sender.send({
+      to: MESSAGE.to,
+      subject: 's',
+      text: 't',
+      html: '<p>t</p>',
+      headers: { 'List-Unsubscribe': '<https://api.example.com/u>' },
+      idempotencyKey: 'round/1',
+    })
+
+    const init = fetchStub.mock.calls[0]![1]
+    expect(new Headers(init?.headers).get('idempotency-key')).toBe('round/1')
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      html: '<p>t</p>',
+      headers: { 'List-Unsubscribe': '<https://api.example.com/u>' },
+    })
+  })
+
+  it('중복 방지 키가 없으면 그 헤더를 보내지 않는다', async () => {
+    const fetchStub = stubFetch(() => Response.json({ id: 'email-id' }))
+    const sender = createResendSender({ apiKey: 'k', from: 'a@example.com', fetch: fetchStub })
+
+    await sender.send(MESSAGE)
+
+    const init = fetchStub.mock.calls[0]![1]
+    expect(new Headers(init?.headers).has('idempotency-key')).toBe(false)
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty('headers')
+  })
+
   it('2xx가 아니면 상태 코드만 든 오류를 던진다 — 응답 본문과 주소는 넣지 않는다', async () => {
     const fetchStub = stubFetch(() =>
       Response.json(

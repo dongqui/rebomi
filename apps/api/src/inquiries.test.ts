@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp, type BuildAppDeps } from './app.js'
 import { signAccessToken } from './auth/tokens.js'
 import type { JobQueue } from './jobs.js'
-import { createFakeMailSender, type FakeMailSender } from './mail/fake.js'
+import { createFakeMailSender, type FakeMailSender } from '@rebomi/mail'
 import { INQUIRY_RATE_LIMIT } from './routes/inquiries.js'
 
 const connectionString = process.env.DATABASE_URL

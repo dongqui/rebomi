@@ -13,6 +13,10 @@ import { registerImportRoutes } from './routes/imports.js'
 import { registerInquiryRoutes, type InquiryMail } from './routes/inquiries.js'
 import { registerPushRoutes } from './routes/push.js'
 import { registerResurfacingRoutes } from './routes/resurfacing.js'
+import {
+  registerResurfacingUnsubscribeRoutes,
+  type ResurfacingUnsubscribe,
+} from './routes/resurfacing-unsubscribe.js'
 import { registerHealthRoute } from './routes/health.js'
 import { registerSearchRoutes, type SearchDeps } from './routes/search.js'
 import { registerWaitlistRoutes } from './routes/waitlist.js'
@@ -41,6 +45,11 @@ export type BuildAppDeps = {
    * server.ts 만 만든다.
    */
   inquiryMail?: InquiryMail | null
+  /**
+   * 재노출 메일의 수신 거부 링크를 확인할 서명 키와, 결과 화면에 넣을 웹의 주소. 없으면 수신
+   * 거부 경로는 어떤 링크도 받지 않는다(400). 환경변수는 server.ts 만 읽는다.
+   */
+  resurfacingUnsubscribe?: ResurfacingUnsubscribe | null
   /**
    * 의미 검색의 설정. 없거나 임베딩 구현이 없으면 검색은 키워드 결과만 준다. 실제 임베딩
    * 구현은 server.ts 만 만든다.
@@ -75,6 +84,10 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
   registerEventRoutes(app, { db: deps.db })
   registerImportRoutes(app, { db: deps.db, jobs: deps.jobs, now: deps.now })
   registerResurfacingRoutes(app, { db: deps.db, now: deps.now })
+  registerResurfacingUnsubscribeRoutes(app, {
+    db: deps.db,
+    unsubscribe: deps.resurfacingUnsubscribe,
+  })
   registerWaitlistRoutes(app, { db: deps.db })
   registerInquiryRoutes(app, { db: deps.db, mail: deps.inquiryMail })
   registerPushRoutes(app, { db: deps.db, now: deps.now })

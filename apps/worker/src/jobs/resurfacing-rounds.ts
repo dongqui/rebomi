@@ -5,9 +5,11 @@ import {
   selectResurfacingRound,
   type ResurfacingCandidate,
 } from '@rebomi/core'
-import { and, eq, inArray, isNull, lt, ne, schema, type Db } from '@rebomi/db'
+import { and, asc, eq, inArray, isNull, lt, ne, schema, sql, type Db } from '@rebomi/db'
+import { signUnsubscribeToken, unsubscribeUrl, type MailSender } from '@rebomi/mail'
 import type { FetchedPage } from '../fetch-page.js'
 import { probeLink } from '../link-probe.js'
+import { composeResurfacingEmail } from '../resurfacing-email.js'
 
 const { contents, resurfacingFolders, resurfacingRoundItems, resurfacingRounds, users } = schema
 
@@ -19,8 +21,35 @@ const DAY_MS = 24 * 60 * 60 * 1000
  */
 const LINK_RECHECK_PASSES = 3
 
+/**
+ * 한 회차의 메일을 보내 보는 횟수의 상한. 발송 서비스가 계속 거절해도(잘못된 키 등) 15분마다
+ * 끝없이 두드리지 않는다.
+ */
+export const RESURFACING_EMAIL_MAX_ATTEMPTS = 3
+
+/** 메일 사이의 기본 간격. Resend의 기본 한도(초당 2건) 아래로 보낸다. */
+const DEFAULT_EMAIL_INTERVAL_MS = 600
+
+/** 재노출 메일을 보내는 데 필요한 것 (resurfacing.md RES-8). */
+export type ResurfacingEmailDeps = {
+  sender: MailSender
+  /** 웹의 주소. 메일의 "Rebomi에서 보기"가 `<이 값>/app` 으로 간다. */
+  webBaseUrl: string
+  /** api의 주소. 수신 거부 링크가 이 아래의 경로로 간다. */
+  apiBaseUrl: string
+  /** 수신 거부 토큰의 서명 키. api가 같은 키로 검증한다. */
+  unsubscribeSecret: string
+  /** 메일과 메일 사이에 두는 간격. 테스트는 0을 넘긴다. */
+  intervalMs?: number
+}
+
 export type ResurfacingRoundsDeps = {
   db: Db
+  /**
+   * 회차를 이메일로도 보낸다. 없으면 보내지 않는다 — 메일 설정이 없는 환경에서도 회차는
+   * 만들어진다.
+   */
+  email?: ResurfacingEmailDeps
   /**
    * 회차에 넣기 직전에 링크가 열리는지 확인하는 데 쓴다 (resurfacing.md RES-9). 없으면
    * 확인하지 않는다 — 선정만 보는 테스트를 위한 것이고, 운영(`main.ts`)은 항상 넘긴다.
@@ -39,6 +68,8 @@ export type ResurfacingRoundsDeps = {
 export type ResurfacingRoundsResult = {
   /** 이번 실행에서 만든 회차 수. */
   created: number
+  /** 이번 실행에서 보낸 메일 수. */
+  mailed: number
 }
 
 export type ResurfacingRoundsHandler = () => Promise<ResurfacingRoundsResult>
@@ -59,12 +90,15 @@ export type ResurfacingRoundsHandler = () => Promise<ResurfacingRoundsResult>
  *   제약이 같은 회차가 두 번 만들어지는 것을 막는다 — 워커가 여럿이어도, 같은 실행이 두 번
  *   돌아도.
  * - 한 사용자에서 실패해도 다른 사용자는 계속한다.
+ * - 회차를 모두 만든 뒤에, 수신에 동의한 사용자에게 그 회차를 메일로 보낸다 (RES-8). 메일이
+ *   실패해도 회차는 그대로다. 한 회차의 메일은 한 번만 간다 — 아래 `sendRoundEmail`.
  */
 export function createResurfacingRoundsHandler(
   deps: ResurfacingRoundsDeps,
 ): ResurfacingRoundsHandler {
-  const { db, fetchPage, log } = deps
+  const { db, email, fetchPage, log } = deps
   const now = deps.now ?? (() => new Date())
+  const emailIntervalMs = email?.intervalMs ?? DEFAULT_EMAIL_INTERVAL_MS
 
   /**
    * 사라진 것을 처음 봤다. 소멸 후보로 두고 다음 확인을 잡는다. 이미 후보이거나 소멸인
@@ -93,8 +127,18 @@ export function createResurfacingRoundsHandler(
       )
   }
 
-  /** 회차를 만들었으면 true. 후보가 없거나 이미 있으면 false. */
-  async function createRound(userId: string, roundDate: string, at: Date): Promise<boolean> {
+  /**
+   * 회차를 만들었으면 true. 후보가 없거나 이미 있으면 false.
+   *
+   * `mail` 이면 메일을 보낼 회차로 만든다(`email_status = pending`). 아니면 `none` 이고, 그
+   * 회차는 사용자가 나중에 수신을 켜도 메일로 가지 않는다 — 바꾼 설정은 다음 회차부터다.
+   */
+  async function createRound(
+    userId: string,
+    roundDate: string,
+    at: Date,
+    mail: boolean,
+  ): Promise<boolean> {
     const [existing] = await db.drizzle
       .select({ id: resurfacingRounds.id })
       .from(resurfacingRounds)
@@ -184,7 +228,7 @@ export function createResurfacingRoundsHandler(
     return db.transaction(async (tx) => {
       const [round] = await tx.drizzle
         .insert(resurfacingRounds)
-        .values({ userId, roundDate, createdAt: at })
+        .values({ userId, roundDate, createdAt: at, emailStatus: mail ? 'pending' : 'none' })
         .onConflictDoNothing({
           target: [resurfacingRounds.userId, resurfacingRounds.roundDate],
         })
@@ -212,6 +256,140 @@ export function createResurfacingRoundsHandler(
     })
   }
 
+  /**
+   * 그 사용자의 오늘 회차를 메일로 보낸다.
+   *
+   * **한 회차의 메일은 한 번만 간다.** 보내기 전에 회차의 `email_status` 를 `pending` 에서
+   * `sending` 으로 바꾸는데, 이 한 문장이 성공한 실행만 보낸다 — 잡이 다시 돌아도, 워커 둘이
+   * 동시에 돌아도 같다.
+   *
+   * - 보냈으면 `sent`.
+   * - 발송기가 던지면 `pending` 으로 되돌려 다음 실행(15분 뒤)이 다시 보낸다. 시도는
+   *   `RESURFACING_EMAIL_MAX_ATTEMPTS` 번까지고, 다 쓰면 `failed` 다. 던졌어도 실제로는 간
+   *   경우(응답만 놓친 시간 초과)에 두 번 가지 않도록 회차마다 같은 중복 방지 키를 싣는다 —
+   *   발송 서비스가 같은 키의 두 번째 요청을 보내지 않는다. 다시 시도하는 것은 회차의 날
+   *   안에서뿐이라(다음 날에는 그 회차를 보지 않는다) 키가 살아 있는 24시간을 넘지 않는다.
+   * - 보내는 도중에 프로세스가 죽으면 `sending` 에 남고 **다시 보내지 않는다.** 갔는지 알 수
+   *   없는 메일을 한 번 더 보내느니 한 번 빠뜨리는 쪽을 골랐다. 그 회차는 홈에 그대로 있다.
+   *
+   * 수신 동의와 빈도는 여기서 다시 읽는다 — 회차를 만든 뒤 수신을 껐거나 재노출을 껐으면
+   * 보내지 않는다.
+   *
+   * 돌려주는 값: 보냈으면 `sent`, 보내려다 실패했으면 `failed`, 보낼 것이 없었으면 `skipped`.
+   */
+  async function sendRoundEmail(
+    mail: ResurfacingEmailDeps,
+    userId: string,
+    roundDate: string,
+    at: Date,
+  ): Promise<'sent' | 'failed' | 'skipped'> {
+    const [target] = await db.drizzle
+      .select({
+        roundId: resurfacingRounds.id,
+        to: users.email,
+        locale: users.locale,
+        emailEnabled: users.resurfacingEmailEnabled,
+        frequency: users.resurfacingFrequency,
+      })
+      .from(resurfacingRounds)
+      .innerJoin(users, eq(users.id, resurfacingRounds.userId))
+      .where(
+        and(
+          eq(resurfacingRounds.userId, userId),
+          eq(resurfacingRounds.roundDate, roundDate),
+          eq(resurfacingRounds.emailStatus, 'pending'),
+        ),
+      )
+    if (!target || !target.emailEnabled || target.frequency === 'off') return 'skipped'
+
+    // 그 사이 처리했거나 휴지통으로 갔거나 재노출을 중단한 것은 알리지 않는다 (홈 피드와 같다).
+    const items = await db.drizzle
+      .select({ title: contents.title, domain: contents.domain })
+      .from(resurfacingRoundItems)
+      .innerJoin(contents, eq(contents.id, resurfacingRoundItems.contentId))
+      .where(
+        and(
+          eq(resurfacingRoundItems.roundId, target.roundId),
+          isNull(resurfacingRoundItems.handledAt),
+          eq(contents.archiveState, 'saved'),
+          sql`${contents.resurfacingChoice} is distinct from 'stopped'`,
+        ),
+      )
+      .orderBy(asc(resurfacingRoundItems.position))
+
+    const stillPending = and(
+      eq(resurfacingRounds.id, target.roundId),
+      eq(resurfacingRounds.emailStatus, 'pending'),
+    )
+    if (items.length === 0) {
+      // 알릴 것이 없다. 다시 보지 않게 닫아 둔다.
+      await db.drizzle.update(resurfacingRounds).set({ emailStatus: 'none' }).where(stillPending)
+      return 'skipped'
+    }
+
+    const [claimed] = await db.drizzle
+      .update(resurfacingRounds)
+      .set({
+        emailStatus: 'sending',
+        emailAttempts: sql`${resurfacingRounds.emailAttempts} + 1`,
+      })
+      .where(stillPending)
+      .returning({ attempts: resurfacingRounds.emailAttempts })
+    // 다른 실행이 먼저 맡았다.
+    if (!claimed) return 'skipped'
+
+    const locale = target.locale ?? 'ko'
+    const unsubscribe = unsubscribeUrl(
+      mail.apiBaseUrl,
+      signUnsubscribeToken(mail.unsubscribeSecret, userId),
+      locale,
+    )
+    const message = composeResurfacingEmail({
+      locale,
+      items,
+      homeUrl: `${mail.webBaseUrl.replace(/\/+$/, '')}/app`,
+      unsubscribeUrl: unsubscribe,
+    })
+
+    try {
+      await mail.sender.send({
+        to: target.to,
+        ...message,
+        headers: {
+          // 메일 프로그램의 "수신 거부" 버튼 (RFC 8058). 같은 주소로 POST가 온다.
+          'List-Unsubscribe': `<${unsubscribe}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
+        idempotencyKey: `resurfacing-round/${target.roundId}`,
+      })
+    } catch (error) {
+      const gaveUp = claimed.attempts >= RESURFACING_EMAIL_MAX_ATTEMPTS
+      await db.drizzle
+        .update(resurfacingRounds)
+        .set({ emailStatus: gaveUp ? 'failed' : 'pending' })
+        .where(
+          and(
+            eq(resurfacingRounds.id, target.roundId),
+            eq(resurfacingRounds.emailStatus, 'sending'),
+          ),
+        )
+      // 주소와 내용은 로그에 남기지 않는다. 발송기의 오류에는 상태 코드뿐이다.
+      log('worker: resurfacing email failed', {
+        userId,
+        attempts: claimed.attempts,
+        gaveUp,
+        error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+      })
+      return 'failed'
+    }
+
+    await db.drizzle
+      .update(resurfacingRounds)
+      .set({ emailStatus: 'sent', emailSentAt: at })
+      .where(eq(resurfacingRounds.id, target.roundId))
+    return 'sent'
+  }
+
   return async () => {
     const at = now()
 
@@ -220,6 +398,7 @@ export function createResurfacingRoundsHandler(
         id: users.id,
         timezone: users.timezone,
         frequency: users.resurfacingFrequency,
+        emailEnabled: users.resurfacingEmailEnabled,
       })
       .from(users)
       .where(
@@ -230,12 +409,18 @@ export function createResurfacingRoundsHandler(
       )
 
     let created = 0
+    /** 오늘이 회차의 날이고 수신에 동의한 사용자. 회차를 모두 만든 뒤에 보낸다. */
+    const toMail: { userId: string; roundDate: string }[] = []
     for (const user of enabled) {
       const roundDate = resurfacingRoundDateFor(user.frequency, user.timezone, at)
       if (roundDate === null) continue
 
+      const mail = email !== undefined && user.emailEnabled
+      // 이번에 만든 회차뿐 아니라, 앞선 실행이 만들고 보내지 못한 오늘의 회차도 본다.
+      if (mail) toMail.push({ userId: user.id, roundDate })
+
       try {
-        if (await createRound(user.id, roundDate, at)) created += 1
+        if (await createRound(user.id, roundDate, at, mail)) created += 1
       } catch (error) {
         // 무엇을 골랐는지(콘텐츠)는 로그에 남기지 않는다.
         log('worker: resurfacing-rounds failed for user', {
@@ -246,6 +431,30 @@ export function createResurfacingRoundsHandler(
     }
 
     if (created > 0) log('worker: resurfacing-rounds created', { created })
-    return { created }
+
+    // 메일은 회차를 다 만든 뒤에 보낸다 — 발송 서비스가 느리거나 죽어도 회차는 제때 생긴다.
+    // 메일의 실패는 여기서 삼킨다. 잡이 실패하지 않고, 다음 실행이 남은 것을 다시 본다.
+    let mailed = 0
+    if (email) {
+      let paced = false
+      for (const target of toMail) {
+        try {
+          if (paced && emailIntervalMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, emailIntervalMs))
+          }
+          const outcome = await sendRoundEmail(email, target.userId, target.roundDate, at)
+          paced = outcome !== 'skipped'
+          if (outcome === 'sent') mailed += 1
+        } catch (error) {
+          log('worker: resurfacing email failed', {
+            userId: target.userId,
+            error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+          })
+        }
+      }
+      if (mailed > 0) log('worker: resurfacing emails sent', { mailed })
+    }
+
+    return { created, mailed }
   }
 }

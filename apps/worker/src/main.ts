@@ -1,6 +1,7 @@
 import { DOMAIN_FETCH_INTERVAL_MS } from '@rebomi/core'
 import { createDb } from '@rebomi/db'
 import { embedderFromEnv } from '@rebomi/embedding'
+import { createResendSender } from '@rebomi/mail'
 import { throttleByDomain } from './domain-throttle.js'
 import { loadEnv } from './env.js'
 import { fetchPage } from './fetch-page.js'
@@ -28,6 +29,26 @@ if (embedding.embedder) {
   log('worker: 임베딩 제공자', { provider: embedding.provider, model: embedding.embedder.model })
 } else {
   log(`worker: ${embedding.reason} — 임베딩을 만들지 않는다. 임베딩 잡은 큐에 쌓인다.`)
+}
+
+// 재노출 메일은 다섯 값이 모두 있어야 보낸다. 하나라도 없으면 회차만 만든다.
+const resurfacingEmail =
+  env.RESEND_API_KEY &&
+  env.MAIL_FROM &&
+  env.MAIL_UNSUBSCRIBE_SECRET &&
+  env.WEB_BASE_URL &&
+  env.API_BASE_URL
+    ? {
+        sender: createResendSender({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM }),
+        webBaseUrl: env.WEB_BASE_URL,
+        apiBaseUrl: env.API_BASE_URL,
+        unsubscribeSecret: env.MAIL_UNSUBSCRIBE_SECRET,
+      }
+    : null
+if (!resurfacingEmail) {
+  log(
+    'worker: RESEND_API_KEY·MAIL_FROM·MAIL_UNSUBSCRIBE_SECRET·WEB_BASE_URL·API_BASE_URL 중 빈 것이 있어 재노출 메일을 보내지 않는다. 회차는 만든다.',
+  )
 }
 
 // 주소 차단을 푸는 옵션은 넘기지 않는다 — 내부망으로는 나가지 않는다.
@@ -95,7 +116,12 @@ const worker = await startWorker({
     }),
   },
   resurfacingRounds: {
-    handler: createResurfacingRoundsHandler({ db, fetchPage: fetchPublicPage, log }),
+    handler: createResurfacingRoundsHandler({
+      db,
+      fetchPage: fetchPublicPage,
+      log,
+      ...(resurfacingEmail ? { email: resurfacingEmail } : {}),
+    }),
   },
   inquiryRetention: {
     handler: createInquiryRetentionHandler({ db, log }),

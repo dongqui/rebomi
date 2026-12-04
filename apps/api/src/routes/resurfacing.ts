@@ -93,7 +93,10 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
     const previous = await db.transaction(async (tx) => {
       // 같은 사용자의 설정 변경이 겹치지 않게 사용자 행을 잠근다.
       const [user] = await tx.drizzle
-        .select({ frequency: users.resurfacingFrequency })
+        .select({
+          frequency: users.resurfacingFrequency,
+          emailEnabled: users.resurfacingEmailEnabled,
+        })
         .from(users)
         .where(eq(users.id, userId))
         .for('update')
@@ -157,6 +160,22 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
             userId,
             type: EVENT_TYPES.RESURFACING_FREQUENCY_CHANGED,
             properties: { from: previous.frequency, to: patch.frequency },
+          },
+        ],
+        request.log,
+      )
+    }
+
+    // 계측: 알림 해제 (resurfacing.md §6). 켜져 있던 메일 수신을 껐을 때만 남긴다. 메일의
+    // 수신 거부 링크로 끈 것은 `routes/resurfacing-unsubscribe.ts` 가 남긴다.
+    if (patch.emailEnabled === false && previous.emailEnabled) {
+      await recordEvents(
+        db,
+        [
+          {
+            userId,
+            type: EVENT_TYPES.RESURFACING_EMAIL_DISABLED,
+            properties: { via: 'settings' },
           },
         ],
         request.log,

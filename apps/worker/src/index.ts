@@ -67,7 +67,9 @@ export {
 } from '@rebomi/embedding'
 export { fetchPage, FetchPageError, type FetchedPage } from './fetch-page.js'
 export {
+  RESURFACING_EMAIL_MAX_ATTEMPTS,
   createResurfacingRoundsHandler,
+  type ResurfacingEmailDeps,
   type ResurfacingRoundsDeps,
   type ResurfacingRoundsHandler,
   type ResurfacingRoundsResult,

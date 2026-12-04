@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { UNSUBSCRIBE_SECRET_MIN_LENGTH } from '@rebomi/mail'
 import { config } from 'dotenv'
 import { z } from 'zod'
 
@@ -45,6 +46,26 @@ const schema = z.object({
   MAIL_FROM: optionalText,
   /** 문의를 받는 운영자의 주소. */
   INQUIRY_MAIL_TO: optionalText,
+  /**
+   * 재노출 메일의 수신 거부 링크를 확인하는 서명 키. 워커와 같은 값이어야 한다. 없으면 서버는
+   * 뜨지만 수신 거부 링크를 받지 못한다(400). 짧은 키는 받지 않는다.
+   */
+  MAIL_UNSUBSCRIBE_SECRET: optionalText.pipe(
+    z
+      .string()
+      .min(
+        UNSUBSCRIBE_SECRET_MIN_LENGTH,
+        `MAIL_UNSUBSCRIBE_SECRET은 ${UNSUBSCRIBE_SECRET_MIN_LENGTH}자 이상이어야 합니다`,
+      )
+      .optional(),
+  ),
+  /** 사용자가 여는 웹의 주소. 수신 거부 결과 화면이 재노출 설정으로 가는 링크에 쓴다. */
+  WEB_BASE_URL: optionalText.pipe(
+    z
+      .string()
+      .refine((value) => /^https?:\/\/\S+$/.test(value), 'http(s) 주소여야 합니다')
+      .optional(),
+  ),
   /**
    * 검색어를 임베딩할 제공자: `gemini` / `bge-m3`. 워커가 저장한 글을 임베딩한 것과 같은
    * 제공자·모델이어야 한다 — 모델이 다른 벡터는 비교하지 않는다. 없거나 그 제공자에 필요한

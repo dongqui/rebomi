@@ -33,6 +33,12 @@ export const EVENT_TYPES = {
   RESURFACING_STOPPED: 'resurfacing_stopped',
   /** 재노출 빈도를 바꿨다. 이전 값과 새 값이 함께 남는다. */
   RESURFACING_FREQUENCY_CHANGED: 'resurfacing_frequency_changed',
+  /**
+   * 재노출 메일 수신을 껐다 (resurfacing.md §6 "알림 해제"). 어디서 껐는지(`via`: 메일의 링크
+   * `mail_link` / 메일 프로그램의 수신 거부 버튼 `mail_client` / 재노출 설정 `settings`)가 함께
+   * 남는다.
+   */
+  RESURFACING_EMAIL_DISABLED: 'resurfacing_email_disabled',
 } as const
 
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES]
