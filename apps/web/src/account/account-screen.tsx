@@ -2,8 +2,10 @@
 
 import { ApiError, type ApiClient } from '@rebomi/api-client'
 import { ACCOUNT_NAME_MAX_LENGTH, ERROR_CODES, type Account } from '@rebomi/api-contract'
+import Link from 'next/link'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSession } from '@/auth/session'
+import { CONTACT_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
 import type { AppCopy } from '@/shell/copy'
 import { THEMES, useTheme } from '@/theme/theme'
@@ -71,8 +73,8 @@ const cardClass = 'overflow-hidden rounded-[20px] border border-line bg-surface'
  * 디자인의 화면은 워드마크와 "홈으로"만 있는 상단 바를 따로 갖지만, 여기서는 `/app` 의 다른
  * 화면처럼 앱 틀 안에 놓는다 — 홈으로 가는 길은 틀의 내비게이션에 이미 있다.
  *
- * 디자인에 있지만 아직 없는 것: 구독 카드의 설명 줄과 버튼(결제), 고객센터 묶음, 계정 삭제,
- * 로그인 수단 표기. 디자인에 없지만 있는 것: "화면" 묶음(테마) — 설정 자리의 메뉴에서 옮겼다.
+ * 디자인에 있지만 아직 없는 것: 구독 카드의 설명 줄과 버튼(결제), 고객센터 묶음의 약관·개인정보
+ * 처리방침 줄, 계정 삭제, 로그인 수단 표기. 고객센터 묶음에는 문의하기 줄만 있다 (MY-6). 디자인에 없지만 있는 것: "화면" 묶음(테마) — 설정 자리의 메뉴에서 옮겼다.
  */
 export function AccountScreen({ client }: { client: Client }) {
   const copy = useCopy()
@@ -155,6 +157,33 @@ export function AccountScreen({ client }: { client: Client }) {
       )}
 
       <Section title={copy.account.appearance}>{(id) => <ThemeCard labelledBy={id} />}</Section>
+
+      <Section title={copy.account.support}>
+        {() => (
+          <div className={cardClass}>
+            <Link
+              href={CONTACT_PATH}
+              className="flex min-h-16 items-center justify-between gap-3 px-5 py-2 text-strong transition-[background-color] duration-[120ms] hover:bg-fill"
+            >
+              <span>{copy.account.contact}</span>
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="flex-none text-muted"
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </Link>
+          </div>
+        )}
+      </Section>
 
       <div className="mt-8 flex">
         <Button
