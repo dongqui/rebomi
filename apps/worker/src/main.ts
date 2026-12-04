@@ -1,7 +1,7 @@
 import { DOMAIN_FETCH_INTERVAL_MS } from '@rebomi/core'
 import { createDb } from '@rebomi/db'
+import { embedderFromEnv } from '@rebomi/embedding'
 import { throttleByDomain } from './domain-throttle.js'
-import { embedderFromEnv } from './embedder/from-env.js'
 import { loadEnv } from './env.js'
 import { fetchPage } from './fetch-page.js'
 import { startWorker } from './index.js'

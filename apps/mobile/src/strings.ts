@@ -9,11 +9,21 @@ import type { ExtractionLevel, PlanName, ResurfacingFrequency } from '@rebomi/ap
  * 자바스크립트 엔진이 지원하는 것이 달라 따로 만든다.
  */
 const ko = {
+  /** 이 문구의 언어. 웹의 문서(약관·방침)를 같은 언어로 열 때 쓴다. */
+  lang: 'ko' as 'ko' | 'en',
   login: {
     title: 'Rebomi에 로그인',
     sub: '저장해 두고 잊은 것들을 다시 만나 보세요.',
     google: 'Google로 계속하기',
     apple: 'Apple로 계속하기',
+    // 약관 문구. `terms` 와 `privacy` 가 링크다 — 웹의 두 페이지를 브라우저로 연다.
+    legal: {
+      before: '계속하면 ',
+      terms: '이용약관',
+      between: '과 ',
+      privacy: '개인정보 처리방침',
+      after: '에 동의하게 돼요.',
+    },
     errors: {
       generic: '로그인하지 못했어요. 다시 시도해 주세요.',
       emailNotVerified: '이메일이 확인되지 않은 계정이에요. 다른 계정으로 로그인해 주세요.',
@@ -230,7 +240,7 @@ const ko = {
     deleteLong: '삭제하기',
     deleteLabel: (title: string) => `삭제하기: ${title}`,
     deleteTitle: '이 콘텐츠를 삭제할까요?',
-    deleteDesc: '휴지통으로 옮겨요. 30일 안에 복구할 수 있어요.',
+    deleteDesc: '휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.',
     cancel: '취소',
     trashed: '휴지통으로 옮겼어요',
     undo: '되돌리기',
@@ -310,11 +320,19 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'} ago`
 
 const en: Strings = {
+  lang: 'en',
   login: {
     title: 'Sign in to Rebomi',
     sub: 'Pick up the things you saved and forgot about.',
     google: 'Continue with Google',
     apple: 'Continue with Apple',
+    legal: {
+      before: 'By continuing, you agree to our ',
+      terms: 'Terms',
+      between: ' and ',
+      privacy: 'Privacy Policy',
+      after: '.',
+    },
     errors: {
       generic: 'We couldn’t sign you in. Please try again.',
       emailNotVerified: 'This account’s email isn’t verified. Please use a different account.',
@@ -513,7 +531,7 @@ const en: Strings = {
     deleteLong: 'Delete',
     deleteLabel: (title) => `Delete: ${title}`,
     deleteTitle: 'Delete this item?',
-    deleteDesc: 'It moves to the trash. You can restore it within 30 days.',
+    deleteDesc: 'It moves to the trash. You can restore it from there.',
     cancel: 'Cancel',
     trashed: 'Moved to trash',
     undo: 'Undo',

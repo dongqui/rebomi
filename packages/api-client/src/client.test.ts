@@ -709,6 +709,24 @@ describe('listContents()', () => {
   })
 })
 
+describe('listContents({ linkState }) — 정리 화면의 목록 (LIB-7)', () => {
+  it('링크 상태를 쿼리로 보내고 전체 개수를 함께 돌려준다', async () => {
+    const dead = { ...CONTENT, linkState: 'dead' }
+    const spy = stubFetch(() =>
+      Promise.resolve(json({ items: [dead], nextCursor: 'next', total: 7 })),
+    )
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    const result = await client.listContents({ linkState: 'dead', limit: 100 })
+
+    expect(result).toEqual({ items: [dead], nextCursor: 'next', total: 7 })
+    const url = new URL(spy.mock.calls[0]![0])
+    expect(url.pathname).toBe('/contents')
+    expect(url.searchParams.get('linkState')).toBe('dead')
+    expect(url.searchParams.get('limit')).toBe('100')
+  })
+})
+
 describe.each([
   ['trashContent', 'trash', 'trashed'],
   ['restoreContent', 'restore', 'saved'],
@@ -770,6 +788,23 @@ describe('searchContents()', () => {
     expect(spy.mock.calls[0]?.[1]?.method).toBe('POST')
     expect(JSON.parse(spy.mock.calls[0]?.[1]?.body as string)).toEqual({ query: '검색 postgres' })
     expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('의미로 찾은 근거와 검색 방식을 그대로 돌려준다', async () => {
+    const hybrid = {
+      items: [
+        {
+          content: CONTENT,
+          matches: [{ field: 'body', text: '앱을 잠그면 덜 쓴다.', ranges: [], kind: 'semantic' }],
+        },
+      ],
+      nextCursor: null,
+      mode: 'hybrid',
+    }
+    stubFetch(() => Promise.resolve(json(hybrid)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.searchContents({ query: '앱을 잠그는 방법' })).toEqual(hybrid)
   })
 
   it('크기와 커서를 함께 보낸다', async () => {
@@ -1129,6 +1164,17 @@ describe('recordEvent()', () => {
     expect(spy.mock.calls[0]?.[1]?.method).toBe('POST')
     expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual(EVENT)
     expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+})
+
+describe('recordEvent() — 정리 화면 진입', () => {
+  it('콘텐츠 없이 종류만 보낸다', async () => {
+    const spy = stubFetch(() => Promise.resolve(new Response(null, { status: 204 })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await expect(client.recordEvent({ type: 'tidy_viewed' })).resolves.toBeUndefined()
+
+    expect(bodyOf(spy.mock.calls[0]?.[1])).toEqual({ type: 'tidy_viewed' })
   })
 })
 

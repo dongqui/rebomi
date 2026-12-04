@@ -6,8 +6,8 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 
 export const LIBRARY_PATH = '/app/library'
 
-/** 보관함 화면이 보이는 것: 보관함 전체 또는 휴지통. */
-export type LibraryView = 'all' | 'trash'
+/** 보관함 화면이 보이는 것: 보관함 전체, 정리(원문이 사라진 콘텐츠), 휴지통. */
+export type LibraryView = 'all' | 'tidy' | 'trash'
 
 /** 주소에 담기는 보관함 화면의 상태. */
 export type LibraryQuery = {
@@ -19,16 +19,20 @@ export type LibraryQuery = {
 
 /*
  * 보기·정렬·폴더는 주소의 `?` 뒤에 둔다 (`/app/library?view=trash&sort=oldest&folder=…`).
+ * 정리 보기는 `?view=tidy` 다.
  * 새로고침과 뒤로 가기에서 그대로 유지된다. 기본값(전체·최근순·모든 폴더)은 적지 않는다.
  *
  * Next의 `useSearchParams` 대신 주소를 직접 읽는다 — 검색 화면(`search/query.ts`)과 같은
  * 방식이고, 화면은 로그인을 확인한 뒤 브라우저에서만 그려진다.
  */
 
-/** 이 상태의 보관함 주소. */
+/**
+ * 이 상태의 보관함 주소. 정리 화면으로 이끄는 곳은 `libraryHref({ view: 'tidy' })` 를 쓴다 —
+ * 가져오기가 끝난 뒤의 안내가 그렇다 (import.md §4).
+ */
 export function libraryHref(query: Partial<LibraryQuery> = {}): string {
   const params = new URLSearchParams()
-  if (query.view === 'trash') params.set('view', 'trash')
+  if (query.view === 'trash' || query.view === 'tidy') params.set('view', query.view)
   if (query.sort === 'oldest') params.set('sort', 'oldest')
   if (query.folder) params.set('folder', query.folder)
   const search = params.toString()
@@ -41,8 +45,9 @@ function readSearch(): string {
 
 function parse(search: string): LibraryQuery {
   const params = new URLSearchParams(search)
+  const view = params.get('view')
   return {
-    view: params.get('view') === 'trash' ? 'trash' : 'all',
+    view: view === 'trash' || view === 'tidy' ? view : 'all',
     sort: params.get('sort') === 'oldest' ? 'oldest' : 'recent',
     folder: params.get('folder') || null,
   }

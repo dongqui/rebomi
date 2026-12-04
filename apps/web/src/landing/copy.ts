@@ -100,6 +100,8 @@ export type LandingCopy = {
     emailSaveFailed: string
     /** 수집 고지. 디자인에 없는 문구다 (WAIT-12). */
     privacy: string
+    /** 수집 고지 끝의 개인정보처리방침(`/privacy`) 링크. 디자인에 없는 문구다 (Issue #62). */
+    privacyLink: string
     doneTitle: string
     doneBody: string
     doneClose: string
@@ -274,6 +276,7 @@ const en: LandingCopy = {
     emailError: 'Enter a valid email address.',
     emailSaveFailed: 'We couldn’t save that. Please try again.',
     privacy: `We collect your email and survey answers to tell you about the launch and to understand demand. We keep them for one year, then delete them. To have yours deleted sooner, email ${PRIVACY_CONTACT}.`,
+    privacyLink: 'Privacy policy',
     doneTitle: 'You’re on the list.',
     doneBody: 'We’ll email you when Rebomi opens. Thanks for telling us how you save.',
     doneClose: 'Back to the page',
@@ -297,8 +300,7 @@ const ko: LandingCopy = {
     'Rebomi가 관심 갔던 것들을 다시 꺼내 드려요. 저장한 것이 실제로 앞으로 나아가는 힘이 되도록요.',
   cta: '대기 명단 등록하기',
   problemTitle: ['앱은 뭘 저장했는지에는 관심이 없어요.', '다음에 뭘 볼지에만 관심이 있죠.'],
-  problemBody:
-    '그러는 사이 저장한 것들은 여러 앱에 계속 쌓여서, 어디서부터 봐야 할지 모르게 돼요.',
+  problemBody: '그러는 사이 저장한 것들은 여러 앱에 계속 쌓여서, 어디서부터 봐야 할지 모르게 돼요.',
   pileNote: '당신 저장함도 아마 이런 모습일걸요.',
   pilesAlt: '앱 다섯 곳의 저장함. 적게는 96개, 많게는 1,140개가 쌓여 있어요.',
   piles: [
@@ -443,6 +445,7 @@ const ko: LandingCopy = {
     emailError: '이메일 주소를 다시 확인해 주세요.',
     emailSaveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
     privacy: `이메일과 설문 답은 출시 안내와 수요 파악에만 써요. 받은 날부터 1년 동안 보관한 뒤 지워요. 그 전에 지우고 싶으면 ${PRIVACY_CONTACT} 으로 알려 주세요.`,
+    privacyLink: '개인정보처리방침',
     doneTitle: '대기 명단에 등록됐어요.',
     doneBody: 'Rebomi가 열리면 메일로 알려드릴게요. 답해 주셔서 고마워요.',
     doneClose: '페이지로 돌아가기',

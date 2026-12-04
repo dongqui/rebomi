@@ -191,7 +191,14 @@ describe('검색의 계측 (search.md §6)', () => {
     expect(executed).toEqual({
       type: 'search_executed',
       contentId: null,
-      properties: { resultCount: 1, hasMore: false, offset: 0, termCount: 2, queryLength: 7 },
+      properties: {
+        resultCount: 1,
+        hasMore: false,
+        offset: 0,
+        termCount: 2,
+        queryLength: 7,
+        mode: 'keyword',
+      },
     })
     expect(JSON.stringify(executed)).not.toContain('재노출')
   })
@@ -257,6 +264,18 @@ describe('검색의 계측 (search.md §6)', () => {
         expect(response.statusCode).toBe(400)
       }
       expect(await typesOf(user.id)).toEqual(['save_attempted', 'save_completed'])
+    })
+
+    it('정리 화면에 들어온 것은 콘텐츠 없이 남는다 (library.md §6)', async () => {
+      const app = newApp()
+      const user = await newUser()
+
+      const response = await call(app, user.token, 'POST', '/events', { type: 'tidy_viewed' })
+
+      expect(response.statusCode).toBe(204)
+      expect(await eventsOf(user.id)).toEqual([
+        { type: 'tidy_viewed', contentId: null, properties: {} },
+      ])
     })
 
     it('로그인하지 않으면 401이다', async () => {

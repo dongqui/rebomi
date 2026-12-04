@@ -1,7 +1,12 @@
 'use client'
 
 import type { ApiClient } from '@rebomi/api-client'
-import { BULK_TRASH_MAX_IDS, type Content, type ImportedFolder } from '@rebomi/api-contract'
+import {
+  BULK_TRASH_MAX_IDS,
+  CONTENT_LIST_MAX_LIMIT,
+  type Content,
+  type ImportedFolder,
+} from '@rebomi/api-contract'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
@@ -25,12 +30,14 @@ type Client = Pick<
   | 'emptyTrash'
   | 'saveNote'
   | 'deleteNote'
+  | 'recordEvent'
 >
 
 /** 확인을 기다리는 동작. */
 type Asking =
   | { kind: 'delete'; content: Content }
   | { kind: 'bulk'; ids: string[] }
+  | { kind: 'tidy'; count: number }
   | { kind: 'forever'; content: Content }
   | { kind: 'empty' }
 
@@ -72,7 +79,7 @@ function PickBox({
 const SELECT_CLASS =
   'h-10 max-w-full cursor-pointer rounded-xl border border-line bg-surface px-3.5 text-[15px] text-strong'
 
-/** 전체·휴지통을 고르는 칩 (디자인의 Chip). */
+/** 전체·정리·휴지통을 고르는 칩 (디자인의 Chip). */
 function Chip({
   selected,
   onClick,
@@ -124,9 +131,9 @@ function RowAction({
 }
 
 /**
- * 보관함과 휴지통 (디자인 RebomiLibrary의 웹, library.md LIB-1·3·4·5·6·8·9).
+ * 보관함·정리·휴지통 (디자인 RebomiLibrary의 웹, library.md LIB-1·3·4·5·6·7·8·9).
  *
- * 한 화면의 두 보기다. 보기·정렬·폴더는 주소에 있다(`library-query.ts`). 보관함은 휴지통에
+ * 한 화면의 세 보기다. 보기·정렬·폴더는 주소에 있다(`library-query.ts`). 보관함은 휴지통에
  * 있지 않은 모든 콘텐츠이고, 삭제는 확인을 거쳐 휴지통으로 보낸다(되돌릴 수 있다). 휴지통의
  * 완전히 지우기와 비우기는 되돌릴 수 없어 확인만 있고 되돌리기가 없다.
  *
@@ -134,7 +141,9 @@ function RowAction({
  * 번에 삭제한다. 고르는 중과 메모를 고치는 중은 그 목록(보기·정렬·폴더)에 묶여 있어, 목록이
  * 바뀌면 끝난다.
  *
- * 디자인에 있지만 여기 없는 것: 정리 보기(#85).
+ * 정리는 링크 소멸로 분류된 콘텐츠를 모아 보이고 "모두 삭제"로 한 번에 휴지통으로 보낸다
+ * (LIB-7). 무엇이 소멸인지는 서버가 정한다 — 여기서는 서버가 준 목록과 개수를 그대로 쓴다.
+ * 정리에는 정렬·폴더·고르기·메모 고치기가 없다.
  */
 export function LibraryScreen({
   client,
@@ -185,11 +194,21 @@ export function LibraryScreen({
   }, [client, library.saves])
 
   const trash = query.view === 'trash'
+  const tidy = query.view === 'tidy'
+  const all = query.view === 'all'
   const { load, items } = list
   const ready = load.kind === 'ready'
   const empty = ready && items.length === 0 && !list.hasMore
   // 전체 개수는 서버가 주지 않는다. 다 받았을 때만 센다.
   const total = ready && !list.hasMore ? items.length : null
+
+  // 정리의 개수는 서버가 준다. 받지 않은 줄까지 센 값이다.
+  const tidyCount = list.total ?? items.length
+
+  // 계측: 정리 화면에 들어왔다 (library.md §6). 실패해도 사용자에게 알리지 않는다.
+  useEffect(() => {
+    if (tidy) client.recordEvent({ type: 'tidy_viewed' }).catch(() => {})
+  }, [client, tidy])
 
   // 주소의 폴더가 목록에 없어도(그 사이 비었다) 고른 것으로 보인다.
   const folderPaths = folders.map((folder) => folder.path)
@@ -205,9 +224,9 @@ export function LibraryScreen({
         return polled ? { ...polled, note: item.note } : item
       })
 
-  const selecting = !trash && picking !== null && picking.key === list.key
+  const selecting = all && picking !== null && picking.key === list.key
   const picked = selecting ? shown.filter((item) => picking.ids.has(item.id)) : []
-  const editingId = !trash && !selecting && memoOf?.key === list.key ? memoOf.id : null
+  const editingId = all && !selecting && memoOf?.key === list.key ? memoOf.id : null
 
   const togglePick = (id: string) =>
     setPicking((current) => {
@@ -217,14 +236,39 @@ export function LibraryScreen({
       return { ...current, ids }
     })
 
-  /** 고른 것들을 한 번에 휴지통으로 보낸다. 서버가 한 번에 받는 만큼씩 나눠 보낸다. */
-  const trashMany = (ids: string[]) => {
+  /** 링크 소멸로 분류된 콘텐츠의 ID 전부. 화면에 받아 둔 줄이 아니라 서버에 끝까지 묻는다. */
+  const collectDead = async () => {
+    const ids = new Set<string>()
+    let cursor: string | null = null
+    do {
+      const page = await client.listContents({
+        linkState: 'dead',
+        limit: CONTENT_LIST_MAX_LIMIT,
+        ...(cursor === null ? {} : { cursor }),
+      })
+      for (const item of page.items) ids.add(item.id)
+      cursor = page.nextCursor
+    } while (cursor !== null)
+    return [...ids]
+  }
+
+  /**
+   * 여러 콘텐츠를 한 번에 휴지통으로 보낸다. 서버가 한 번에 받는 만큼씩 나눠 보낸다.
+   * `everything` 이면 보내는 것이 이 목록의 전부다 (정리의 모두 삭제).
+   */
+  const trashMany = (collect: () => Promise<string[]>, everything = false) => {
     const from = list.key
     setDeleting(true)
 
     const send = async () => {
       const trashed: string[] = []
       const gone: string[] = []
+      let ids: string[]
+      try {
+        ids = await collect()
+      } catch {
+        return { trashed, gone, failed: true }
+      }
       for (let start = 0; start < ids.length; start += BULK_TRASH_MAX_IDS) {
         try {
           const result = await client.trashContents(ids.slice(start, start + BULK_TRASH_MAX_IDS))
@@ -247,7 +291,9 @@ export function LibraryScreen({
         if (same) places.set(id, latest.current.remove(id))
         library.remove(id)
       }
-      if (!same && removed.length > 0) latest.current.refresh()
+      // 전부를 보냈으면 받지 않은 줄도 남아 있지 않다. 다 보내지 못했으면 서버에 다시 묻는다.
+      if (same && everything && !failed) latest.current.clear()
+      else if ((!same || everything) && removed.length > 0) latest.current.refresh()
       // 다 보내지 못했으면 남은 것을 고른 채로 둔다.
       if (!failed) setPicking((current) => (current?.key === from ? null : current))
       if (trashed.length === 0) {
@@ -346,14 +392,17 @@ export function LibraryScreen({
 
   const views: [LibraryView, string][] = [
     ['all', copy.library.all],
+    ['tidy', copy.library.tidy],
     ['trash', copy.library.trash],
   ]
 
   const [emptyTitle, emptyDesc] = trash
     ? copy.library.emptyTrashed
-    : query.folder !== null
-      ? copy.library.emptyFolder
-      : copy.library.emptyAll
+    : tidy
+      ? copy.library.emptyTidy
+      : query.folder !== null
+        ? copy.library.emptyFolder
+        : copy.library.emptyAll
 
   const confirm =
     asking === null
@@ -370,21 +419,28 @@ export function LibraryScreen({
               title: copy.library.bulkTitle(asking.ids.length),
               description: copy.library.bulkDesc(asking.ids.length),
               confirmLabel: copy.library.del,
-              run: () => trashMany(asking.ids),
+              run: () => trashMany(() => Promise.resolve(asking.ids)),
             }
-          : asking.kind === 'forever'
+          : asking.kind === 'tidy'
             ? {
-                title: copy.library.foreverTitle,
-                description: copy.library.foreverDesc,
-                confirmLabel: copy.library.forever,
-                run: () => deleteForever(asking.content),
+                title: copy.library.bulkTitle(asking.count),
+                description: copy.library.bulkDesc(asking.count),
+                confirmLabel: copy.library.tidyAll,
+                run: () => trashMany(collectDead, true),
               }
-            : {
-                title: copy.library.emptyTitle,
-                description: copy.library.emptyDesc(total),
-                confirmLabel: copy.library.emptyTrash,
-                run: emptyTrash,
-              }
+            : asking.kind === 'forever'
+              ? {
+                  title: copy.library.foreverTitle,
+                  description: copy.library.foreverDesc,
+                  confirmLabel: copy.library.forever,
+                  run: () => deleteForever(asking.content),
+                }
+              : {
+                  title: copy.library.emptyTitle,
+                  description: copy.library.emptyDesc(total),
+                  confirmLabel: copy.library.emptyTrash,
+                  run: emptyTrash,
+                }
 
   return (
     <section className="mx-auto max-w-[820px]">
@@ -410,6 +466,26 @@ export function LibraryScreen({
             {copy.library.emptyTrash}
           </Button>
         </div>
+      ) : tidy ? (
+        ready &&
+        tidyCount > 0 && (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3.5 rounded-[20px] border border-line bg-surface p-5">
+            <div className="min-w-0 flex-[1_1_260px]">
+              <p className="text-lg leading-[1.35] font-bold text-strong">
+                {copy.library.tidyTitle(tidyCount)}
+              </p>
+              <p className="mt-0.5 text-sub">{copy.library.tidyDesc}</p>
+            </div>
+            <Button
+              variant="danger"
+              size="M"
+              disabled={deleting}
+              onClick={() => setAsking({ kind: 'tidy', count: tidyCount })}
+            >
+              {copy.library.tidyAll}
+            </Button>
+          </div>
+        )
       ) : selecting ? (
         <div className="mt-5 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2.5">
           <span role="status" className="font-semibold text-strong">
@@ -570,16 +646,18 @@ export function LibraryScreen({
                               {copy.library.open}
                             </a>
                           )}
-                          <RowAction
-                            label={
-                              content.note === null
-                                ? copy.library.memoAddLabel(title)
-                                : copy.library.memoEditLabel(title)
-                            }
-                            onClick={() => setMemoOf({ key: list.key, id: content.id })}
-                          >
-                            {content.note === null ? copy.library.memoAdd : copy.library.memoEdit}
-                          </RowAction>
+                          {all && (
+                            <RowAction
+                              label={
+                                content.note === null
+                                  ? copy.library.memoAddLabel(title)
+                                  : copy.library.memoEditLabel(title)
+                              }
+                              onClick={() => setMemoOf({ key: list.key, id: content.id })}
+                            >
+                              {content.note === null ? copy.library.memoAdd : copy.library.memoEdit}
+                            </RowAction>
+                          )}
                           <RowAction
                             danger
                             label={copy.library.delLabel(title)}

@@ -127,6 +127,9 @@ export type ApiClient = {
   /**
    * 내 콘텐츠를 저장일 최근순으로 한 페이지 받는다. 다음 페이지는 응답의 `nextCursor` 를
    * `cursor` 로 넘긴다. `nextCursor` 가 null이면 끝이다.
+   *
+   * `linkState: 'dead'` 를 주면 링크 소멸로 분류된 콘텐츠만 오고(정리 화면), 응답의 `total` 에
+   * 그 전체 개수가 실린다. 소멸인지는 서버가 정한다 — 클라이언트는 다시 판정하지 않는다.
    */
   listContents(query?: ListContentsQuery): Promise<ListContentsResponse>
   /**
@@ -179,7 +182,7 @@ export type ApiClient = {
   /** 가져오기의 결과와 진행 상태. `processed` 가 `registered` 에 닿으면 처리가 끝난 것이다. */
   getImport(id: string): Promise<Import>
   /**
-   * 서버를 거치지 않는 행동을 알린다 (지금은 검색 결과에서 원문을 연 것). 지표를 위한
+   * 서버를 거치지 않는 행동을 알린다 (검색 결과에서 원문을 연 것, 정리 화면 진입). 지표를 위한
    * 기록이므로 부르는 쪽은 실패를 사용자에게 보이지 않는다.
    */
   recordEvent(event: RecordEventRequest): Promise<void>
@@ -559,6 +562,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       if (query.archiveState !== undefined) params.set('archiveState', query.archiveState)
       if (query.sort !== undefined) params.set('sort', query.sort)
       if (query.folder !== undefined) params.set('folder', query.folder)
+      if (query.linkState !== undefined) params.set('linkState', query.linkState)
       const search = params.toString()
 
       return request(`/contents${search ? `?${search}` : ''}`, listContentsResponseSchema, {

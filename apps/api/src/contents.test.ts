@@ -1462,6 +1462,108 @@ describe('GET /contents — 보관 상태와 정렬 (LIB-1)', () => {
   })
 })
 
+describe('GET /contents?linkState=dead — 정리 화면의 목록 (LIB-7)', () => {
+  /** 소멸 후보(확인 중): 링크 상태는 아직 `ok` 다 (architecture.md §4). */
+  const watched = {
+    linkGoneSince: new Date(Date.UTC(2026, 10, 1)),
+    linkGoneChecks: 1,
+    linkNextCheckAt: new Date(Date.UTC(2026, 10, 4)),
+  }
+
+  it('링크 소멸로 분류된 보관함 콘텐츠만 최근순으로 주고 전체 개수를 싣는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const other = await newUser()
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute))
+    const older = await insertContent(user.id, 'dead-older', { linkState: 'dead', savedAt: at(1) })
+    const newer = await insertContent(user.id, 'dead-newer', { linkState: 'dead', savedAt: at(3) })
+    await insertContent(user.id, 'alive', { savedAt: at(2) })
+    await insertContent(user.id, 'watched', { ...watched, savedAt: at(4) })
+    await insertContent(user.id, 'dead-trashed', {
+      linkState: 'dead',
+      archiveState: 'trashed',
+      savedAt: at(5),
+    })
+    await insertContent(other.id, 'dead-theirs', { linkState: 'dead', savedAt: at(6) })
+
+    const body = await listOk(app, user.token, '?linkState=dead')
+
+    expect(idsOf(body)).toEqual([newer, older])
+    expect(body.items.every((item) => item.linkState === 'dead')).toBe(true)
+    expect(body.total).toBe(2)
+    expect(body.nextCursor).toBeNull()
+  })
+
+  it('페이지로 나눠도 빠지거나 겹치지 않고, 어느 페이지에나 전체 개수가 같다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const expected: string[] = []
+    for (let minute = 0; minute < 5; minute += 1) {
+      expected.unshift(
+        await insertContent(user.id, `dead-${minute}`, {
+          linkState: 'dead',
+          savedAt: new Date(Date.UTC(2026, 0, 1, 0, minute)),
+        }),
+      )
+      await insertContent(user.id, `alive-${minute}`, {
+        savedAt: new Date(Date.UTC(2026, 0, 1, 0, minute, 30)),
+      })
+    }
+
+    const first = await listOk(app, user.token, '?linkState=dead&limit=2')
+    const second = await listOk(
+      app,
+      user.token,
+      `?linkState=dead&limit=2&cursor=${encodeURIComponent(first.nextCursor!)}`,
+    )
+    const { ids, pages } = await listAll(app, user.token, '?linkState=dead&limit=2')
+
+    expect(pages).toBe(3)
+    expect(ids).toEqual(expected)
+    expect(first.total).toBe(5)
+    expect(second.total).toBe(5)
+  })
+
+  it('휴지통으로 보내면 목록과 개수에서 빠지고, 복구하면 돌아온다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const id = await insertContent(user.id, 'dead-one', { linkState: 'dead' })
+
+    await actOk(app, user.token, id, 'trash')
+    const gone = await listOk(app, user.token, '?linkState=dead')
+    expect(gone.items).toEqual([])
+    expect(gone.total).toBe(0)
+    expect(idsOf(await listOk(app, user.token, '?linkState=dead&archiveState=trashed'))).toEqual([
+      id,
+    ])
+
+    await actOk(app, user.token, id, 'restore')
+    expect(idsOf(await listOk(app, user.token, '?linkState=dead'))).toEqual([id])
+  })
+
+  it('링크 상태 조건이 없는 목록에는 전체 개수가 없고 소멸 콘텐츠도 그대로 나온다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const dead = await insertContent(user.id, 'dead-in-all', { linkState: 'dead' })
+
+    const body = await listOk(app, user.token)
+
+    expect(idsOf(body)).toEqual([dead])
+    expect(body).not.toHaveProperty('total')
+  })
+
+  it('모르는 링크 상태는 400이다 — 확인 중과 정상은 조건으로 받지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+
+    for (const value of ['ok', 'watching']) {
+      const response = await list(app, user.token, `?linkState=${value}`)
+      expect(response.statusCode).toBe(400)
+      expect(errorCode(response)).toBe('VALIDATION_FAILED')
+    }
+  })
+})
+
 describe('POST /contents/:id/archive — 없어진 경로', () => {
   it('보관하기 동작은 없다 — 404이고 콘텐츠는 바뀌지 않는다', async () => {
     const app = newApp()

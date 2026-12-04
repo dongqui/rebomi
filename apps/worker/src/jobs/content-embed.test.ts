@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MAX_CHUNKS, chunkText } from '@rebomi/core'
 import { asc, createDb, eq, schema, sql, type Db } from '@rebomi/db'
+import {
+  EmbedderError,
+  createFakeEmbedder,
+  fakeVectorOf,
+  type Embedder,
+  type FakeEmbedder,
+} from '@rebomi/embedding'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { createFakeEmbedder, fakeVectorOf, type FakeEmbedder } from '../embedder/fake.js'
-import { EmbedderError, type Embedder } from '../embedder/types.js'
 import { fetchPage, type FetchedPage } from '../fetch-page.js'
 import { startWorker, type Worker } from '../index.js'
 import {

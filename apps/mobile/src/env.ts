@@ -22,5 +22,8 @@ if (missing.length > 0) {
 /** API 서버의 주소. Android 에뮬레이터에서 호스트의 서버는 `http://10.0.2.2:<포트>` 다. */
 export const apiBaseUrl = values.EXPO_PUBLIC_API_BASE_URL as string
 
-/** 웹의 주소. 로그인할 때 브라우저 창으로 여는 `<이 값>/login/app/start` 에 쓴다. */
+/**
+ * 웹의 주소. 로그인할 때 브라우저 창으로 여는 `<이 값>/login/app/start` 와, 약관·개인정보
+ * 처리방침(`<이 값>/terms`, `/privacy`)을 여는 데 쓴다.
+ */
 export const webBaseUrl = values.EXPO_PUBLIC_WEB_BASE_URL as string

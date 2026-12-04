@@ -98,3 +98,16 @@ export {
   type LocalTime,
   type ResurfacingFrequency,
 } from './resurfacing-schedule.js'
+export {
+  HYBRID_KEYWORD_WINDOW,
+  QUERY_EMBED_TIMEOUT_MS,
+  RRF_K,
+  SEMANTIC_MAX_CONTENTS,
+  SEMANTIC_MIN_QUERY_CHARS,
+  SEMANTIC_MIN_SIMILARITY,
+  SEMANTIC_PASSAGE_MAX_CHARS,
+  passageOf,
+  rrfFuse,
+  wantsSemanticSearch,
+  type RrfItem,
+} from './search.js'

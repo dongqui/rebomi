@@ -368,6 +368,9 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
    *
    * `archiveState` 를 주면 그 보관 상태만, 생략하면 휴지통을 뺀 전체다. `sort` 는 최근순
    * (기본)과 오래된 순이다. `folder` 를 주면 그 가져온 폴더의 콘텐츠만 온다 (LIB-6).
+   * `linkState=dead` 를 주면 링크 소멸로 분류된 콘텐츠만 오고(LIB-7, 정리 화면), 그때는
+   * 조건에 맞는 전체 개수 `total` 을 함께 싣는다. 소멸 후보로 확인 중인 링크는 링크 상태가
+   * 아직 `ok` 라 오지 않는다 (architecture.md §4).
    * 다음 페이지를 받을 때는 같은 조건을 다시 보낸다 — 커서는 위치만 담는다.
    */
   app.get(
@@ -389,19 +392,19 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
       }
 
       // 모든 콘텐츠 질의는 사용자 ID로 범위를 제한한다 (architecture.md §3).
+      const matching = and(
+        eq(contents.userId, request.userId),
+        query.archiveState === undefined
+          ? ne(contents.archiveState, 'trashed')
+          : eq(contents.archiveState, query.archiveState),
+        query.folder === undefined ? undefined : eq(contents.importedFolder, query.folder),
+        query.linkState === undefined ? undefined : eq(contents.linkState, query.linkState),
+      )
+
       const rows = await db.drizzle
         .select({ row: contents, savedAtText })
         .from(contents)
-        .where(
-          and(
-            eq(contents.userId, request.userId),
-            query.archiveState === undefined
-              ? ne(contents.archiveState, 'trashed')
-              : eq(contents.archiveState, query.archiveState),
-            query.folder === undefined ? undefined : eq(contents.importedFolder, query.folder),
-            after ? afterPosition(sort, after) : undefined,
-          ),
-        )
+        .where(and(matching, after ? afterPosition(sort, after) : undefined))
         .orderBy(
           sort === 'recent'
             ? sql`${contents.savedAt} desc, ${contents.id} desc`
@@ -414,12 +417,23 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
       const last = page.at(-1)
       const hasMore = rows.length > query.limit
 
+      // 전체 개수는 정리 화면의 목록에만 싣는다 — 페이지마다 한 번 더 세는 값이다.
+      let total: number | undefined
+      if (query.linkState !== undefined) {
+        const [counted] = await db.drizzle
+          .select({ count: sql<number>`count(*)::int` })
+          .from(contents)
+          .where(matching)
+        total = counted?.count ?? 0
+      }
+
       const response: ListContentsResponse = {
         items: page.map(({ row }) => toContent(row)),
         nextCursor:
           hasMore && last
             ? encodeCursor({ sort, savedAt: last.savedAtText, id: last.row.id })
             : null,
+        ...(total === undefined ? {} : { total }),
       }
       return reply.status(200).send(response)
     },
