@@ -34,6 +34,9 @@ export const BackIcon = (props: Props) => (
 
 export const ChevronIcon = (props: Props) => <Line d="M9 6l6 6-6 6" {...props} />
 
+/** 앞 화면으로 (왼쪽 꺾쇠). */
+export const ChevronLeftIcon = (props: Props) => <Line d="M15 6l-6 6 6 6" {...props} />
+
 /** 더 보기 (점 셋). */
 export const MoreIcon = ({ color, size = 24 }: Props) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
