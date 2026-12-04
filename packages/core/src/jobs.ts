@@ -10,8 +10,13 @@ export const QUEUES = {
   /** 글이 있는 콘텐츠의 요약 (summary.md SUM-1, SUM-7). 콘텐츠 처리가 끝나면 워커가 넣는다. */
   CONTENT_SUMMARIZE: 'content-summarize',
   /**
-   * AI 처리를 기다리는 콘텐츠("유료 기능", "한도 초과로 대기")를 다시 보는 주기 실행
-   * (billing.md §5). 유료가 됐거나 한도가 돌아온 사용자의 것을 요약 큐로 보낸다.
+   * 저장한 콘텐츠의 청크 임베딩 (search.md SRCH-2). 콘텐츠 처리가 끝나면 워커가 넣는다 —
+   * 요약을 기다리지 않는다.
+   */
+  CONTENT_EMBED: 'content-embed',
+  /**
+   * AI 처리를 기다리는 콘텐츠("유료 기능", "한도 초과로 대기", 임베딩 대기)를 다시 보는 주기
+   * 실행 (billing.md §5). 유료가 됐거나 한도가 돌아온 사용자의 것을 요약·임베딩 큐로 보낸다.
    */
   AI_BACKLOG: 'ai-backlog',
   /** 확인할 때가 된 링크의 생존을 확인하는 주기 실행 (import.md IMP-5). */
@@ -53,6 +58,21 @@ export type ContentSummarizePayload = {
  * 3번 더 한다. 간격은 1분에서 시작해 두 배씩 는다.
  */
 export const CONTENT_SUMMARIZE_RETRY = {
+  retryLimit: 3,
+  retryDelay: 60,
+  retryBackoff: true,
+} as const
+
+/** `QUEUES.CONTENT_EMBED` 의 페이로드. 콘텐츠 처리와 같은 이유로 ID만 싣는다. */
+export type ContentEmbedPayload = {
+  contentId: string
+}
+
+/**
+ * `QUEUES.CONTENT_EMBED` 잡의 재시도 정책. 요약과 같다 — 일시적 오류(요청 제한, 과부하,
+ * 연결 실패)에 최대 3번 더 하고, 간격은 1분에서 시작해 두 배씩 는다.
+ */
+export const CONTENT_EMBED_RETRY = {
   retryLimit: 3,
   retryDelay: 60,
   retryBackoff: true,

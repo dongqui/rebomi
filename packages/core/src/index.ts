@@ -4,6 +4,21 @@ export {
   parseBookmarksHtml,
   type ParsedBookmark,
 } from './bookmarks.js'
+export {
+  EMBEDDING_CHUNK_MAX_CHARS,
+  EMBEDDING_CHUNK_OVERLAP_CHARS,
+  EMBEDDING_CHUNK_SOURCES,
+  EMBEDDING_DIMENSIONS,
+  EMBEDDING_MAX_CHUNKS,
+  EMBEDDING_METADATA_MAX_CHARS,
+  chunkText,
+  embeddingChunksOf,
+  embeddingInputOf,
+  type ChunkOptions,
+  type EmbeddingChunk,
+  type EmbeddingChunkSource,
+  type TextChunk,
+} from './embedding.js'
 export { InvalidUrlError } from './errors.js'
 export { EVENT_RETENTION_DAYS, EVENT_TYPES, REUSE_EVENT_TYPES, type EventType } from './events.js'
 export {
@@ -16,12 +31,14 @@ export {
   type LinkWatch,
 } from './link-liveness.js'
 export {
+  CONTENT_EMBED_RETRY,
   CONTENT_PROCESS_RETRY,
   CONTENT_SUMMARIZE_RETRY,
   DIRECT_SAVE_JOB_PRIORITY,
   DOMAIN_FETCH_INTERVAL_MS,
   QUEUES,
   importJobPriority,
+  type ContentEmbedPayload,
   type ContentProcessPayload,
   type ContentSummarizePayload,
   type QueueName,

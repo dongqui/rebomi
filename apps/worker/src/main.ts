@@ -1,10 +1,12 @@
 import { DOMAIN_FETCH_INTERVAL_MS } from '@rebomi/core'
 import { createDb } from '@rebomi/db'
 import { throttleByDomain } from './domain-throttle.js'
+import { embedderFromEnv } from './embedder/from-env.js'
 import { loadEnv } from './env.js'
 import { fetchPage } from './fetch-page.js'
 import { startWorker } from './index.js'
 import { createAiBacklogHandler } from './jobs/ai-backlog.js'
+import { createContentEmbedHandler } from './jobs/content-embed.js'
 import { createContentProcessHandler } from './jobs/content-process.js'
 import { createContentSummarizeHandler } from './jobs/content-summarize.js'
 import { createLinkCheckHandler } from './jobs/link-check.js'
@@ -18,6 +20,13 @@ const log = (message: string, context?: unknown) => console.log(message, context
 const geminiApiKey = env.GEMINI_API_KEY?.trim()
 if (!geminiApiKey) {
   log('worker: GEMINI_API_KEY가 없어 요약을 만들지 않는다. 요약 잡은 큐에 쌓인다.')
+}
+
+const embedding = embedderFromEnv(env)
+if (embedding.embedder) {
+  log('worker: 임베딩 제공자', { provider: embedding.provider, model: embedding.embedder.model })
+} else {
+  log(`worker: ${embedding.reason} — 임베딩을 만들지 않는다. 임베딩 잡은 큐에 쌓인다.`)
 }
 
 // 주소 차단을 푸는 옵션은 넘기지 않는다 — 내부망으로는 나가지 않는다.
@@ -36,8 +45,16 @@ const worker = await startWorker({
       enqueueSummary: async (contentId) => {
         await worker.sendContentSummarize({ contentId })
       },
+      enqueueEmbedding: async (contentId) => {
+        await worker.sendContentEmbed({ contentId })
+      },
       log,
     }),
+  },
+  contentEmbed: {
+    handler: embedding.embedder
+      ? createContentEmbedHandler({ db, embedder: embedding.embedder, log })
+      : undefined,
   },
   contentSummarize: {
     handler: geminiApiKey
@@ -56,6 +73,9 @@ const worker = await startWorker({
       db,
       enqueueSummary: async (contentId) => {
         await worker.sendContentSummarize({ contentId })
+      },
+      enqueueEmbedding: async (contentId) => {
+        await worker.sendContentEmbed({ contentId })
       },
       log,
     }),
