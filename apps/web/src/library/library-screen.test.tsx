@@ -126,6 +126,31 @@ async function setup(initial: Stored[], options: Options = {}) {
       }
       return { status: 200, body: { deleted: before - store.length } }
     }
+    if (request.path === '/contents/bulk-trash' && request.method === 'POST') {
+      const { ids } = request.body as { ids: string[] }
+      const done: string[] = []
+      const notFound: string[] = []
+      for (const id of ids) {
+        const item = find(id)
+        if (!item) {
+          notFound.push(id)
+          continue
+        }
+        item.content = { ...item.content, archiveState: 'trashed' }
+        done.push(id)
+      }
+      return { status: 200, body: { trashed: done, notFound } }
+    }
+    const note = /^\/contents\/([^/]+)\/note$/.exec(request.path)
+    if (note && (request.method === 'PUT' || request.method === 'DELETE')) {
+      const item = find(note[1]!)
+      if (!item || item.content.archiveState === 'trashed') {
+        return { status: 404, body: errorBody('NOT_FOUND') }
+      }
+      const text = request.method === 'PUT' ? (request.body as { note: string }).note.trim() : null
+      item.content = { ...item.content, note: text }
+      return { status: 200, body: item.content }
+    }
     const action = /^\/contents\/([^/]+)\/(trash|restore)$/.exec(request.path)
     if (action && request.method === 'POST') {
       const item = find(action[1]!)
@@ -155,7 +180,7 @@ async function setup(initial: Stored[], options: Options = {}) {
     }))
   }
 
-  render(
+  const tree = (
     <LocaleProvider locale={options.locale ?? 'ko'}>
       <SessionProvider client={fake.api} tokens={fake.tokens}>
         <ToastProvider>
@@ -170,9 +195,15 @@ async function setup(initial: Stored[], options: Options = {}) {
           </LibraryProvider>
         </ToastProvider>
       </SessionProvider>
-    </LocaleProvider>,
+    </LocaleProvider>
   )
-  return { ...fake, store }
+  let rendered = render(tree)
+  /** 화면을 내렸다가 다시 올린다 (새로 고침). 서버가 기억하는 것만 남는다. */
+  const remount = () => {
+    rendered.unmount()
+    rendered = render(tree)
+  }
+  return { ...fake, store, remount }
 }
 
 const saved = (overrides: Partial<Content> = {}, folder?: string): Stored => ({
@@ -577,6 +608,392 @@ describe('휴지통 (LIB-4, LIB-9)', () => {
     await userEvent.click(main().getByRole('button', { name: '다시 시도하기' }))
 
     expect(await main().findByText('버린 글')).toBeDefined()
+  })
+})
+
+describe('메모 (LIB-5)', () => {
+  const noteRequests = (requests: FakeRequest[]) =>
+    requests
+      .filter((request) => request.path.endsWith('/note'))
+      .map((request) => [request.method, request.body])
+  const act1 = async (title: string, name: string) =>
+    userEvent.click((await rowOf(title)).getByRole('button', { name: `${name}: ${title}` }))
+  const field = async (title: string) =>
+    (await rowOf(title)).getByLabelText<HTMLInputElement>('메모')
+
+  it('메모가 있는 줄에는 메모가 보인다. 없는 줄에는 그 자리가 없다', async () => {
+    await setup([saved({ title: '메모 있는 글', note: '초안에 쓸 것' }), saved({ title: '빈 글' })])
+
+    const withNote = await rowOf('메모 있는 글')
+    expect(withNote.getByText('초안에 쓸 것')).toBeDefined()
+    expect(withNote.getByRole('button', { name: '메모 고치기: 메모 있는 글' })).toBeDefined()
+
+    const without = await rowOf('빈 글')
+    expect(without.queryByText('메모')).toBeNull()
+    expect(without.getByRole('button', { name: '메모 쓰기: 빈 글' })).toBeDefined()
+  })
+
+  it('메모를 쓰면 줄에 보이고, 새로 고쳐도 남아 있다', async () => {
+    const { requests, remount } = await setup([saved({ title: '읽을 글' })])
+
+    await act1('읽을 글', '메모 쓰기')
+    const input = await field('읽을 글')
+    expect(document.activeElement).toBe(input)
+    expect(input.maxLength).toBe(200)
+    expect((await rowOf('읽을 글')).getByText('한 줄, 200자까지 쓸 수 있어요.')).toBeDefined()
+
+    await userEvent.type(input, '  뉴스레터에 쓸 것 ')
+    await userEvent.click((await rowOf('읽을 글')).getByRole('button', { name: '저장' }))
+
+    expect(await (await rowOf('읽을 글')).findByText('뉴스레터에 쓸 것')).toBeDefined()
+    expect((await rowOf('읽을 글')).queryByLabelText('메모')).toBeNull()
+    expect(noteRequests(requests)).toEqual([['PUT', { note: '뉴스레터에 쓸 것' }]])
+
+    remount()
+
+    expect(await (await rowOf('읽을 글')).findByText('뉴스레터에 쓸 것')).toBeDefined()
+  })
+
+  it('메모를 고치면 바뀐 메모가 보이고, 다시 받아도 그대로다', async () => {
+    await setup([saved({ title: '읽을 글', note: '예전 메모' })])
+
+    await act1('읽을 글', '메모 고치기')
+    const input = await field('읽을 글')
+    expect(input.value).toBe('예전 메모')
+    // 고치는 동안에는 메모 상자 대신 입력란만 있다.
+    expect((await rowOf('읽을 글')).queryByText('예전 메모')).toBeNull()
+
+    await userEvent.clear(input)
+    await userEvent.type(input, '새 메모{Enter}')
+
+    expect(await (await rowOf('읽을 글')).findByText('새 메모')).toBeDefined()
+
+    await userEvent.click(chip('휴지통'))
+    await main().findByText('휴지통이 비어 있어요')
+    await userEvent.click(chip('전체'))
+
+    expect(await (await rowOf('읽을 글')).findByText('새 메모')).toBeDefined()
+    expect(main().queryByText('예전 메모')).toBeNull()
+  })
+
+  it('메모를 비우고 저장하면 메모가 지워진다', async () => {
+    const { requests, remount } = await setup([saved({ title: '읽을 글', note: '지울 메모' })])
+
+    await act1('읽을 글', '메모 고치기')
+    await userEvent.clear(await field('읽을 글'))
+    await userEvent.click((await rowOf('읽을 글')).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => expect(main().queryByText('지울 메모')).toBeNull())
+    expect(noteRequests(requests)).toEqual([['DELETE', undefined]])
+    expect(
+      (await rowOf('읽을 글')).getByRole('button', { name: '메모 쓰기: 읽을 글' }),
+    ).toBeDefined()
+
+    remount()
+
+    await rowOf('읽을 글')
+    expect(main().queryByText('지울 메모')).toBeNull()
+  })
+
+  it('Escape나 취소는 고치던 것을 버린다. 서버에 묻지 않는다', async () => {
+    const { requests } = await setup([saved({ title: '읽을 글', note: '그대로 둘 메모' })])
+
+    await act1('읽을 글', '메모 고치기')
+    await userEvent.type(await field('읽을 글'), ' 덧붙임{Escape}')
+
+    expect((await rowOf('읽을 글')).queryByLabelText('메모')).toBeNull()
+    expect((await rowOf('읽을 글')).getByText('그대로 둘 메모')).toBeDefined()
+
+    await act1('읽을 글', '메모 고치기')
+    // 버린 것은 다시 열어도 없다.
+    expect((await field('읽을 글')).value).toBe('그대로 둘 메모')
+    await userEvent.type(await field('읽을 글'), ' 덧붙임')
+    await userEvent.click((await rowOf('읽을 글')).getByRole('button', { name: '취소' }))
+
+    expect((await rowOf('읽을 글')).getByText('그대로 둘 메모')).toBeDefined()
+    expect(noteRequests(requests)).toEqual([])
+  })
+
+  it('바꾼 것이 없으면 저장해도 서버에 묻지 않고 닫는다', async () => {
+    const { requests } = await setup([saved({ title: '읽을 글' })])
+
+    await act1('읽을 글', '메모 쓰기')
+    await userEvent.type(await field('읽을 글'), '   {Enter}')
+
+    expect((await rowOf('읽을 글')).queryByLabelText('메모')).toBeNull()
+    expect(noteRequests(requests)).toEqual([])
+  })
+
+  it('저장하지 못하면 이유를 보이고 쓰던 것은 그대로 둔다. 다시 저장할 수 있다', async () => {
+    let online = false
+    await setup([saved({ title: '읽을 글', note: '예전 메모' })], {
+      fail: (request) => !online && request.path.endsWith('/note'),
+    })
+
+    await act1('읽을 글', '메모 고치기')
+    await userEvent.clear(await field('읽을 글'))
+    await userEvent.type(await field('읽을 글'), '새 메모{Enter}')
+
+    expect((await (await rowOf('읽을 글')).findByRole('alert')).textContent).toContain(
+      '서버에 연결할 수 없어요',
+    )
+    expect((await field('읽을 글')).value).toBe('새 메모')
+
+    online = true
+    await userEvent.click((await rowOf('읽을 글')).getByRole('button', { name: '저장' }))
+
+    expect(await (await rowOf('읽을 글')).findByText('새 메모')).toBeDefined()
+    expect((await rowOf('읽을 글')).queryByRole('alert')).toBeNull()
+  })
+
+  it('서버가 받지 않으면 저장하지 못했다고 알리고 쓰던 것은 그대로 둔다', async () => {
+    const { store } = await setup([saved({ title: '읽을 글' })])
+
+    await act1('읽을 글', '메모 쓰기')
+    // 그 사이 다른 기기에서 지워졌다.
+    store.splice(0, 1)
+    await userEvent.type(await field('읽을 글'), '쓰던 메모{Enter}')
+
+    expect((await (await rowOf('읽을 글')).findByRole('alert')).textContent).toContain(
+      '메모를 저장하지 못했어요',
+    )
+    expect((await field('읽을 글')).value).toBe('쓰던 메모')
+  })
+
+  it('휴지통에서는 메모가 보이기만 하고 고칠 수 없다', async () => {
+    await setup([trashed({ title: '버린 글', note: '남아 있는 메모' })], {
+      at: '/app/library?view=trash',
+    })
+
+    const row = await rowOf('버린 글')
+    expect(row.getByText('남아 있는 메모')).toBeDefined()
+    expect(row.queryByRole('button', { name: /메모/ })).toBeNull()
+  })
+
+  it('영어 화면에서는 영어로 보인다', async () => {
+    await setup([saved({ title: 'A post', note: 'For the draft' })], { locale: 'en' })
+
+    const row = await rowOf('A post')
+    expect(row.getByText('Note')).toBeDefined()
+    await userEvent.click(row.getByRole('button', { name: 'Edit note: A post' }))
+
+    expect((await rowOf('A post')).getByLabelText('Note')).toBeDefined()
+    expect((await rowOf('A post')).getByText('One line, up to 200 characters.')).toBeDefined()
+    expect((await rowOf('A post')).getByRole('button', { name: 'Save' })).toBeDefined()
+  })
+})
+
+describe('여러 개 골라 삭제 (LIB-8)', () => {
+  const three = () => [
+    saved({ title: '첫째', savedAt: '2026-11-13T05:00:00.000Z' }),
+    saved({ title: '둘째', savedAt: '2026-11-12T05:00:00.000Z' }),
+    saved({ title: '셋째', savedAt: '2026-11-11T05:00:00.000Z' }),
+  ]
+  const bar = (name: string) => main().getByRole<HTMLButtonElement>('button', { name })
+  const pick = async (title: string) =>
+    userEvent.click(main().getByRole('checkbox', { name: `‘${title}’ 고르기` }))
+  const bulk = (requests: FakeRequest[]) =>
+    requests.filter((request) => request.path === '/contents/bulk-trash')
+
+  it('고르기를 누르면 줄마다 고르는 칸이 생기고 줄의 동작과 정렬이 사라진다. 취소하면 돌아온다', async () => {
+    await setup(three())
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    expect(main().queryByRole('checkbox')).toBeNull()
+
+    await userEvent.click(bar('고르기'))
+
+    expect(main().getAllByRole('checkbox')).toHaveLength(3)
+    expect(main().getByText('0개 골랐어요')).toBeDefined()
+    expect(bar('삭제').disabled).toBe(true)
+    expect(main().queryByRole('link')).toBeNull()
+    expect(main().queryByRole('button', { name: /^삭제: / })).toBeNull()
+    expect(main().queryByRole('button', { name: /^메모/ })).toBeNull()
+    expect(main().queryByLabelText('정렬')).toBeNull()
+
+    await pick('첫째')
+    await pick('셋째')
+    expect(main().getByText('2개 골랐어요')).toBeDefined()
+    await pick('셋째')
+    expect(main().getByText('1개 골랐어요')).toBeDefined()
+
+    await userEvent.click(bar('취소'))
+
+    expect(main().queryByRole('checkbox')).toBeNull()
+    expect(main().getByLabelText('정렬')).toBeDefined()
+    expect(main().getByRole('button', { name: '삭제: 첫째' })).toBeDefined()
+
+    // 다시 고르기 시작하면 아까 고른 것은 남아 있지 않다.
+    await userEvent.click(bar('고르기'))
+    expect(main().getByText('0개 골랐어요')).toBeDefined()
+  })
+
+  it('고른 것들을 확인을 거쳐 한 번에 휴지통으로 보낸다. 취소하면 그대로다', async () => {
+    const { requests, store } = await setup(three())
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    const ids = [store[0]!.content.id, store[2]!.content.id]
+
+    await userEvent.click(bar('고르기'))
+    await pick('첫째')
+    await pick('셋째')
+    await userEvent.click(bar('삭제'))
+
+    expect(dialog().getByText('2개를 삭제할까요?')).toBeDefined()
+    expect(dialog().getByText('휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.')).toBeDefined()
+    await userEvent.click(dialog().getByRole('button', { name: '취소' }))
+
+    expect(bulk(requests)).toEqual([])
+    expect(titles()).toEqual(['첫째', '둘째', '셋째'])
+    // 고르던 것은 그대로다.
+    expect(main().getByText('2개 골랐어요')).toBeDefined()
+
+    await userEvent.click(bar('삭제'))
+    await userEvent.click(dialog().getByRole('button', { name: '삭제' }))
+
+    await waitFor(() => expect(titles()).toEqual(['둘째']))
+    expect(bulk(requests).map((request) => request.body)).toEqual([{ ids }])
+    expect(toast()).toContain('2개를 휴지통으로 옮겼어요')
+    // 고르기가 끝난다.
+    expect(main().queryByRole('checkbox')).toBeNull()
+    expect(main().getByRole('button', { name: '삭제: 둘째' })).toBeDefined()
+
+    await userEvent.click(chip('휴지통'))
+    await waitFor(() => expect(titles().sort()).toEqual(['셋째', '첫째']))
+  })
+
+  it('되돌리면 고른 것들이 하나씩 복구되어 제자리로 돌아온다', async () => {
+    const { requests, store } = await setup(three())
+    await waitFor(() => expect(rows()).toHaveLength(3))
+
+    await userEvent.click(bar('고르기'))
+    await pick('셋째')
+    await pick('첫째')
+    await userEvent.click(bar('삭제'))
+    await userEvent.click(dialog().getByRole('button', { name: '삭제' }))
+    await waitFor(() => expect(titles()).toEqual(['둘째']))
+
+    await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
+
+    await waitFor(() => expect(titles()).toEqual(['첫째', '둘째', '셋째']))
+    expect(
+      requests
+        .filter((request) => request.path.endsWith('/restore'))
+        .map((request) => request.path)
+        .sort(),
+    ).toEqual(
+      [store[0]!.content.id, store[2]!.content.id].map((id) => `/contents/${id}/restore`).sort(),
+    )
+    expect(store.every((item) => item.content.archiveState === 'saved')).toBe(true)
+  })
+
+  it('그 사이 없어진 것은 목록에서 빠지고, 삭제된 것만 센다', async () => {
+    const { store } = await setup(three())
+    await waitFor(() => expect(rows()).toHaveLength(3))
+
+    await userEvent.click(bar('고르기'))
+    await pick('첫째')
+    await pick('둘째')
+    // 다른 기기에서 완전히 지웠다.
+    store.splice(0, 1)
+    await userEvent.click(bar('삭제'))
+    await userEvent.click(dialog().getByRole('button', { name: '삭제' }))
+
+    await waitFor(() => expect(titles()).toEqual(['셋째']))
+    expect(toast()).toContain('1개를 휴지통으로 옮겼어요')
+
+    // 되돌려도 없어진 것은 돌아오지 않는다.
+    await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
+    await waitFor(() => expect(titles()).toEqual(['둘째', '셋째']))
+  })
+
+  it('삭제하지 못하면 알리고, 목록과 고른 것은 그대로다', async () => {
+    await setup(three(), { fail: (request) => request.path === '/contents/bulk-trash' })
+    await waitFor(() => expect(rows()).toHaveLength(3))
+
+    await userEvent.click(bar('고르기'))
+    await pick('첫째')
+    await userEvent.click(bar('삭제'))
+    await userEvent.click(dialog().getByRole('button', { name: '삭제' }))
+
+    await waitFor(() => expect(toast()).toContain('삭제하지 못했어요'))
+    expect(titles()).toEqual(['첫째', '둘째', '셋째'])
+    expect(main().getByText('1개 골랐어요')).toBeDefined()
+  })
+
+  it('휴지통으로 가면 고르기가 끝난다. 돌아와도 고르는 중이 아니다', async () => {
+    await setup([...three(), trashed({ title: '버린 글' })])
+    await waitFor(() => expect(rows()).toHaveLength(3))
+
+    await userEvent.click(bar('고르기'))
+    await pick('첫째')
+    await userEvent.click(chip('휴지통'))
+
+    await rowOf('버린 글')
+    expect(main().queryByRole('checkbox')).toBeNull()
+    expect(main().getByRole('button', { name: '복구: 버린 글' })).toBeDefined()
+
+    await userEvent.click(chip('전체'))
+
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    expect(main().queryByRole('checkbox')).toBeNull()
+    expect(main().getByRole('button', { name: '고르기' })).toBeDefined()
+  })
+
+  it('정렬이 바뀌면(뒤로 가기) 고르기가 끝난다', async () => {
+    await setup(three())
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    await userEvent.selectOptions(main().getByLabelText('정렬'), '오래된 순')
+    await waitFor(() => expect(titles()).toEqual(['셋째', '둘째', '첫째']))
+
+    await userEvent.click(bar('고르기'))
+    await pick('첫째')
+
+    await act(async () => {
+      window.history.back()
+      await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    })
+
+    await waitFor(() => expect(titles()).toEqual(['첫째', '둘째', '셋째']))
+    expect(main().queryByRole('checkbox')).toBeNull()
+  })
+
+  it('메모를 고치다가 고르기를 시작하면 고치던 것을 닫는다', async () => {
+    await setup([saved({ title: '읽을 글' })])
+
+    await userEvent.click(
+      (await rowOf('읽을 글')).getByRole('button', { name: '메모 쓰기: 읽을 글' }),
+    )
+    await userEvent.click(bar('고르기'))
+
+    expect(main().queryByLabelText('메모')).toBeNull()
+
+    await userEvent.click(bar('취소'))
+    expect(main().queryByLabelText('메모')).toBeNull()
+  })
+
+  it('휴지통과 빈 보관함에서는 고를 수 없다', async () => {
+    await setup([trashed({ title: '버린 글' })])
+
+    expect(await main().findByText('저장한 콘텐츠가 아직 없어요')).toBeDefined()
+    expect(bar('고르기').disabled).toBe(true)
+
+    await userEvent.click(chip('휴지통'))
+    await rowOf('버린 글')
+    expect(main().queryByRole('button', { name: '고르기' })).toBeNull()
+  })
+
+  it('영어 화면에서는 영어로 보인다', async () => {
+    await setup([saved({ title: 'A post' }), saved({ title: 'B post' })], { locale: 'en' })
+    await waitFor(() => expect(rows()).toHaveLength(2))
+
+    await userEvent.click(bar('Select'))
+    await userEvent.click(main().getByRole('checkbox', { name: 'Select “A post”' }))
+    expect(main().getByText('1 selected')).toBeDefined()
+    await userEvent.click(bar('Delete'))
+
+    expect(dialog().getByText('Delete 1 item?')).toBeDefined()
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(toast()).toContain('Moved 1 item to trash'))
   })
 })
 
