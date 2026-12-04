@@ -10,6 +10,7 @@ import { registerAuthRoutes } from './routes/auth.js'
 import { registerContentRoutes } from './routes/contents.js'
 import { registerEventRoutes } from './routes/events.js'
 import { registerImportRoutes } from './routes/imports.js'
+import { registerInquiryRoutes, type InquiryMail } from './routes/inquiries.js'
 import { registerResurfacingRoutes } from './routes/resurfacing.js'
 import { registerHealthRoute } from './routes/health.js'
 import { registerSearchRoutes } from './routes/search.js'
@@ -32,6 +33,11 @@ export type BuildAppDeps = {
    * 켠다 — 직접 노출된 서버에서 켜면 요청자가 주소를 속여 요청 제한을 피할 수 있다.
    */
   trustProxy?: boolean
+  /**
+   * 문의를 운영자에게 전달할 발송기와 받는 주소. 없으면 문의를 저장만 한다. 실제 발송기는
+   * server.ts 만 만든다.
+   */
+  inquiryMail?: InquiryMail | null
 }
 
 export function buildApp(deps: BuildAppDeps): FastifyInstance {
@@ -58,6 +64,7 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
   registerImportRoutes(app, { db: deps.db, jobs: deps.jobs, now: deps.now })
   registerResurfacingRoutes(app, { db: deps.db, now: deps.now })
   registerWaitlistRoutes(app, { db: deps.db })
+  registerInquiryRoutes(app, { db: deps.db, mail: deps.inquiryMail })
 
   return app
 }
