@@ -191,7 +191,14 @@ describe('검색의 계측 (search.md §6)', () => {
     expect(executed).toEqual({
       type: 'search_executed',
       contentId: null,
-      properties: { resultCount: 1, hasMore: false, offset: 0, termCount: 2, queryLength: 7 },
+      properties: {
+        resultCount: 1,
+        hasMore: false,
+        offset: 0,
+        termCount: 2,
+        queryLength: 7,
+        mode: 'keyword',
+      },
     })
     expect(JSON.stringify(executed)).not.toContain('재노출')
   })

@@ -4,7 +4,7 @@ import { createBgeM3Embedder } from './bge-m3.js'
 import { createFakeEmbedder } from './fake.js'
 import { embedderFromEnv } from './from-env.js'
 import { createGeminiEmbedder, embeddingCostMicroUsdOf, geminiEmbeddingTextOf } from './gemini.js'
-import { EmbedderError, normalizeVector } from './types.js'
+import { EmbedderError, normalizeVector, requestSignalOf } from './types.js'
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
 
@@ -330,5 +330,38 @@ describe('createFakeEmbedder()', () => {
   it('normalizeVector는 영벡터를 그대로 둔다', () => {
     expect(normalizeVector([0, 0])).toEqual([0, 0])
     expect(normalizeVector([3, 4])).toEqual([0.6, 0.8])
+  })
+})
+
+describe('호출을 끊는 신호', () => {
+  /** 신호가 끊길 때까지 답하지 않는 서버. */
+  const hanging: typeof fetch = (_url, init) =>
+    new Promise((_resolve, reject) => {
+      init!.signal!.addEventListener('abort', () => reject(new Error('aborted')))
+    })
+
+  it('requestSignalOf는 넘겨받은 신호가 끊기면 함께 끊긴다', () => {
+    const controller = new AbortController()
+    const signal = requestSignalOf(60_000, controller.signal)
+    expect(signal.aborted).toBe(false)
+    controller.abort()
+    expect(signal.aborted).toBe(true)
+    expect(requestSignalOf(60_000).aborted).toBe(false)
+  })
+
+  it('Gemini 호출은 부른 쪽의 신호로 끊기고 일시 오류가 된다', async () => {
+    const embedder = createGeminiEmbedder({ apiKey: 'test-key', fetch: hanging })
+    const controller = new AbortController()
+    const run = embedder.embed(['검색어'], { kind: 'query', signal: controller.signal })
+    controller.abort()
+    expect((await failure(run)).kind).toBe('transient')
+  })
+
+  it('bge-m3 호출도 부른 쪽의 신호로 끊긴다', async () => {
+    const embedder = createBgeM3Embedder({ baseUrl: 'http://localhost:8081', fetch: hanging })
+    const controller = new AbortController()
+    const run = embedder.embed(['검색어'], { kind: 'query', signal: controller.signal })
+    controller.abort()
+    expect((await failure(run)).kind).toBe('transient')
   })
 })

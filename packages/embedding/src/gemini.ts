@@ -4,6 +4,7 @@ import {
   EmbedderError,
   batchesOf,
   checkedVectors,
+  requestSignalOf,
   type EmbedKind,
   type Embedder,
   type EmbedResult,
@@ -65,7 +66,11 @@ export function createGeminiEmbedder(options: GeminiEmbedderOptions): Embedder {
   const doFetch = options.fetch ?? fetch
   const dimensions = EMBEDDING_DIMENSIONS
 
-  async function embedBatch(texts: readonly string[], kind: EmbedKind): Promise<EmbedResult> {
+  async function embedBatch(
+    texts: readonly string[],
+    kind: EmbedKind,
+    signal?: AbortSignal,
+  ): Promise<EmbedResult> {
     let response: Response
     try {
       response = await doFetch(`${ENDPOINT}/${model}:batchEmbedContents`, {
@@ -78,7 +83,7 @@ export function createGeminiEmbedder(options: GeminiEmbedderOptions): Embedder {
             outputDimensionality: dimensions,
           })),
         }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: requestSignalOf(REQUEST_TIMEOUT_MS, signal),
       })
     } catch {
       // 오류 객체를 싣지 않는다 — 요청(키, 글)이 딸려 나올 수 있다.
@@ -110,10 +115,10 @@ export function createGeminiEmbedder(options: GeminiEmbedderOptions): Embedder {
   return {
     model,
     dimensions,
-    async embed(texts, { kind }) {
+    async embed(texts, { kind, signal }) {
       const result: EmbedResult = { vectors: [], inputTokens: 0, costMicroUsd: 0 }
       for (const batch of batchesOf(texts, EMBED_BATCH_SIZE)) {
-        const part = await embedBatch(batch, kind)
+        const part = await embedBatch(batch, kind, signal)
         result.vectors.push(...part.vectors)
         result.inputTokens += part.inputTokens
       }

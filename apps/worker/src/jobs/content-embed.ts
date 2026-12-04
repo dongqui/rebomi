@@ -8,7 +8,7 @@ import {
   type ContentEmbedPayload,
 } from '@rebomi/core'
 import { and, eq, schema, type Db } from '@rebomi/db'
-import { EmbedderError, type Embedder } from '../embedder/types.js'
+import { EmbedderError, type Embedder } from '@rebomi/embedding'
 import type { Attempt } from './content-process.js'
 
 const { aiUsage, contents, contentBodies, contentChunks, llmCalls, users } = schema

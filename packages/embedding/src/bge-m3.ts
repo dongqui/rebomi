@@ -3,6 +3,7 @@ import {
   EmbedderError,
   batchesOf,
   checkedVectors,
+  requestSignalOf,
   type Embedder,
   type EmbedResult,
 } from './types.js'
@@ -50,14 +51,14 @@ export function createBgeM3Embedder(options: BgeM3EmbedderOptions): Embedder {
   const dimensions = EMBEDDING_DIMENSIONS
   const url = `${options.baseUrl.replace(/\/+$/, '')}/v1/embeddings`
 
-  async function embedBatch(texts: readonly string[]): Promise<EmbedResult> {
+  async function embedBatch(texts: readonly string[], signal?: AbortSignal): Promise<EmbedResult> {
     let response: Response
     try {
       response = await doFetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ model, input: texts, encoding_format: 'float' }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: requestSignalOf(REQUEST_TIMEOUT_MS, signal),
       })
     } catch {
       // 서버가 아직 뜨지 않았거나(모델을 받는 중) 시간이 넘었다. 오류 객체는 싣지 않는다.
@@ -93,10 +94,10 @@ export function createBgeM3Embedder(options: BgeM3EmbedderOptions): Embedder {
   return {
     model,
     dimensions,
-    async embed(texts) {
+    async embed(texts, { signal }) {
       const result: EmbedResult = { vectors: [], inputTokens: 0, costMicroUsd: 0 }
       for (const batch of batchesOf(texts, BATCH_SIZE)) {
-        const part = await embedBatch(batch)
+        const part = await embedBatch(batch, signal)
         result.vectors.push(...part.vectors)
         result.inputTokens += part.inputTokens
       }
