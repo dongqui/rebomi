@@ -19,6 +19,7 @@ export default function AppLayout() {
       >
         <Tabs.Screen name="index" />
         <Tabs.Screen name="search" />
+        <Tabs.Screen name="library" />
       </Tabs>
     </AppStoresProvider>
   )
