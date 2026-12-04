@@ -10,7 +10,7 @@ import {
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSession } from '@/auth/session'
-import { CONTACT_PATH } from '@/shell/app-shell'
+import { CONTACT_PATH, IMPORT_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
 import type { AppCopy } from '@/shell/copy'
 import { THEMES, useTheme } from '@/theme/theme'
@@ -98,8 +98,8 @@ const cardClass = 'overflow-hidden rounded-[20px] border border-line bg-surface'
  *
  * 디자인에 있지만 아직 없는 것: 구독 카드의 설명 줄과 버튼(결제), 고객센터 묶음의 약관·개인정보
  * 처리방침 줄, 로그인 수단 표기. 계정 삭제는 디자인대로 로그아웃 옆의 조용한 붉은 글자 버튼이고,
- * 확인 대화상자에 계정 이메일 입력이 더 있다 (account.md ACC-5). 고객센터 묶음에는 문의하기 줄만 있다 (MY-6). 디자인에 없지만 있는 것: "화면" 묶음(테마) — 설정 자리의 메뉴에서 옮겼다. "내 데이터" 묶음(데이터
- * 내보내기, account.md ACC-4)도 디자인에 없다.
+ * 확인 대화상자에 계정 이메일 입력이 더 있다 (account.md ACC-5). 고객센터 묶음에는 문의하기 줄만 있다 (MY-6). 디자인에 없지만 있는 것: "화면" 묶음(테마) — 설정 자리의 메뉴에서 옮겼다. "내 데이터" 묶음(북마크
+ * 가져오기로 가는 줄, 데이터 내보내기 — account.md ACC-4)도 디자인에 없다.
  */
 export function AccountScreen({ client }: { client: Client }) {
   const copy = useCopy()
@@ -183,7 +183,7 @@ export function AccountScreen({ client }: { client: Client }) {
 
       <Section title={copy.account.appearance}>{(id) => <ThemeCard labelledBy={id} />}</Section>
 
-      <Section title={copy.account.data}>{() => <ExportCard client={client} />}</Section>
+      <Section title={copy.account.data}>{() => <DataCard client={client} />}</Section>
 
       <Section title={copy.account.support}>
         {() => (
@@ -489,10 +489,11 @@ function DeleteAccount({
 }
 
 /**
- * 데이터 내보내기 (account.md ACC-4). 누르면 서버에서 받아 JSON 파일로 내려받는다. 요금제와
- * 무관하다.
+ * "내 데이터" 묶음: 북마크 가져오기 화면으로 가는 줄(import.md §3)과 데이터 내보내기
+ * (account.md ACC-4). 내보내기는 누르면 서버에서 받아 JSON 파일로 내려받는다. 요금제와
+ * 무관하다. 가져오기는 유료 기능이지만 줄은 누구에게나 보인다 — 안내는 그 화면이 한다.
  */
-function ExportCard({ client }: { client: Pick<ApiClient, 'exportData'> }) {
+function DataCard({ client }: { client: Pick<ApiClient, 'exportData'> }) {
   const copy = useCopy()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -519,6 +520,31 @@ function ExportCard({ client }: { client: Pick<ApiClient, 'exportData'> }) {
   return (
     <>
       <div className={cardClass}>
+        <Link
+          href={IMPORT_PATH}
+          className="flex min-h-16 items-center justify-between gap-3 border-b border-line px-5 py-3 text-strong transition-[background-color] duration-[120ms] hover:bg-fill"
+        >
+          <span className="min-w-0">
+            <span className="block">{copy.account.importBookmarks}</span>
+            <span className="block text-sm leading-[1.4] text-muted">
+              {copy.account.importDesc}
+            </span>
+          </span>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="flex-none text-muted"
+          >
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </Link>
         <button
           type="button"
           disabled={busy}

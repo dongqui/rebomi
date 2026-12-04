@@ -54,6 +54,12 @@ import { ApiError } from './error.js'
 /** 응답이 오지 않는 서버에서 화면이 영원히 "확인 중…"에 머물지 않게 한다. */
 const DEFAULT_TIMEOUT_MS = 10_000
 
+/**
+ * 북마크 파일을 올리는 요청의 제한 시간. 파일이 수 MB이고 서버가 요청 안에서 등록까지
+ * 마치므로, 보통 요청의 제한 시간으로는 느린 연결에서 끊긴다.
+ */
+const IMPORT_TIMEOUT_MS = 120_000
+
 /** 클라이언트가 보관하는 토큰. 쿠키 방식(웹)에서는 갱신 토큰이 쿠키에만 있어 null이다. */
 export type AuthTokens = {
   accessToken: string
@@ -314,6 +320,8 @@ type RequestInitLike = {
   withCookies?: boolean
   /** 예외로 바꾸지 않고 본문을 파싱할 상태 코드. */
   acceptedStatuses?: readonly number[]
+  /** 이 요청만의 제한 시간. 없으면 클라이언트의 것을 쓴다. */
+  timeoutMs?: number
 }
 
 /** RN에 `AbortSignal.timeout` 이 없을 수 있어 직접 만든다. */
@@ -364,7 +372,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     path: string,
     init: RequestInitLike,
   ): Promise<{ status: number; ok: boolean; text: string }> {
-    const { signal, clear } = timeoutSignal(timeoutMs)
+    const { signal, clear } = timeoutSignal(init.timeoutMs ?? timeoutMs)
 
     let response: Response
     try {
@@ -579,7 +587,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     searchContents: (body) =>
       request('/search', searchResponseSchema, { method: 'POST', body, authenticated: true }),
     createImport: (html) =>
-      request('/imports', importSchema, { method: 'POST', body: { html }, authenticated: true }),
+      request('/imports', importSchema, {
+        method: 'POST',
+        body: { html },
+        authenticated: true,
+        timeoutMs: IMPORT_TIMEOUT_MS,
+      }),
     getImport: (id) =>
       request(`/imports/${encodeURIComponent(id)}`, importSchema, { authenticated: true }),
     recordEvent: (event) =>

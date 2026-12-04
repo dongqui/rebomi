@@ -31,6 +31,9 @@ export type AppCopy = {
     exportDesc: string
     exportFailed: string
     exportRateLimited: string
+    /** 내 데이터 묶음의 북마크 가져오기 줄 (import.md §3). */
+    importBookmarks: string
+    importDesc: string
     /** 고객센터 묶음과 그 안의 문의하기 줄. */
     support: string
     contact: string
@@ -63,6 +66,48 @@ export type AppCopy = {
     sentTitle: string
     sentDesc: string
     again: string
+  }
+  /** 북마크 가져오기 (디자인 RebomiImport, import.md). */
+  imports: {
+    title: string
+    back: string
+    sub: string
+    howTitle: string
+    steps: readonly string[]
+    upTitle: string
+    dropTitle: string
+    choose: string
+    uploading: string
+    dropHint: string
+    /** 올린 파일이 거부된 이유. */
+    badFile: string
+    noBookmarks: string
+    tooLarge: string
+    failed: string
+    retry: string
+    /** 새로 등록한 수. */
+    imported: (count: number) => string
+    nothingNew: string
+    /** 이미 저장돼 있어(또는 파일 안에서 겹쳐) 등록하지 않은 수. */
+    duplicates: (count: number) => string
+    /** 웹 주소가 아니어서 등록하지 않은 수. */
+    skipped: (count: number) => string
+    reading: string
+    /** 전체 대비 처리가 끝난 수 (`412 / 1,284`). */
+    progress: (done: number, total: number) => string
+    leave: string
+    progressFailed: string
+    openLibrary: string
+    doneTitle: (count: number) => string
+    doneDesc: string
+    nextTitle: string
+    tidy: string
+    tidyDesc: string
+    libraryDesc: string
+    again: string
+    /** 유료 기능 안내 (billing.md BILL-2). */
+    payTitle: string
+    payDesc: string
   }
   home: {
     recent: string
@@ -289,6 +334,8 @@ const ko: AppCopy = {
     exportDesc: '저장한 링크와 메모, 요약을 JSON 파일로 받아요.',
     exportFailed: '내보내지 못했어요. 다시 시도해 주세요.',
     exportRateLimited: '잠시 뒤에 다시 시도해 주세요.',
+    importBookmarks: '북마크 가져오기',
+    importDesc: 'Chrome에 저장해 둔 북마크를 가져와요.',
     support: '고객센터',
     contact: '문의하기',
     signOut: '로그아웃',
@@ -318,6 +365,50 @@ const ko: AppCopy = {
     sentTitle: '문의를 보냈어요',
     sentDesc: '계정 이메일로 답해 드릴게요.',
     again: '다른 문의 쓰기',
+  },
+  imports: {
+    title: '북마크 가져오기',
+    back: '마이페이지로',
+    sub: 'Chrome에 저장해 둔 북마크를 가져와요.',
+    howTitle: '먼저 Chrome에서 내보내 주세요',
+    steps: [
+      'Chrome에서 북마크 관리자를 열어요.',
+      '오른쪽 위 메뉴에서 북마크 내보내기를 골라요.',
+      '저장된 HTML 파일을 여기에 올려요.',
+    ],
+    upTitle: '파일 올리기',
+    dropTitle: '파일을 여기에 끌어다 놓거나 골라 주세요.',
+    choose: '파일 고르기',
+    // 디자인은 버튼의 도는 표시로 보인다. 글자로 옮겼다.
+    uploading: '올리는 중이에요',
+    dropHint: 'Chrome에서 내보낸 HTML 파일',
+    badFile: 'Chrome 북마크 파일이 아니에요. Chrome에서 내보낸 HTML 파일을 올려 주세요.',
+    // 여기부터 retry까지는 디자인에 없는 문구다.
+    noBookmarks: '이 파일에는 가져올 수 있는 북마크가 없어요.',
+    tooLarge: '파일이 너무 커요. 북마크를 나눠서 내보낸 뒤 다시 올려 주세요.',
+    failed: '가져오지 못했어요. 다시 시도해 주세요.',
+    retry: '다시 시도',
+    imported: (count) => `북마크 ${formatCount(count)}개를 가져왔어요`,
+    // 디자인에 없는 문구다.
+    nothingNew: '새로 가져온 북마크가 없어요',
+    duplicates: (count) => `이미 저장한 ${formatCount(count)}개는 건너뛰었어요.`,
+    // 디자인에 없는 문구다.
+    skipped: (count) => `웹 주소가 아닌 ${formatCount(count)}개는 가져오지 않았어요.`,
+    reading: '페이지를 읽는 중이에요',
+    progress: (done, total) => `${formatCount(done)} / ${formatCount(total)}`,
+    leave: '이 화면을 떠나도 계속돼요. 가져온 북마크는 벌써 보관함과 검색에 나와요.',
+    // 디자인에 없는 문구다.
+    progressFailed: '진행 상태를 불러오지 못했어요. 곧 다시 확인할게요.',
+    openLibrary: '보관함 열기',
+    doneTitle: (count) => `${formatCount(count)}개를 모두 읽었어요`,
+    doneDesc: '읽을 수 있는 페이지는 제목과 본문, 요약까지 준비됐어요.',
+    nextTitle: '이어서 할 일',
+    tidy: '정리하기',
+    tidyDesc: '열리지 않는 링크가 여기 모여요. 확인에 일주일쯤 걸릴 수 있어요.',
+    libraryDesc: '가져온 것을 모두 볼 수 있어요.',
+    again: '다른 파일 가져오기',
+    payTitle: '북마크 가져오기는 유료 기능이에요',
+    payDesc: '구독하면 Chrome 북마크를 개수 제한 없이 가져올 수 있어요.',
   },
   home: {
     recent: '최근 저장',
@@ -549,6 +640,8 @@ const en: AppCopy = {
     exportDesc: 'Download your saved links, notes and summaries as a JSON file.',
     exportFailed: 'We couldn’t export your data. Please try again.',
     exportRateLimited: 'Please try again in a little while.',
+    importBookmarks: 'Import bookmarks',
+    importDesc: 'Bring in the bookmarks you saved in Chrome.',
     support: 'Support',
     contact: 'Contact us',
     signOut: 'Sign out',
@@ -577,6 +670,54 @@ const en: AppCopy = {
     sentTitle: 'Message sent',
     sentDesc: 'We’ll reply to your account email.',
     again: 'Write another',
+  },
+  imports: {
+    title: 'Import bookmarks',
+    back: 'Back to account',
+    sub: 'Bring in the bookmarks you saved in Chrome.',
+    howTitle: 'Export from Chrome first',
+    steps: [
+      'Open the Bookmark manager in Chrome.',
+      'From the menu at the top right, choose Export bookmarks.',
+      'Upload the HTML file it saves.',
+    ],
+    upTitle: 'Upload the file',
+    dropTitle: 'Drop the file here, or choose it.',
+    choose: 'Choose file',
+    uploading: 'Uploading…',
+    dropHint: 'An HTML file exported from Chrome',
+    badFile:
+      'This doesn’t look like a Chrome bookmarks file. Upload the HTML file Chrome exported.',
+    noBookmarks: 'There are no bookmarks we can import in this file.',
+    tooLarge: 'This file is too large. Export your bookmarks in smaller parts and try again.',
+    failed: 'We couldn’t import that. Please try again.',
+    retry: 'Try again',
+    imported: (count) =>
+      count === 1 ? '1 bookmark imported' : `${formatCount(count)} bookmarks imported`,
+    nothingNew: 'No new bookmarks imported',
+    duplicates: (count) =>
+      count === 1
+        ? '1 you had already saved was skipped.'
+        : `${formatCount(count)} you had already saved were skipped.`,
+    skipped: (count) =>
+      count === 1
+        ? '1 that isn’t a web address was left out.'
+        : `${formatCount(count)} that aren’t web addresses were left out.`,
+    reading: 'Reading the pages',
+    progress: (done, total) => `${formatCount(done)} of ${formatCount(total)}`,
+    leave: 'You can leave this page. The bookmarks already show up in your library and in search.',
+    progressFailed: 'We couldn’t check the progress. We’ll check again shortly.',
+    openLibrary: 'Open library',
+    doneTitle: (count) =>
+      count === 1 ? 'Your bookmark is ready' : `All ${formatCount(count)} are ready`,
+    doneDesc: 'Titles, text and summaries are in for the pages we could read.',
+    nextTitle: 'What’s next',
+    tidy: 'Tidy up',
+    tidyDesc: 'Links that no longer open gather there. Confirming can take about a week.',
+    libraryDesc: 'See everything you imported.',
+    again: 'Import another file',
+    payTitle: 'Importing is a paid feature',
+    payDesc: 'Subscribe to bring in your Chrome bookmarks, as many as you have.',
   },
   home: {
     recent: 'Recently saved',
