@@ -6,6 +6,10 @@ import { ConnectionError } from './connection-error'
 import { loginErrorMessage } from './messages'
 import type { LoginMethod } from './methods/types'
 import { useSession } from './session'
+import { LEGAL_CONSENT_COPY, LEGAL_PATHS } from '@/legal/copy'
+import { useLocale } from '@/shell/locale-context'
+
+const legalLink = { color: 'inherit', textDecoration: 'underline', textUnderlineOffset: '2px' }
 
 /**
  * 로그인 화면. 수단은 `methods` 로 받는다 — 화면은 수단이 몇 개인지, 각 수단이 서버에
@@ -17,6 +21,7 @@ export function LoginScreen({ methods }: { methods: LoginMethod[] }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const running = useRef(false)
+  const legal = LEGAL_CONSENT_COPY[useLocale()]
 
   // 로그인에 성공했거나 이미 로그인된 상태로 왔으면 앱 화면으로 보낸다.
   useEffect(() => {
@@ -56,6 +61,19 @@ export function LoginScreen({ methods }: { methods: LoginMethod[] }) {
                 <Component key={id} disabled={busy} attempt={attempt} fail={fail} />
               ))}
             </div>
+
+            {/* 약관 문구 (디자인 RebomiLogin). 두 문서는 로그인 없이 열린다. */}
+            <p style={{ fontSize: '13px', lineHeight: 1.5, color: 'var(--rb-text-muted)' }}>
+              {legal.before}
+              <a href={LEGAL_PATHS.terms} style={legalLink}>
+                {legal.terms}
+              </a>
+              {legal.between}
+              <a href={LEGAL_PATHS.privacy} style={legalLink}>
+                {legal.privacy}
+              </a>
+              {legal.after}
+            </p>
 
             {busy && <p>로그인하는 중…</p>}
 

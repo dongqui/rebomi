@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import type { LegalDoc } from '../legal-links'
 import { useTheme } from '../theme'
 import { Button } from '../ui/button'
 import { ProviderLogo } from '../ui/provider-logo'
@@ -17,9 +18,16 @@ import { useSession } from './session'
  * - `unreachable`: 오류 상자와 다시 시도 — 로그인 버튼을 보이지 않는다. 로그아웃된 것이 아니다
  * - `signed-out`: 제목과 로그인 버튼
  *
- * 디자인의 약관 문구 줄은 이용약관·개인정보 처리방침 페이지가 생길 때 넣는다.
+ * 버튼 아래의 약관 문구에서 이용약관과 개인정보 처리방침을 연다 — 웹의 페이지다(`onOpenLegal`).
  */
-export function LoginScreen({ methods }: { methods: LoginMethod[] }) {
+export function LoginScreen({
+  methods,
+  onOpenLegal,
+}: {
+  methods: LoginMethod[]
+  /** 문서를 기기의 브라우저로 연다. */
+  onOpenLegal(doc: LegalDoc): void
+}) {
   const { status, retry } = useSession()
   const theme = useTheme()
   const strings = useStrings()
@@ -84,6 +92,25 @@ export function LoginScreen({ methods }: { methods: LoginMethod[] }) {
                 />
               ))}
             </View>
+            <Text style={[styles.legal, { color: theme.textMuted }]}>
+              {strings.login.legal.before}
+              <Text
+                accessibilityRole="link"
+                style={styles.legalLink}
+                onPress={() => onOpenLegal('terms')}
+              >
+                {strings.login.legal.terms}
+              </Text>
+              {strings.login.legal.between}
+              <Text
+                accessibilityRole="link"
+                style={styles.legalLink}
+                onPress={() => onOpenLegal('privacy')}
+              >
+                {strings.login.legal.privacy}
+              </Text>
+              {strings.login.legal.after}
+            </Text>
           </View>
         </>
       )}
@@ -109,6 +136,8 @@ const styles = StyleSheet.create({
   sub: { marginTop: 12, fontSize: 18, lineHeight: 27 },
   bottom: { marginTop: 'auto', gap: 16, paddingBottom: 20 },
   buttons: { gap: 10 },
+  legal: { fontSize: 13, lineHeight: 19.5, textAlign: 'center' },
+  legalLink: { textDecorationLine: 'underline' },
   error: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14 },
   errorText: { fontSize: 15, lineHeight: 22 },
 })

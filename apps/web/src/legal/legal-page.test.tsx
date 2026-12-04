@@ -1,0 +1,144 @@
+import { render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { LegalPage } from './legal-page'
+import { legalOperatorFromEnv } from './operator'
+
+const UNSET = { operator: null, contact: null }
+
+const text = () => document.body.textContent ?? ''
+
+describe('LegalPage — 개인정보처리방침', () => {
+  it('페이지 본문을 수집해 저장한다고 적는다 (capture §5)', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 1, name: '개인정보처리방침' })).toBeDefined()
+    expect(text()).toContain('페이지 본문을 저장해요')
+    expect(text()).toContain('로그인해야 보이는 페이지')
+  })
+
+  it('영어로도 같은 사실을 적는다', () => {
+    render(<LegalPage doc="privacy" locale="en" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeDefined()
+    expect(text()).toContain('the text of the page')
+    expect(text()).toContain('Google Gemini')
+    expect(text()).toContain('Resend')
+  })
+
+  it('보관 기간과 삭제를 문서에 정한 대로 적는다', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    // 휴지통은 자동으로 비우지 않는다 (library LIB-9).
+    expect(text()).toContain('휴지통에서 완전히 지우거나 계정을 삭제할 때까지 남아요')
+    expect(text()).not.toContain('30일')
+    // 행동 기록·문의·대기 명단은 1년 (architecture §6, mypage D-21, waitlist WAIT-12).
+    expect(text()).toMatch(/행동의 기록은 남긴 날부터 1년/)
+    expect(text()).toMatch(/문의는 받은 날부터 1년/)
+    expect(text()).toMatch(/대기 명단[^.]*받은 날부터 1년/)
+    // 계정 삭제는 바로 (account §4).
+    expect(text()).toContain('바로 지워요')
+  })
+
+  it('본문이 나가는 곳과 메일이 거치는 곳을 이름으로 적는다 (architecture §8)', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    expect(text()).toContain('Google Gemini')
+    expect(text()).toContain('Resend')
+  })
+
+  it('운영 주체와 연락처가 없으면 준비 중이라고 보인다', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    const footer = screen.getByRole('contentinfo')
+    expect(footer.textContent).toContain('운영 주체: (운영자 정보 준비 중)')
+    expect(footer.textContent).toContain('연락처: (연락처 준비 중)')
+    expect(within(footer).queryByRole('link')).toBeNull()
+  })
+
+  it('운영 주체와 연락처가 있으면 그 값을 보인다', () => {
+    render(
+      <LegalPage
+        doc="privacy"
+        locale="ko"
+        operator={{ operator: '시험 운영자', contact: 'help@example.com' }}
+      />,
+    )
+
+    const footer = screen.getByRole('contentinfo')
+    expect(footer.textContent).toContain('운영 주체: 시험 운영자')
+    expect(footer.textContent).not.toContain('준비 중')
+    expect(
+      within(footer).getByRole('link', { name: 'help@example.com' }).getAttribute('href'),
+    ).toBe('mailto:help@example.com')
+  })
+
+  it('메일 주소가 아닌 연락처는 글자로만 보인다', () => {
+    render(
+      <LegalPage doc="terms" locale="en" operator={{ operator: 'Test Op', contact: 'see site' }} />,
+    )
+
+    const footer = screen.getByRole('contentinfo')
+    expect(footer.textContent).toContain('Contact: see site')
+    expect(within(footer).queryByRole('link')).toBeNull()
+  })
+
+  it('검토를 마친 문서라고 하지 않고 초안이라고 밝힌다', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    expect(text()).toContain('초안')
+    expect(text()).toContain('시행일: 정해지면 적어요')
+  })
+})
+
+describe('LegalPage — 이용약관', () => {
+  it('약관을 보이고, 정하지 않은 것은 준비 중이라고 적는다', () => {
+    render(<LegalPage doc="terms" locale="ko" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 1, name: '이용약관' })).toBeDefined()
+    expect(
+      screen.getByRole('heading', { level: 2, name: '아직 정하지 않은 것 (준비 중)' }),
+    ).toBeDefined()
+    expect(text()).toContain('가격과 결제·환불 조건은 준비 중이에요')
+  })
+
+  it('두 문서를 오가는 링크가 있고 지금 문서를 표시한다', () => {
+    render(<LegalPage doc="terms" locale="en" operator={UNSET} />)
+
+    const nav = screen.getByRole('navigation', { name: 'Documents' })
+    const privacy = within(nav).getByRole('link', { name: 'Privacy policy' })
+    const terms = within(nav).getByRole('link', { name: 'Terms of service' })
+
+    expect(privacy.getAttribute('href')).toBe('/privacy')
+    expect(privacy.getAttribute('aria-current')).toBeNull()
+    expect(terms.getAttribute('href')).toBe('/terms')
+    expect(terms.getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('link', { name: 'Rebomi home' }).getAttribute('href')).toBe('/')
+  })
+
+  it('주소로 언어를 골랐으면 문서를 오갈 때 그 언어를 유지한다', () => {
+    render(<LegalPage doc="privacy" locale="ko" lang="ko" operator={UNSET} />)
+
+    const nav = screen.getByRole('navigation', { name: '문서' })
+    expect(within(nav).getByRole('link', { name: '이용약관' }).getAttribute('href')).toBe(
+      '/terms?lang=ko',
+    )
+  })
+})
+
+describe('legalOperatorFromEnv', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('환경변수가 없거나 비어 있으면 null이다', () => {
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_OPERATOR', '')
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_CONTACT', '   ')
+
+    expect(legalOperatorFromEnv()).toEqual({ operator: null, contact: null })
+  })
+
+  it('환경변수의 값을 앞뒤 공백을 떼고 준다', () => {
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_OPERATOR', ' 시험 운영자 ')
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_CONTACT', 'help@example.com')
+
+    expect(legalOperatorFromEnv()).toEqual({ operator: '시험 운영자', contact: 'help@example.com' })
+  })
+})
