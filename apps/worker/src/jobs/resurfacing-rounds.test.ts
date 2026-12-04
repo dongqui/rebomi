@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { ResurfacingFrequency } from '@rebomi/core'
 import { asc, createDb, eq, inArray, schema, type Db } from '@rebomi/db'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { FetchPageError, type FetchedPage } from '../fetch-page.js'
 import { startWorker, type Worker } from '../index.js'
 import { createResurfacingRoundsHandler } from './resurfacing-rounds.js'
 
@@ -192,6 +193,145 @@ describe('회차 만들기', () => {
     // 남은 둘뿐이다 — 월요일에 나간 다섯은 14일이 지나지 않았다.
     expect(tuesday).toHaveLength(2)
     expect(tuesday.filter((id) => monday.includes(id))).toEqual([])
+  })
+})
+
+describe('넣기 직전의 링크 확인 (RES-9)', () => {
+  const gone = () => new FetchPageError('permanent', 'http_status', 'gone', { status: 404 })
+  const blocked = () => new FetchPageError('permanent', 'http_status', 'blocked', { status: 403 })
+
+  /** 콘텐츠별로 정해 둔 실패를 내는 가짜 요청. 정하지 않은 주소는 살아 있다. */
+  async function fetcherFor(failures: Map<string, () => Error>) {
+    const rows = await db.drizzle
+      .select({ id: contents.id, url: contents.url })
+      .from(contents)
+      .where(inArray(contents.id, [...failures.keys()]))
+    const byUrl = new Map(rows.map((row) => [row.url, failures.get(row.id)!]))
+    const fetched: string[] = []
+    const fetchPage = (url: string): Promise<FetchedPage> => {
+      fetched.push(url)
+      const fail = byUrl.get(url)
+      return fail ? Promise.reject(fail()) : Promise.resolve({ url, html: '<html></html>' })
+    }
+    return { fetchPage, fetched }
+  }
+
+  const runWith = (
+    userId: string,
+    fetchPage: (url: string) => Promise<FetchedPage>,
+    now = MONDAY_9AM,
+  ) =>
+    createResurfacingRoundsHandler({
+      db,
+      fetchPage,
+      now: () => now,
+      log: () => {},
+      userIds: [userId],
+    })()
+
+  const contentOf = async (id: string) =>
+    (await db.drizzle.select().from(contents).where(eq(contents.id, id)))[0]!
+
+  it('사라진 링크는 회차에 넣지 않고 소멸 후보로 둔다', async () => {
+    const userId = await newUser()
+    const alive = await newContent(userId)
+    const dead = await newContent(userId)
+    const { fetchPage } = await fetcherFor(new Map([[dead, gone]]))
+
+    const result = await runWith(userId, fetchPage)
+
+    expect(result.created).toBe(1)
+    const [round] = await roundsOf(userId)
+    expect(await itemsOf(round!.id)).toEqual([alive])
+
+    const row = await contentOf(dead)
+    expect(row.linkState).toBe('ok')
+    expect(row.linkGoneSince?.toISOString()).toBe(MONDAY_9AM.toISOString())
+    expect(row.linkNextCheckAt?.toISOString()).toBe(
+      new Date(MONDAY_9AM.getTime() + DAY_MS).toISOString(),
+    )
+    expect(row.lastResurfacedAt).toBeNull()
+    expect((await contentOf(alive)).linkGoneSince).toBeNull()
+  })
+
+  it('뺀 자리는 다른 후보로 채운다', async () => {
+    const userId = await newUser()
+    const ids: string[] = []
+    for (let i = 0; i < 7; i += 1) ids.push(await newContent(userId))
+    const dead = ids.slice(0, 2)
+    const { fetchPage } = await fetcherFor(new Map(dead.map((id) => [id, gone])))
+
+    await runWith(userId, fetchPage)
+
+    const [round] = await roundsOf(userId)
+    const items = await itemsOf(round!.id)
+    expect(items).toHaveLength(5)
+    expect(items.filter((id) => dead.includes(id))).toEqual([])
+  })
+
+  it('후보가 모자라면 있는 만큼만 넣고, 모두 사라졌으면 회차를 만들지 않는다', async () => {
+    const few = await newUser()
+    const kept = await newContent(few)
+    const lost = [await newContent(few), await newContent(few)]
+    const none = await newUser()
+    const allLost = [await newContent(none), await newContent(none)]
+    const { fetchPage } = await fetcherFor(new Map([...lost, ...allLost].map((id) => [id, gone])))
+
+    await runWith(few, fetchPage)
+    const result = await runWith(none, fetchPage)
+
+    const [round] = await roundsOf(few)
+    expect(await itemsOf(round!.id)).toEqual([kept])
+    expect(result.created).toBe(0)
+    expect(await roundsOf(none)).toHaveLength(0)
+  })
+
+  it('확인하지 못한 링크는 살아 있는 것으로 보고 넣는다', async () => {
+    const userId = await newUser()
+    const contentId = await newContent(userId)
+    const { fetchPage } = await fetcherFor(new Map([[contentId, blocked]]))
+
+    await runWith(userId, fetchPage)
+
+    const [round] = await roundsOf(userId)
+    expect(await itemsOf(round!.id)).toEqual([contentId])
+    expect((await contentOf(contentId)).linkGoneSince).toBeNull()
+  })
+
+  it('서버가 가져온 적 없는 콘텐츠(저장한 쪽이 본문을 보냈다)도 확인한다', async () => {
+    const userId = await newUser()
+    const contentId = await newContent(userId, {
+      source: 'extension',
+      extractionLevel: 'full',
+      metadataStatus: 'done',
+    })
+    const { fetchPage, fetched } = await fetcherFor(new Map([[contentId, gone]]))
+
+    const result = await runWith(userId, fetchPage)
+
+    expect(fetched).toHaveLength(1)
+    expect(result.created).toBe(0)
+    expect((await contentOf(contentId)).linkGoneSince).not.toBeNull()
+  })
+
+  it('이미 소멸 후보인 콘텐츠가 또 사라져 있어도 확인 일정을 바꾸지 않는다', async () => {
+    const userId = await newUser()
+    const since = new Date(MONDAY_9AM.getTime() - 2 * DAY_MS)
+    const next = new Date(MONDAY_9AM.getTime() + DAY_MS)
+    const contentId = await newContent(userId, {
+      linkGoneSince: since,
+      linkGoneChecks: 1,
+      linkNextCheckAt: next,
+    })
+    const { fetchPage } = await fetcherFor(new Map([[contentId, gone]]))
+
+    const result = await runWith(userId, fetchPage)
+
+    expect(result.created).toBe(0)
+    const row = await contentOf(contentId)
+    expect(row.linkGoneSince?.toISOString()).toBe(since.toISOString())
+    expect(row.linkGoneChecks).toBe(1)
+    expect(row.linkNextCheckAt?.toISOString()).toBe(next.toISOString())
   })
 })
 

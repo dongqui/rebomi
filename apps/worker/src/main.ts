@@ -73,7 +73,9 @@ const worker = await startWorker({
       log,
     }),
   },
-  resurfacingRounds: { handler: createResurfacingRoundsHandler({ db, log }) },
+  resurfacingRounds: {
+    handler: createResurfacingRoundsHandler({ db, fetchPage: fetchPublicPage, log }),
+  },
 })
 
 async function shutdown(signal: string): Promise<void> {
