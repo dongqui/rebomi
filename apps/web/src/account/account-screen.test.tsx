@@ -393,6 +393,23 @@ describe('마이페이지', () => {
     expect(screen.getByRole('link', { name: '문의하기' }).getAttribute('href')).toBe('/app/contact')
   })
 
+  it('재노출 묶음에 재노출 설정으로 가는 줄이 있다 — 계정 정보를 불러오지 못했을 때도 있다', async () => {
+    const first = server(account()).open()
+    await shownName()
+
+    expect(screen.getByRole('heading', { level: 2, name: '재노출' })).toBeDefined()
+    expect(screen.getByRole('link', { name: '재노출 설정' }).getAttribute('href')).toBe(
+      '/app/resurfacing',
+    )
+
+    first.unmount()
+    server(account(), { me: () => ({ status: 500, body: errorBody('INTERNAL') }) }).open()
+    await screen.findByRole('alert')
+    expect(screen.getByRole('link', { name: '재노출 설정' }).getAttribute('href')).toBe(
+      '/app/resurfacing',
+    )
+  })
+
   it('계정 정보를 불러오지 못했을 때도 문의하기로 갈 수 있다', async () => {
     server(account(), { me: () => ({ status: 500, body: errorBody('INTERNAL') }) }).open()
 

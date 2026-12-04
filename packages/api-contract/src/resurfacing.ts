@@ -38,11 +38,14 @@ export const timezoneSchema = z
  *   폴더를 포함시키기 전까지 재노출되지 않는다.
  * - `timezone` 은 기기가 알려 준 시간대다. 회차는 그 시간대의 오전 8시에 만들어진다. 아직
  *   알려 준 적이 없으면 null이고, 그동안 서버는 한국 시간으로 본다.
+ * - `emailEnabled` 는 회차를 이메일로도 받겠다는 동의다 (RES-8). 켠 적이 없으면 false다.
+ *   재노출을 끄면(`frequency: 'off'`) 이 값이 켜져 있어도 메일은 가지 않는다 — 값은 그대로 남는다.
  */
 export const resurfacingSettingsSchema = z.object({
   frequency: resurfacingFrequencySchema,
   includedFolders: z.array(z.string()),
   timezone: z.string().nullable(),
+  emailEnabled: z.boolean(),
 })
 export type ResurfacingSettings = z.infer<typeof resurfacingSettingsSchema>
 
@@ -60,12 +63,14 @@ export const updateResurfacingSettingsRequestSchema = z
       .max(RESURFACING_INCLUDED_FOLDERS_MAX)
       .optional(),
     timezone: timezoneSchema.optional(),
+    emailEnabled: z.boolean().optional(),
   })
   .refine(
     (value) =>
       value.frequency !== undefined ||
       value.includedFolders !== undefined ||
-      value.timezone !== undefined,
+      value.timezone !== undefined ||
+      value.emailEnabled !== undefined,
     { message: '바꿀 항목이 없습니다' },
   )
 export type UpdateResurfacingSettingsRequest = z.infer<

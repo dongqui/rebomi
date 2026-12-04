@@ -10,7 +10,7 @@ import {
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSession } from '@/auth/session'
-import { CONTACT_PATH, IMPORT_PATH } from '@/shell/app-shell'
+import { CONTACT_PATH, IMPORT_PATH, RESURFACING_SETTINGS_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
 import type { AppCopy } from '@/shell/copy'
 import { THEMES, useTheme } from '@/theme/theme'
@@ -99,7 +99,8 @@ const cardClass = 'overflow-hidden rounded-[20px] border border-line bg-surface'
  * 디자인에 있지만 아직 없는 것: 구독 카드의 설명 줄과 버튼(결제), 고객센터 묶음의 약관·개인정보
  * 처리방침 줄, 로그인 수단 표기. 계정 삭제는 디자인대로 로그아웃 옆의 조용한 붉은 글자 버튼이고,
  * 확인 대화상자에 계정 이메일 입력이 더 있다 (account.md ACC-5). 고객센터 묶음에는 문의하기 줄만 있다 (MY-6). 디자인에 없지만 있는 것: "화면" 묶음(테마) — 설정 자리의 메뉴에서 옮겼다. "내 데이터" 묶음(북마크
- * 가져오기로 가는 줄, 데이터 내보내기 — account.md ACC-4)도 디자인에 없다.
+ * 가져오기로 가는 줄, 데이터 내보내기 — account.md ACC-4)도 디자인에 없다. "재노출" 묶음의 재노출 설정 줄도 디자인(RebomiAccount)에는 없다 —
+ * 재노출 설정(RebomiSettings)이 마이페이지에서 들어온다고 적어 둔 것을 따랐다.
  */
 export function AccountScreen({ client }: { client: Client }) {
   const copy = useCopy()
@@ -181,6 +182,14 @@ export function AccountScreen({ client }: { client: Client }) {
         </>
       )}
 
+      <Section title={copy.account.resurfacing}>
+        {() => (
+          <div className={cardClass}>
+            <LinkRow href={RESURFACING_SETTINGS_PATH} label={copy.account.resurfacingSettings} />
+          </div>
+        )}
+      </Section>
+
       <Section title={copy.account.appearance}>{(id) => <ThemeCard labelledBy={id} />}</Section>
 
       <Section title={copy.account.data}>{() => <DataCard client={client} />}</Section>
@@ -188,26 +197,7 @@ export function AccountScreen({ client }: { client: Client }) {
       <Section title={copy.account.support}>
         {() => (
           <div className={cardClass}>
-            <Link
-              href={CONTACT_PATH}
-              className="flex min-h-16 items-center justify-between gap-3 px-5 py-2 text-strong transition-[background-color] duration-[120ms] hover:bg-fill"
-            >
-              <span>{copy.account.contact}</span>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className="flex-none text-muted"
-              >
-                <path d="M9 6l6 6-6 6" />
-              </svg>
-            </Link>
+            <LinkRow href={CONTACT_PATH} label={copy.account.contact} />
           </div>
         )}
       </Section>
@@ -227,6 +217,32 @@ export function AccountScreen({ client }: { client: Client }) {
         {load.status === 'ready' && <DeleteAccount client={client} email={load.account.email} />}
       </div>
     </div>
+  )
+}
+
+/** 다른 화면으로 가는 줄 (문의하기, 재노출 설정). */
+function LinkRow({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="flex min-h-16 items-center justify-between gap-3 px-5 py-2 text-strong transition-[background-color] duration-[120ms] hover:bg-fill"
+    >
+      <span>{label}</span>
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="flex-none text-muted"
+      >
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </Link>
   )
 }
 

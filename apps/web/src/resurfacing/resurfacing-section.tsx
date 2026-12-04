@@ -1,7 +1,9 @@
 'use client'
 
 import type { ResurfacingCard } from '@rebomi/api-contract'
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import { RESURFACING_SETTINGS_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
 import { Button, IconButton } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
@@ -333,16 +335,23 @@ function Deck({
  * - 회차가 없으면 안내를, 모두 처리했거나 끝까지 넘겼으면 마쳤다는 화면을 보인다.
  * - 피드를 받지 못한 것을 회차가 없는 것처럼 보이게 하지 않는다.
  *
- * 디자인의 "목록으로 보기"·"재노출 설정"·"보관함 보기"·"가져온 폴더 고르기"는 그 화면들이
- * 생길 때 붙인다.
+ * 머리의 "재노출 설정"은 설정 화면으로 간다 (RES-6). 회차를 처음 보는 브라우저에서는 카드 위에
+ * 메일로도 받을지 한 번 권한다 (§5 이메일, `use-mail-ask.ts`) — 이 권유는 디자인에 없다.
+ *
+ * 디자인의 "목록으로 보기"·"보관함 보기"·"가져온 폴더 고르기"는 그 화면들이 생길 때 붙인다.
  */
 export function ResurfacingSection({ now }: { now: Date }) {
   const copy = useCopy()
   const t = copy.resurfacing
   const resurfacing = useResurfacingContext()
-  const { load, round, cards, index, current, tally } = resurfacing
+  const { load, round, cards, index, current, tally, mailAsk } = resurfacing
   const [detail, setDetail] = useState<ResurfacingCard | null>(null)
   const [deleting, setDeleting] = useState<ResurfacingCard | null>(null)
+
+  // 홈이 뜰 때마다, 그리고 회차를 받았을 때 메일 수신을 권할지 다시 본다.
+  const hasRound = load.kind === 'ready' && round !== null
+  const checkMailAsk = mailAsk.check
+  useEffect(() => checkMailAsk(hasRound), [checkMailAsk, hasRound])
 
   const doneRows = (
     [
@@ -367,7 +376,39 @@ export function ResurfacingSection({ now }: { now: Date }) {
             {index + 1} / {cards.length}
           </span>
         )}
+        <Link
+          href={RESURFACING_SETTINGS_PATH}
+          className="ml-auto flex-none text-sm text-link hover:underline"
+        >
+          {t.settings}
+        </Link>
       </div>
+
+      {mailAsk.visible && (
+        <div
+          role="group"
+          aria-labelledby="resurfacing-mail-ask"
+          className="mb-5 rounded-3xl border border-line bg-surface p-5"
+        >
+          <h2 id="resurfacing-mail-ask" className="text-[17px] font-semibold text-strong">
+            {t.mailAskTitle}
+          </h2>
+          <p className="mt-1 text-[15px] text-sub">{t.mailAskDesc}</p>
+          <div className="mt-3.5 flex flex-wrap gap-2">
+            <Button
+              size="M"
+              disabled={mailAsk.busy}
+              aria-busy={mailAsk.busy}
+              onClick={mailAsk.accept}
+            >
+              {t.mailAskAccept}
+            </Button>
+            <Button variant="weak" size="M" disabled={mailAsk.busy} onClick={mailAsk.dismiss}>
+              {t.mailAskDismiss}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {load.kind === 'loading' && (
         <p role="status" className="rounded-3xl bg-surface p-8 text-sub">

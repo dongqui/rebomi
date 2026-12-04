@@ -1,4 +1,4 @@
-import type { ExtractionLevel, PlanName } from '@rebomi/api-contract'
+import type { ExtractionLevel, PlanName, ResurfacingFrequency } from '@rebomi/api-contract'
 
 /**
  * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈·검색과 탭은 RebomiMobile, 마이페이지는 RebomiAccount, 문의 폼은 RebomiContact, 보관함은 RebomiLibrary의 것이다.
@@ -52,6 +52,9 @@ const ko = {
     // 디자인에는 '무료'만 있다. 나머지는 mypage.md MY-5의 이름이다.
     supportTitle: '고객센터',
     contact: '문의하기',
+    // 디자인(RebomiAccount)에 없는 묶음이다. 재노출 설정(RebomiSettings)으로 들어가는 줄이다.
+    resurfacingTitle: '재노출',
+    resurfacingSettings: '재노출 설정',
     plans: { free: '무료', trial: '체험', paid: '유료' } as Record<PlanName, string>,
     // 계정 삭제와 그 확인 (디자인 RebomiAccount, account.md ACC-5).
     deleteAccount: '계정 삭제',
@@ -62,6 +65,34 @@ const ko = {
     deleteConfirm: '삭제하기',
     deleteFailed: '계정을 삭제하지 못했어요. 다시 시도해 주세요.',
     deleteMismatch: '계정의 이메일과 달라요. 다시 확인해 주세요.',
+  },
+  // 재노출 설정 (디자인 RebomiSettings의 앱 화면). 웹(`copy.ts` 의 `settings`)과 같은 말이다.
+  settings: {
+    title: '재노출 설정',
+    sub: '저장한 것을 얼마나 자주 다시 보여드릴지 정해 주세요.',
+    // 아래 둘은 디자인에 없는 문구다.
+    loadFailed: '재노출 설정을 불러오지 못했어요. 다시 시도해 주세요.',
+    saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
+    freqTitle: '얼마나 자주',
+    frequencies: {
+      off: { label: '끄기', desc: '다시 보여드리지 않아요.' },
+      weekly: { label: '주 1회', desc: '월요일' },
+      thrice_weekly: { label: '주 3회', desc: '월 · 수 · 금요일' },
+      daily: { label: '매일', desc: '매일 아침' },
+    } as Record<ResurfacingFrequency, { label: string; desc: string }>,
+    freqNote: '한 번에 5개까지, 오전 8시에 골라 드려요.',
+    foldTitle: '가져온 북마크',
+    foldNote:
+      '가져온 북마크는 폴더를 고르기 전까지 다시 보여드리지 않아요. 직접 저장한 것은 늘 포함돼요.',
+    /** 폴더의 콘텐츠 수. `grouped` 는 세 자리마다 쉼표를 넣은 수다. 영어는 하나일 때가 다르다. */
+    folderCount: (grouped: string) => `${grouped}개`,
+    folderCountOne: '1개',
+    alertTitle: '알림',
+    mail: '메일로도 받기',
+    // 디자인은 "…com으로"다. 주소의 끝 글자에 따라 조사가 달라져 "주소로"로 적었다.
+    mailDesc: (email: string | null) =>
+      email ? `같은 날 ${email} 주소로 보내 드려요.` : '같은 날 계정 이메일로 보내 드려요.',
+    alertOff: '재노출을 켜면 알림을 받을 수 있어요.',
   },
   // 문의 폼 (디자인 RebomiContact의 앱 화면, mypage.md MY-6).
   contact: {
@@ -144,6 +175,15 @@ const ko = {
     msgStop: '홈에 다시 보여드리지 않을게요',
     actionFailed: '처리하지 못했어요. 다시 시도해 주세요.',
     restored: '휴지통에서 되살렸어요. 최근 저장에서 볼 수 있어요.',
+    // 회차를 처음 볼 때 한 번 권하는 메일 수신 (resurfacing.md §5 이메일). 디자인에 없는 문구다.
+    mailAskTitle: '메일로도 받아 보시겠어요?',
+    mailAskDesc:
+      '다시 보여드리는 날 아침에 계정 이메일로도 보내 드려요. 재노출 설정에서 언제든 끌 수 있어요.',
+    mailAskAccept: '메일로 받기',
+    mailAskDismiss: '괜찮아요',
+    mailAskDone: '이제 메일로도 보내 드려요',
+    mailAskDoneDesc: '재노출 설정에서 언제든 끌 수 있어요.',
+    mailAskFailed: '저장하지 못했어요. 다시 시도해 주세요.',
     dSavedOn: '저장한 날',
     dSource: '출처',
     dBody: '본문',
@@ -317,6 +357,8 @@ const en: Strings = {
     subTitle: 'Subscription',
     supportTitle: 'Support',
     contact: 'Contact us',
+    resurfacingTitle: 'Resurfacing',
+    resurfacingSettings: 'Resurfacing settings',
     plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
     deleteAccount: 'Delete account',
     deleteTitle: 'Delete your account?',
@@ -326,6 +368,30 @@ const en: Strings = {
     deleteConfirm: 'Delete account',
     deleteFailed: 'We couldn’t delete your account. Please try again.',
     deleteMismatch: 'That doesn’t match your account email. Please check it.',
+  },
+  settings: {
+    title: 'Resurfacing settings',
+    sub: 'Choose how often Rebomi brings back things you saved.',
+    loadFailed: 'We couldn’t load your resurfacing settings. Please try again.',
+    saveFailed: 'We couldn’t save that. Please try again.',
+    freqTitle: 'How often',
+    frequencies: {
+      off: { label: 'Off', desc: 'Nothing is brought back.' },
+      weekly: { label: 'Once a week', desc: 'Mondays' },
+      thrice_weekly: { label: '3 times a week', desc: 'Mondays, Wednesdays and Fridays' },
+      daily: { label: 'Every day', desc: 'Every morning' },
+    },
+    freqNote: 'Up to 5 items each time, picked at 8 a.m.',
+    foldTitle: 'Imported bookmarks',
+    foldNote:
+      'Imported bookmarks stay out unless you choose their folder. Things you save yourself are always included.',
+    folderCount: (grouped) => `${grouped} items`,
+    folderCountOne: '1 item',
+    alertTitle: 'Alerts',
+    mail: 'Get them by email too',
+    mailDesc: (email) =>
+      email ? `Sent to ${email} on the same days.` : 'Sent to your account email on the same days.',
+    alertOff: 'Turn resurfacing on to get alerts.',
   },
   contact: {
     title: 'Contact us',
@@ -405,6 +471,14 @@ const en: Strings = {
     msgStop: 'We won’t show it on home again',
     actionFailed: 'That didn’t go through. Please try again.',
     restored: 'Restored from the trash. You’ll find it in Recently saved.',
+    mailAskTitle: 'Get these by email too?',
+    mailAskDesc:
+      'We’ll also email them to your account address on the same mornings. You can turn it off anytime in resurfacing settings.',
+    mailAskAccept: 'Email me',
+    mailAskDismiss: 'No thanks',
+    mailAskDone: 'We’ll email them too from now on',
+    mailAskDoneDesc: 'You can turn it off anytime in resurfacing settings.',
+    mailAskFailed: 'We couldn’t save that. Please try again.',
     dSavedOn: 'Saved on',
     dSource: 'Source',
     dBody: 'Page text',

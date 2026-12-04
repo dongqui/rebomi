@@ -45,7 +45,11 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
 
   async function readSettings(userId: string): Promise<ResurfacingSettings | undefined> {
     const [user] = await db.drizzle
-      .select({ frequency: users.resurfacingFrequency, timezone: users.timezone })
+      .select({
+        frequency: users.resurfacingFrequency,
+        timezone: users.timezone,
+        emailEnabled: users.resurfacingEmailEnabled,
+      })
       .from(users)
       .where(eq(users.id, userId))
     if (!user) return undefined
@@ -60,10 +64,11 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
       frequency: user.frequency,
       includedFolders: folders.map((row) => row.folder),
       timezone: user.timezone,
+      emailEnabled: user.emailEnabled,
     }
   }
 
-  /** `GET /resurfacing/settings` — 빈도, 포함한 가져온 폴더, 시간대. */
+  /** `GET /resurfacing/settings` — 빈도, 포함한 가져온 폴더, 시간대, 이메일 수신 여부. */
   app.get('/resurfacing/settings', settingsRoute, async (request, reply) => {
     const settings = await readSettings(request.userId)
     if (!settings) return reply.status(401).send(gone())
@@ -78,6 +83,8 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
    *   (`contents.resurfacing_included`)도 함께 맞춘다 — 콘텐츠별로 직접 정한 것은 건드리지
    *   않는다 (resurfacing.md §5 우선순위 ②가 ③보다 먼저다).
    * - `timezone`: 기기가 알려 준 시간대. 앱을 열 때마다 보내도 된다.
+   * - `emailEnabled`: 회차를 이메일로도 받는다 (RES-8). 기본은 꺼짐이다. 빈도와 따로 남는다 —
+   *   재노출을 꺼도 이 값은 지우지 않는다. 메일을 보내는 것은 워커다.
    */
   app.put('/resurfacing/settings', settingsRoute, async (request, reply) => {
     const patch = updateResurfacingSettingsRequestSchema.parse(request.body)
@@ -92,12 +99,19 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
         .for('update')
       if (!user) return undefined
 
-      if (patch.frequency !== undefined || patch.timezone !== undefined) {
+      if (
+        patch.frequency !== undefined ||
+        patch.timezone !== undefined ||
+        patch.emailEnabled !== undefined
+      ) {
         await tx.drizzle
           .update(users)
           .set({
             ...(patch.frequency !== undefined ? { resurfacingFrequency: patch.frequency } : {}),
             ...(patch.timezone !== undefined ? { timezone: patch.timezone } : {}),
+            ...(patch.emailEnabled !== undefined
+              ? { resurfacingEmailEnabled: patch.emailEnabled }
+              : {}),
           })
           .where(eq(users.id, userId))
       }
