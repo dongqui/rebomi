@@ -46,12 +46,15 @@ export {
   SUMMARY_POINTS_MAX,
   SUMMARY_POINTS_MIN,
   SUMMARY_POINTS_MIN_CHARS,
+  VIDEO_SUMMARY_FPS,
+  VIDEO_SUMMARY_MAX_SECONDS,
   normalizeSummaryPoints,
   summaryInputOf,
   wantsSummaryPoints,
   type Locale,
 } from './summary.js'
 export { domainOf, normalizeUrl } from './url.js'
+export { youtubeVideoIdOf, youtubeWatchUrlOf } from './youtube.js'
 export {
   RESURFACING_CONFIRM_QUIET_DAYS,
   RESURFACING_MAX_PER_DOMAIN,

@@ -22,6 +22,16 @@ export const SUMMARY_POINTS_MIN_CHARS = 1_500
 export const SUMMARY_POINTS_MIN = 3
 export const SUMMARY_POINTS_MAX = 5
 
+/**
+ * 영상 요약 한 건의 비용 상한 (summary.md SUM-8). 긴 영상도 앞에서 이만큼만 읽는다.
+ *
+ * 실제 호출로 잰 값(2026-12-04, `gemini-3.5-flash-lite`, 낮은 해상도): 초당 1프레임이면
+ * 초당 약 90토큰, 5초에 1프레임이면 초당 약 38토큰이다. 15분이면 입력이 약 3.5만 토큰,
+ * 한 건에 1센트 남짓이다. 요약에는 말소리가 대부분이라 프레임을 줄여도 잃는 것이 적다.
+ */
+export const VIDEO_SUMMARY_MAX_SECONDS = 900
+export const VIDEO_SUMMARY_FPS = 0.2
+
 /** 요약에 넣을 글. 상한을 넘으면 앞에서부터 자른다. */
 export function summaryInputOf(text: string): string {
   const trimmed = text.trim()

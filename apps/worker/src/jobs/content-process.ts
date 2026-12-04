@@ -1,4 +1,4 @@
-import { nextLinkWatch, type ContentProcessPayload } from '@rebomi/core'
+import { nextLinkWatch, youtubeVideoIdOf, type ContentProcessPayload } from '@rebomi/core'
 import { and, eq, isNull, schema, sql, type Db } from '@rebomi/db'
 import { extractPage, type ExtractedPage } from '../extract.js'
 import { FetchPageError, type FetchedPage } from '../fetch-page.js'
@@ -45,6 +45,7 @@ export type ContentProcessHandler = (
  * | 본문 추출됨 | full | done | 그대로(pending) |
  * | 본문 없음 | 그대로 | done | no_content |
  * | 영구 오류·재시도 소진 | 그대로 | failed | no_content |
+ * | YouTube 영상 — 제목·설명·이미지만 가져온다 | 그대로 | done, 못 가져오면 failed | 그대로(pending). 페이지가 사라졌으면 no_content |
  *
  * 일시 오류는 던져서 pg-boss가 다시 시도하게 한다. 마지막 시도에서는 던지지 않고
  * 실패를 기록한다 — 콘텐츠는 지우지 않는다.
@@ -54,6 +55,10 @@ export type ContentProcessHandler = (
  *
  * 처리가 끝났을 때 글(본문·공유 텍스트)이 있으면 요약 잡을 넣는다. 처리는 끝났는데 요약
  * 잡을 넣지 못한 경우(다시 온 잡)에도 넣는다 — 요약 잡은 이미 끝난 요약을 건너뛴다.
+ *
+ * YouTube 영상은 글이 없어도 요약 잡을 넣는다 — 요약 잡이 영상 주소로 요약한다
+ * (summary.md SUM-8). 서버가 뽑은 YouTube 페이지의 글은 영상의 내용이 아니므로 본문으로
+ * 저장하지 않는다. 페이지를 가져오지 못해도 사라진 것이 아니면 요약은 해 본다.
  */
 export function createContentProcessHandler(deps: ContentProcessDeps): ContentProcessHandler {
   const { db, fetchPage, log } = deps
@@ -70,13 +75,15 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
    */
   const noContentUnlessText = sql`case when ${contents.summaryStatus} = 'pending' and ${contents.extractionLevel} = 'metadata_only' then 'no_content' else ${contents.summaryStatus} end`
 
-  async function markFailed(contentId: string): Promise<void> {
+  /** `keepSummary` 는 글이 없어도 요약할 수 있는 콘텐츠(YouTube 영상)라는 뜻이다. */
+  async function markFailed(contentId: string, keepSummary = false): Promise<void> {
     await db.drizzle
       .update(contents)
-      .set({
-        metadataStatus: 'failed',
-        summaryStatus: noContentUnlessText,
-      })
+      .set(
+        keepSummary
+          ? { metadataStatus: 'failed' }
+          : { metadataStatus: 'failed', summaryStatus: noContentUnlessText },
+      )
       .where(pending(contentId))
   }
 
@@ -115,14 +122,16 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
 
   /**
    * `keepText` 는 저장한 쪽이 보낸 공유 텍스트가 있다는 뜻이다. 그때는 제목·설명·이미지만
-   * 채우고 글과 추출 수준은 그대로 둔다.
+   * 채우고 글과 추출 수준은 그대로 둔다. `video` 도 글과 추출 수준을 그대로 두고, 글이
+   * 없어도 요약 상태를 "본문 없음"으로 바꾸지 않는다.
    */
   async function markDone(
     contentId: string,
     page: ExtractedPage,
     keepText: boolean,
+    video: boolean,
   ): Promise<void> {
-    const bodyText = keepText ? null : page.bodyText
+    const bodyText = keepText || video ? null : page.bodyText
 
     await db.transaction(async (tx) => {
       const base = {
@@ -137,10 +146,9 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
         .update(contents)
         .set(
           bodyText === null
-            ? {
-                ...base,
-                summaryStatus: noContentUnlessText,
-              }
+            ? video
+              ? base
+              : { ...base, summaryStatus: noContentUnlessText }
             : { ...base, extractionLevel: 'full' as const },
         )
         .where(pending(contentId))
@@ -182,14 +190,18 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
       .from(contents)
       .where(eq(contents.id, contentId))
 
+    const video = content !== undefined && youtubeVideoIdOf(content.url) !== null
+
     // 처리 전에 지워졌거나(휴지통 영구 삭제, 탈퇴) 이미 끝난 잡이다. 할 일이 없다.
     if (!content || content.metadataStatus !== 'pending') {
       // 처리는 끝났는데 요약이 아직이면, 지난 시도가 요약 잡을 넣지 못했을 수 있다.
       if (
         content &&
-        content.metadataStatus === 'done' &&
+        content.metadataStatus !== 'pending' &&
         content.summaryStatus === 'pending' &&
-        content.extractionLevel !== 'metadata_only'
+        (video
+          ? true
+          : content.metadataStatus === 'done' && content.extractionLevel !== 'metadata_only')
       ) {
         await enqueueSummary(contentId)
       }
@@ -225,16 +237,21 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
         throw error
       }
 
-      await markFailed(contentId)
-      if (probeResultOfFailure(error) === 'gone') await startLinkWatch(contentId)
+      // 사라진 페이지의 영상은 모델도 읽지 못한다. 그 밖의 실패(차단, 시간 초과)는 영상과
+      // 무관할 수 있어 요약은 해 본다.
+      const gone = probeResultOfFailure(error) === 'gone'
+      const summarize = video && !gone
+      await markFailed(contentId, summarize)
+      if (gone) await startLinkWatch(contentId)
+      if (summarize) await enqueueSummary(contentId)
       log('worker: content-process failed', context)
       return
     }
 
     const extracted = extractPage(page.html, page.url)
-    await markDone(contentId, extracted, keepText)
-    const hasBody = keepText || extracted.bodyText !== null
-    if (hasBody) await enqueueSummary(contentId)
-    log('worker: content-process done', { contentId, hasBody })
+    await markDone(contentId, extracted, keepText, video)
+    const hasBody = keepText || (!video && extracted.bodyText !== null)
+    if (hasBody || video) await enqueueSummary(contentId)
+    log('worker: content-process done', { contentId, hasBody, video })
   }
 }

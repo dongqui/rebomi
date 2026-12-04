@@ -1,11 +1,15 @@
 import {
   AI_LIMITS,
   DEFAULT_LOCALE,
+  VIDEO_SUMMARY_FPS,
+  VIDEO_SUMMARY_MAX_SECONDS,
   aiUsagePeriod,
   normalizeSummaryPoints,
   planAt,
   summaryInputOf,
   wantsSummaryPoints,
+  youtubeVideoIdOf,
+  youtubeWatchUrlOf,
   type ContentSummarizePayload,
 } from '@rebomi/core'
 import { and, eq, gt, lt, schema, sql, type Db } from '@rebomi/db'
@@ -13,6 +17,9 @@ import { SummarizerError, type Summarizer } from '../summarizer/types.js'
 import type { Attempt } from './content-process.js'
 
 const { aiUsage, contents, contentBodies, llmCalls, users } = schema
+
+/** 영상 요약에 참고로 넘기는 설명의 상한(글자 수). 설명란은 링크와 홍보 문구로 길어지곤 한다. */
+const VIDEO_DESCRIPTION_MAX_CHARS = 1_000
 
 export type ContentSummarizeDeps = {
   db: Db
@@ -30,7 +37,7 @@ export type ContentSummarizeHandler = (
 ) => Promise<void>
 
 /**
- * 글이 있는 콘텐츠의 요약을 만든다 (summary.md SUM-1, SUM-2, SUM-6, SUM-7).
+ * 글이 있는 콘텐츠와 YouTube 영상의 요약을 만든다 (summary.md SUM-1, SUM-2, SUM-6~SUM-8).
  *
  * 요약 상태(`summary_status`)의 `pending` 에서 나가는 전이는 여기와 콘텐츠 처리 잡뿐이다.
  *
@@ -38,14 +45,20 @@ export type ContentSummarizeHandler = (
  * | --- | --- | --- |
  * | 이미 끝남(`pending` 이 아님) · 지워짐 | 없음 | 그대로 |
  * | 링크 소멸 | 없음 | no_content |
- * | 글이 없음 | 없음 | no_content |
+ * | 글이 없음 (YouTube 영상이 아님) | 없음 | no_content |
  * | 무료 요금제 | 없음 | plan_required |
  * | 체험·유료인데 한도를 다 씀 | 없음 | limit_waiting |
  * | 요약됨 | 1회 | done |
+ * | 모델이 영상을 읽지 못함 (비공개·삭제) | 1회 | no_content |
  * | 다시 해도 같은 오류 · 재시도 소진 | — | failed |
  *
  * 일시 오류는 던져서 pg-boss가 다시 시도하게 한다. 마지막 시도에서는 던지지 않고 실패를 기록한다.
  * 글은 상한까지만 넣고(SUM-6), 짧은 글에는 핵심 포인트를 만들지 않는다(SUM-7).
+ *
+ * **YouTube 영상 (SUM-8):** 글이 아니라 영상 주소를 모델에 넘긴다. 저장한 쪽이 보낸 글이
+ * 있어도 그렇다 — YouTube 페이지의 글은 댓글과 추천 목록이지 영상의 내용이 아니다. 긴 영상은
+ * 앞에서 `VIDEO_SUMMARY_MAX_SECONDS` 까지만 읽는다. 모델이 영상을 읽지 못하면 실패가 아니라
+ * "본문 없음"이다 — 콘텐츠는 제목·설명으로 남고 AI 처리 한도도 쓰지 않는다.
  *
  * **요금제 집행 (billing.md BILL-3):** 호출 직전에 요금제를 정한다. 무료는 부르지 않는다.
  * 체험·유료는 그 집계 기간의 AI 처리 수를 먼저 하나 올리고(한도 미만일 때만 — 한 문장이라
@@ -107,7 +120,9 @@ export function createContentSummarizeHandler(deps: ContentSummarizeDeps): Conte
     const [content] = await db.drizzle
       .select({
         userId: contents.userId,
+        url: contents.url,
         title: contents.title,
+        description: contents.description,
         linkState: contents.linkState,
         summaryStatus: contents.summaryStatus,
         text: contentBodies.text,
@@ -132,15 +147,16 @@ export function createContentSummarizeHandler(deps: ContentSummarizeDeps): Conte
       return
     }
 
+    const videoId = youtubeVideoIdOf(content.url)
     const text = content.text ?? ''
     const input = summaryInputOf(text)
-    if (input === '') {
+    if (videoId === null && input === '') {
       await mark(contentId, 'no_content')
       log('worker: content-summarize skipped', { contentId, reason: 'no_text' })
       return
     }
 
-    // 요금제 집행. 글이 없거나 링크가 죽은 콘텐츠는 위에서 이미 걸러져 한도를 쓰지 않는다.
+    // 요금제 집행. 요약할 것이 없거나 링크가 죽은 콘텐츠는 위에서 이미 걸러져 한도를 쓰지 않는다.
     const at = now()
     const plan = planAt(content, at)
     const period = aiUsagePeriod(plan, at)
@@ -159,18 +175,34 @@ export function createContentSummarizeHandler(deps: ContentSummarizeDeps): Conte
 
     let result
     try {
-      result = await summarizer.summarize({
-        title: content.title,
-        text: input,
-        language,
-        withPoints: wantsSummaryPoints(text),
-      })
+      result =
+        videoId === null
+          ? await summarizer.summarize({
+              title: content.title,
+              text: input,
+              language,
+              withPoints: wantsSummaryPoints(text),
+            })
+          : await summarizer.summarizeVideo({
+              url: youtubeWatchUrlOf(videoId),
+              title: content.title,
+              description: content.description?.slice(0, VIDEO_DESCRIPTION_MAX_CHARS) ?? null,
+              language,
+              maxSeconds: VIDEO_SUMMARY_MAX_SECONDS,
+              fps: VIDEO_SUMMARY_FPS,
+            })
     } catch (error) {
       // 요약을 만들지 못했다 — 한도에서 빼지 않는다.
       await release(content.userId, period)
       if (!(error instanceof SummarizerError)) throw error
 
       const context = { contentId, reason: error.reason, retryCount: attempt.retryCount }
+      // 모델이 영상을 읽지 못했다. 저장은 그대로이고 제목·설명으로 남는다 (SUM-8).
+      if (error.kind === 'unreadable') {
+        await mark(contentId, 'no_content')
+        log('worker: content-summarize unreadable', context)
+        return
+      }
       if (error.kind === 'transient' && !attempt.isLast) {
         log('worker: content-summarize will retry', context)
         throw error
@@ -207,6 +239,7 @@ export function createContentSummarizeHandler(deps: ContentSummarizeDeps): Conte
     log('worker: content-summarize done', {
       contentId,
       language,
+      video: videoId !== null,
       inputTokens: result.inputTokens,
       outputTokens: result.outputTokens,
       costMicroUsd: result.costMicroUsd,
