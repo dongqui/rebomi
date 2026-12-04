@@ -15,6 +15,12 @@ const commaList = z
       .filter(Boolean),
   )
 
+/** 없어도 되는 값. `.env` 의 빈 값(`KEY=`)도 없는 것으로 본다. */
+const optionalText = z
+  .string()
+  .optional()
+  .transform((value) => value?.trim() || undefined)
+
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
   PORT: z.coerce.number().int().positive().default(3001),
@@ -30,6 +36,15 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  /**
+   * 메일 발송(Resend). 셋 중 하나라도 비어 있으면 서버는 뜨지만 문의를 저장만 하고 메일로
+   * 보내지 않는다.
+   */
+  RESEND_API_KEY: optionalText,
+  /** 보내는 주소. Resend에서 인증한 도메인의 주소다. */
+  MAIL_FROM: optionalText,
+  /** 문의를 받는 운영자의 주소. */
+  INQUIRY_MAIL_TO: optionalText,
 })
 
 export type Env = z.infer<typeof schema>

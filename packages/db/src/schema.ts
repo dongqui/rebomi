@@ -551,3 +551,33 @@ export const resurfacingRoundItems = pgTable(
     index('resurfacing_round_items_content_id_idx').on(table.contentId),
   ],
 )
+
+/** 문의를 보낸 클라이언트. 같은 목록이 `@rebomi/api-contract` 의 `inquiryClientSchema` 에 있다. */
+export const INQUIRY_CLIENTS = ['web', 'ios', 'android'] as const
+
+/**
+ * 사용자가 보낸 문의 (mypage.md MY-6). 접수할 때 한 행이고 고치지 않는다. 운영자에게는
+ * 메일로도 가지만, 메일이 실패해도 여기에는 남는다.
+ *
+ * 계정을 삭제하면 함께 지워진다(cascade). 받은 지 1년이 지난 행은 지운다 (mypage.md §5,
+ * D-21) — `created_at` 인덱스는 그 정리를 위한 것이다.
+ */
+export const inquiries = pgTable(
+  'inquiries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 문의 내용. 앞뒤 공백을 뗀 1~2000자다. */
+    message: text('message').notNull(),
+    client: text('client', { enum: INQUIRY_CLIENTS }).notNull(),
+    /** 클라이언트가 알려 준 앱 버전. 보내지 않았으면 null이다. */
+    appVersion: text('app_version'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('inquiries_created_at_idx').on(table.createdAt),
+    check('inquiries_client_check', oneOf(table.client, INQUIRY_CLIENTS)),
+  ],
+)

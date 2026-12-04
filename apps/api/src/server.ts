@@ -4,6 +4,7 @@ import type { AuthDeps } from './auth.js'
 import { appleVerifier, googleVerifier } from './auth/providers.js'
 import { loadEnv } from './env.js'
 import { startJobQueue } from './jobs.js'
+import { createResendSender } from './mail/resend.js'
 
 const env = loadEnv()
 const db = createDb(env.DATABASE_URL)
@@ -18,8 +19,18 @@ const verifiers: AuthDeps['verifiers'] = {}
 if (env.GOOGLE_CLIENT_IDS.length > 0) verifiers.google = googleVerifier(env.GOOGLE_CLIENT_IDS)
 if (env.APPLE_CLIENT_IDS.length > 0) verifiers.apple = appleVerifier(env.APPLE_CLIENT_IDS)
 
+// 키와 두 주소가 모두 있어야 문의를 메일로 전달한다. 하나라도 없으면 저장만 한다.
+const inquiryMail =
+  env.RESEND_API_KEY && env.MAIL_FROM && env.INQUIRY_MAIL_TO
+    ? {
+        sender: createResendSender({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM }),
+        to: env.INQUIRY_MAIL_TO,
+      }
+    : null
+
 const app = buildApp({
   db,
+  inquiryMail,
   corsOrigins: env.CORS_ORIGINS,
   auth: {
     jwtSecret: env.AUTH_JWT_SECRET,
@@ -33,6 +44,11 @@ const app = buildApp({
 
 if (!verifiers.google) app.log.warn('GOOGLE_CLIENT_IDS가 비어 있어 Google 로그인을 쓸 수 없습니다')
 if (!verifiers.apple) app.log.warn('APPLE_CLIENT_IDS가 비어 있어 Apple 로그인을 쓸 수 없습니다')
+if (!inquiryMail) {
+  app.log.warn(
+    'RESEND_API_KEY·MAIL_FROM·INQUIRY_MAIL_TO 중 빈 것이 있어 문의를 저장만 하고 메일로 보내지 않습니다',
+  )
+}
 
 async function shutdown(signal: string): Promise<void> {
   app.log.info({ signal }, 'shutting down')
