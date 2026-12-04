@@ -135,7 +135,7 @@ describe('회차를 메일로 보내기', () => {
 
     const first = await run([user.id], MONDAY_9AM)
 
-    expect(first).toEqual({ created: 1, mailed: 1 })
+    expect(first).toEqual({ created: 1, mailed: 1, pushed: 0 })
     expect(sentTo(user.email)).toHaveLength(1)
     const [round] = await roundsOf(user.id)
     expect(round).toMatchObject({ emailStatus: 'sent', emailAttempts: 1 })
@@ -145,7 +145,7 @@ describe('회차를 메일로 보내기', () => {
     await newContent(user.id, { title: '두 번째 글' })
     const second = await run([user.id], WEDNESDAY_9AM)
 
-    expect(second).toEqual({ created: 1, mailed: 1 })
+    expect(second).toEqual({ created: 1, mailed: 1, pushed: 0 })
     expect(sentTo(user.email)).toHaveLength(2)
     expect(sentTo(user.email)[1]!.text).toContain('두 번째 글')
     expect(sentTo(user.email)[1]!.text).not.toContain('첫 번째 글')
@@ -157,7 +157,7 @@ describe('회차를 메일로 보내기', () => {
 
     const result = await run([user.id], MONDAY_9AM)
 
-    expect(result).toEqual({ created: 1, mailed: 0 })
+    expect(result).toEqual({ created: 1, mailed: 0, pushed: 0 })
     expect(sender.sent).toHaveLength(0)
     expect((await roundsOf(user.id))[0]).toMatchObject({ emailStatus: 'none', emailAttempts: 0 })
   })
@@ -168,7 +168,7 @@ describe('회차를 메일로 보내기', () => {
 
     const result = await run([user.id], MONDAY_9AM)
 
-    expect(result).toEqual({ created: 0, mailed: 0 })
+    expect(result).toEqual({ created: 0, mailed: 0, pushed: 0 })
     expect(sender.sent).toHaveLength(0)
   })
 
@@ -201,7 +201,7 @@ describe('회차를 메일로 보내기', () => {
 
     const result = await run([user.id], MONDAY_9AM)
 
-    expect(result).toEqual({ created: 0, mailed: 0 })
+    expect(result).toEqual({ created: 0, mailed: 0, pushed: 0 })
     expect(sender.sent).toHaveLength(0)
   })
 
@@ -221,7 +221,7 @@ describe('회차를 메일로 보내기', () => {
 
     const result = await run([user.id], MONDAY_9AM, null)
 
-    expect(result).toEqual({ created: 1, mailed: 0 })
+    expect(result).toEqual({ created: 1, mailed: 0, pushed: 0 })
     expect((await roundsOf(user.id))[0]).toMatchObject({ emailStatus: 'none' })
   })
 
@@ -328,7 +328,7 @@ describe('발송 실패', () => {
 
     const result = await run([user.id], MONDAY_9AM)
 
-    expect(result).toEqual({ created: 1, mailed: 0 })
+    expect(result).toEqual({ created: 1, mailed: 0, pushed: 0 })
     const [round] = await roundsOf(user.id)
     expect(round).toMatchObject({ emailStatus: 'pending', emailAttempts: 1, emailSentAt: null })
     const items = await db.drizzle
@@ -352,7 +352,7 @@ describe('발송 실패', () => {
 
     const result = await run([failing.id, fine.id], MONDAY_9AM, picky)
 
-    expect(result).toEqual({ created: 2, mailed: 1 })
+    expect(result).toEqual({ created: 2, mailed: 1, pushed: 0 })
     expect(sentTo(fine.email)).toHaveLength(1)
   })
 

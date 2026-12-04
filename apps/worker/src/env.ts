@@ -58,6 +58,11 @@ const schema = z.object({
   WEB_BASE_URL: optionalUrl,
   /** 밖에서 보는 api의 주소. 메일의 수신 거부 링크가 이 아래로 간다. */
   API_BASE_URL: optionalUrl,
+  /**
+   * Expo 접근 토큰 (resurfacing.md RES-7). 없어도 재노출 푸시는 간다 — Expo 프로젝트에서
+   * "enhanced push security"를 켰을 때만 필요하다.
+   */
+  EXPO_ACCESS_TOKEN: optionalText,
 })
 
 export type Env = z.infer<typeof schema>

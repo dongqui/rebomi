@@ -38,6 +38,23 @@ export const RESURFACING_CARD_ACTIONS = ['snoozed', 'stopped', 'trashed'] as con
 export const RESURFACING_EMAIL_STATUSES = ['none', 'pending', 'sending', 'sent', 'failed'] as const
 
 /**
+ * 한 회차를 한 기기에 푸시로 알리는 일의 상태 (resurfacing.md RES-7).
+ *
+ * - `pending`: 보낼 차례다. 실패해 다시 시도를 기다리는 것도 여기다.
+ * - `sending`: 한 실행이 맡아 보내는 중이다. 다른 실행은 건드리지 않는다.
+ * - `sent`: Expo가 받았다.
+ * - `failed`: 그만뒀다 — 시도 횟수를 다 썼거나, 갔는지 알 수 없어 다시 보내지 않는다.
+ * - `skipped`: 보내지 않기로 했다 — 알릴 콘텐츠가 남지 않았거나 기기가 다른 계정으로 옮겨졌다.
+ */
+export const RESURFACING_PUSH_STATUSES = [
+  'pending',
+  'sending',
+  'sent',
+  'failed',
+  'skipped',
+] as const
+
+/**
  * 계정. 이메일은 제공자가 검증한 것만, 소문자로 넣는다.
  */
 export const users = pgTable(
@@ -820,5 +837,45 @@ export const pushDevices = pgTable(
   (table) => [
     index('push_devices_user_id_idx').on(table.userId),
     check('push_devices_platform_check', oneOf(table.platform, PUSH_PLATFORMS)),
+  ],
+)
+
+/**
+ * 한 회차를 한 기기에 푸시로 알리는 일 (resurfacing.md RES-7). 회차를 만드는 순간에 등록돼
+ * 있던 기기마다 한 행이다 — 그 뒤에 등록한 기기는 다음 회차부터 받는다.
+ *
+ * **한 회차의 푸시가 같은 기기에 두 번 가지 않게 하는 장치다.** `(round_id, device_id)` 가
+ * 유일하고, 보내기 전에 `pending` → `sending` 으로 바꾼 실행만 보낸다
+ * (architecture.md §6 "재노출 푸시").
+ *
+ * 회차가 지워지면(계정 삭제) 함께 지워지고, 기기 등록이 지워지면(로그아웃, 권한 거둠, 죽은
+ * 토큰 정리) 함께 지워진다. 토큰은 여기에 두지 않는다.
+ */
+export const resurfacingRoundPushes = pgTable(
+  'resurfacing_round_pushes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    roundId: uuid('round_id')
+      .notNull()
+      .references(() => resurfacingRounds.id, { onDelete: 'cascade' }),
+    deviceId: uuid('device_id')
+      .notNull()
+      .references(() => pushDevices.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: RESURFACING_PUSH_STATUSES }).notNull().default('pending'),
+    /** 발송을 시도한 횟수. 상한을 넘으면 그만둔다. */
+    attempts: integer('attempts').notNull().default(0),
+    /** Expo가 받은 시각. 보내지 않았으면 null이다. */
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('resurfacing_round_pushes_round_id_device_id_unique').on(table.roundId, table.deviceId),
+    // 기기 등록이 지워질 때 딸린 행을 찾는다.
+    index('resurfacing_round_pushes_device_id_idx').on(table.deviceId),
+    // 보낼 차례인 것만 훑는다. 대부분의 행은 `sent` 다.
+    index('resurfacing_round_pushes_pending_idx')
+      .on(table.roundId)
+      .where(sql`${table.status} = 'pending'`),
+    check('resurfacing_round_pushes_status_check', oneOf(table.status, RESURFACING_PUSH_STATUSES)),
   ],
 )

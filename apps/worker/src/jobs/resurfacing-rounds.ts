@@ -9,9 +9,19 @@ import { and, asc, eq, inArray, isNull, lt, ne, schema, sql, type Db } from '@re
 import { signUnsubscribeToken, unsubscribeUrl, type MailSender } from '@rebomi/mail'
 import type { FetchedPage } from '../fetch-page.js'
 import { probeLink } from '../link-probe.js'
+import type { PushSender } from '../push/sender.js'
 import { composeResurfacingEmail } from '../resurfacing-email.js'
+import { sendResurfacingRoundPushes } from '../resurfacing-push.js'
 
-const { contents, resurfacingFolders, resurfacingRoundItems, resurfacingRounds, users } = schema
+const {
+  contents,
+  pushDevices,
+  resurfacingFolders,
+  resurfacingRoundItems,
+  resurfacingRoundPushes,
+  resurfacingRounds,
+  users,
+} = schema
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -43,8 +53,17 @@ export type ResurfacingEmailDeps = {
   intervalMs?: number
 }
 
+/** 재노출 푸시를 보내는 데 필요한 것 (resurfacing.md RES-7). */
+export type ResurfacingPushDeps = {
+  sender: PushSender
+}
+
 export type ResurfacingRoundsDeps = {
   db: Db
+  /**
+   * 회차를 푸시로도 알린다. 없으면 보내지 않는다 — 운영(`main.ts`)은 항상 넘긴다.
+   */
+  push?: ResurfacingPushDeps
   /**
    * 회차를 이메일로도 보낸다. 없으면 보내지 않는다 — 메일 설정이 없는 환경에서도 회차는
    * 만들어진다.
@@ -70,6 +89,8 @@ export type ResurfacingRoundsResult = {
   created: number
   /** 이번 실행에서 보낸 메일 수. */
   mailed: number
+  /** 이번 실행에서 보낸 푸시 수 — 발송 서비스가 받은 기기의 수다. */
+  pushed: number
 }
 
 export type ResurfacingRoundsHandler = () => Promise<ResurfacingRoundsResult>
@@ -92,11 +113,14 @@ export type ResurfacingRoundsHandler = () => Promise<ResurfacingRoundsResult>
  * - 한 사용자에서 실패해도 다른 사용자는 계속한다.
  * - 회차를 모두 만든 뒤에, 수신에 동의한 사용자에게 그 회차를 메일로 보낸다 (RES-8). 메일이
  *   실패해도 회차는 그대로다. 한 회차의 메일은 한 번만 간다 — 아래 `sendRoundEmail`.
+ * - 같은 때에, 푸시를 받겠다고 한 기기에 그 회차를 푸시로 알린다 (RES-7). 푸시가 실패해도
+ *   회차와 메일은 그대로다. 한 회차의 푸시는 한 기기에 한 번만 간다 —
+ *   `sendResurfacingRoundPushes`.
  */
 export function createResurfacingRoundsHandler(
   deps: ResurfacingRoundsDeps,
 ): ResurfacingRoundsHandler {
-  const { db, email, fetchPage, log } = deps
+  const { db, email, fetchPage, log, push } = deps
   const now = deps.now ?? (() => new Date())
   const emailIntervalMs = email?.intervalMs ?? DEFAULT_EMAIL_INTERVAL_MS
 
@@ -132,6 +156,9 @@ export function createResurfacingRoundsHandler(
    *
    * `mail` 이면 메일을 보낼 회차로 만든다(`email_status = pending`). 아니면 `none` 이고, 그
    * 회차는 사용자가 나중에 수신을 켜도 메일로 가지 않는다 — 바꾼 설정은 다음 회차부터다.
+   *
+   * 푸시도 같다. 회차를 만드는 순간에 등록돼 있던 기기마다 보낼 것을 한 행씩 적어 둔다
+   * (`resurfacing_round_pushes`). 그 뒤에 등록한 기기는 다음 회차부터 받는다.
    */
   async function createRound(
     userId: string,
@@ -252,6 +279,18 @@ export function createResurfacingRoundsHandler(
             selected.map((candidate) => candidate.id),
           ),
         )
+
+      if (push) {
+        const devices = await tx.drizzle
+          .select({ id: pushDevices.id })
+          .from(pushDevices)
+          .where(eq(pushDevices.userId, userId))
+        if (devices.length > 0) {
+          await tx.drizzle
+            .insert(resurfacingRoundPushes)
+            .values(devices.map((device) => ({ roundId: round.id, deviceId: device.id })))
+        }
+      }
       return true
     })
   }
@@ -411,9 +450,12 @@ export function createResurfacingRoundsHandler(
     let created = 0
     /** 오늘이 회차의 날이고 수신에 동의한 사용자. 회차를 모두 만든 뒤에 보낸다. */
     const toMail: { userId: string; roundDate: string }[] = []
+    /** 오늘이 회차의 날인 사용자와 그 날짜. 푸시를 보낼 회차를 찾는 데 쓴다. */
+    const today = new Map<string, string>()
     for (const user of enabled) {
       const roundDate = resurfacingRoundDateFor(user.frequency, user.timezone, at)
       if (roundDate === null) continue
+      today.set(user.id, roundDate)
 
       const mail = email !== undefined && user.emailEnabled
       // 이번에 만든 회차뿐 아니라, 앞선 실행이 만들고 보내지 못한 오늘의 회차도 본다.
@@ -431,6 +473,20 @@ export function createResurfacingRoundsHandler(
     }
 
     if (created > 0) log('worker: resurfacing-rounds created', { created })
+
+    // 푸시를 메일보다 먼저 보낸다 — 메일은 한 통씩 간격을 두고 가서 오래 걸린다. 푸시의
+    // 실패는 여기서 삼킨다. 회차는 그대로고 메일도 간다.
+    let pushed = 0
+    if (push) {
+      try {
+        pushed = await sendResurfacingRoundPushes({ db, sender: push.sender, log }, today, at)
+      } catch (error) {
+        log('worker: resurfacing push failed', {
+          error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        })
+      }
+      if (pushed > 0) log('worker: resurfacing pushes sent', { pushed })
+    }
 
     // 메일은 회차를 다 만든 뒤에 보낸다 — 발송 서비스가 느리거나 죽어도 회차는 제때 생긴다.
     // 메일의 실패는 여기서 삼킨다. 잡이 실패하지 않고, 다음 실행이 남은 것을 다시 본다.
@@ -455,6 +511,6 @@ export function createResurfacingRoundsHandler(
       if (mailed > 0) log('worker: resurfacing emails sent', { mailed })
     }
 
-    return { created, mailed }
+    return { created, mailed, pushed }
   }
 }

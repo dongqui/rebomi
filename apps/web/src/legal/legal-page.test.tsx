@@ -53,6 +53,26 @@ describe('LegalPage — 개인정보처리방침', () => {
     expect(text()).toContain('메일 아래의 수신 거부 링크나 재노출 설정에서 끌 수 있어요')
   })
 
+  it('알림을 허용한 기기의 푸시 토큰을 보관하고 Expo를 거쳐 보낸다고 적는다 (resurfacing RES-7)', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    expect(text()).toContain('앱에서 알림을 허용한 기기는 그 기기의 푸시 토큰을 보관해요')
+    expect(text()).toMatch(/Expo의 푸시 서비스를 거쳐 Google 또는 Apple을 통해/)
+    expect(text()).toContain(
+      '로그아웃하면 토큰을 지우고, 기기 설정에서 알림 권한을 끄면 다음에 앱을 열 때 지워요',
+    )
+  })
+
+  it('재노출 푸시를 영어로도 적는다', () => {
+    render(<LegalPage doc="privacy" locale="en" operator={UNSET} />)
+
+    expect(text()).toContain('we keep that device’s push token')
+    expect(text()).toMatch(/through Expo’s push service and then Google or Apple/)
+    expect(text()).toContain(
+      'We delete the token when you sign out, or the next time you open the app after turning off notification permission',
+    )
+  })
+
   it('재노출 메일을 영어로도 적는다', () => {
     render(<LegalPage doc="privacy" locale="en" operator={UNSET} />)
 
