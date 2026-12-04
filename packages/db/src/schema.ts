@@ -12,6 +12,7 @@ import {
   timestamp,
   unique,
   uuid,
+  vector,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 
@@ -142,6 +143,32 @@ export const SUMMARY_STATUSES = [
   /** AI 한도를 넘어 기다린다 ("한도 초과로 대기"). 한도가 돌아오면 처리한다. */
   'limit_waiting',
 ] as const
+/**
+ * 임베딩 처리 상태 (architecture.md §4). 요약 상태와 다른 축이고 사용자에게 보이지 않는다 —
+ * 계약에 싣지 않는다.
+ */
+export const EMBEDDING_STATUSES = [
+  /** 임베딩 잡이 큐에 있거나 곧 들어간다. */
+  'pending',
+  /** 청크와 벡터가 저장됐다. */
+  'done',
+  /** 다시 해도 같은 오류이거나 재시도를 다 썼다. */
+  'failed',
+  /** 임베딩할 글이 없다 (본문·제목·설명이 모두 없음). */
+  'no_content',
+  /**
+   * 지금은 만들지 않는다: 무료 요금제, 한도 초과, 휴지통, 링크 소멸, 이 컬럼이 생기기 전에
+   * 저장됨. 큐에 잡이 없다 — `ai-backlog` 잡이 조건이 풀렸을 때 `pending` 으로 돌려 큐에 넣는다.
+   */
+  'waiting',
+] as const
+/**
+ * 저장하는 벡터의 차원. 같은 값이 `@rebomi/core` 의 `EMBEDDING_DIMENSIONS` 에 있다 — 바꾸려면
+ * 컬럼과 인덱스를 다시 만드는 마이그레이션이 필요하다.
+ */
+export const EMBEDDING_DIMENSIONS = 1024
+/** 청크의 출처: 추출한 본문 / 제목·설명. 같은 목록이 `@rebomi/core` 에 있다. */
+export const EMBEDDING_CHUNK_SOURCES = ['body', 'metadata'] as const
 /** 서버 측 메타데이터 수집의 처리 상태: 처리 중 / 완료 / 실패. */
 export const METADATA_STATUSES = ['pending', 'done', 'failed'] as const
 
@@ -212,6 +239,10 @@ export const contents = pgTable(
     metadataStatus: text('metadata_status', { enum: METADATA_STATUSES })
       .notNull()
       .default('pending'),
+    /** 임베딩 처리 상태. 요약 상태와 섞지 않는다 (architecture.md §4). */
+    embeddingStatus: text('embedding_status', { enum: EMBEDDING_STATUSES })
+      .notNull()
+      .default('pending'),
     /** 기본값이 출처에 따라 달라(resurfacing.md §5) DB 기본값을 두지 않는다. 넣는 쪽이 정한다. */
     resurfacingIncluded: boolean('resurfacing_included').notNull(),
     /**
@@ -264,6 +295,7 @@ export const contents = pgTable(
     check('contents_extraction_level_check', oneOf(table.extractionLevel, EXTRACTION_LEVELS)),
     check('contents_summary_status_check', oneOf(table.summaryStatus, SUMMARY_STATUSES)),
     check('contents_metadata_status_check', oneOf(table.metadataStatus, METADATA_STATUSES)),
+    check('contents_embedding_status_check', oneOf(table.embeddingStatus, EMBEDDING_STATUSES)),
     check(
       'contents_resurfacing_choice_check',
       sql`${table.resurfacingChoice} is null or ${oneOf(table.resurfacingChoice, RESURFACING_CHOICES)}`,
@@ -284,6 +316,48 @@ export const contentBodies = pgTable('content_bodies', {
   text: text('text').notNull(),
   extractedAt: timestamp('extracted_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+/**
+ * 의미 검색용 청크와 그 임베딩 (search.md SRCH-2). 콘텐츠 하나에 여러 행이다.
+ *
+ * 다시 임베딩하면 그 콘텐츠의 행을 한 트랜잭션에서 전부 지우고 새로 넣는다 — 옛 청크와 새
+ * 청크가 섞이지 않는다. 콘텐츠나 계정이 지워지면 함께 지워진다.
+ */
+export const contentChunks = pgTable(
+  'content_chunks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    contentId: uuid('content_id')
+      .notNull()
+      .references(() => contents.id, { onDelete: 'cascade' }),
+    /** 검색이 사용자로 먼저 거른다. 콘텐츠의 주인과 같다. */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 콘텐츠 안에서의 순서. 0부터. */
+    chunkIndex: integer('chunk_index').notNull(),
+    source: text('source', { enum: EMBEDDING_CHUNK_SOURCES }).notNull(),
+    /** 청크의 글. 검색이 일치한 구절로 보여 준다. 임베딩 입력에 붙인 제목은 들어 있지 않다. */
+    text: text('text').notNull(),
+    /** 본문에서의 위치 (JS 문자열의 `slice(start, end)` 기준). 제목·설명 청크는 그 글에서의 위치다. */
+    startOffset: integer('start_offset').notNull(),
+    endOffset: integer('end_offset').notNull(),
+    embedding: vector('embedding', { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+    /**
+     * 벡터를 만든 모델 (`gemini-embedding-2`, `BAAI/bge-m3`). 모델이 다르면 벡터 공간이 달라
+     * 서로 비교할 수 없다 — 검색은 검색어를 임베딩한 모델과 같은 행만 본다.
+     */
+    model: text('model').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('content_chunks_content_id_chunk_index_unique').on(table.contentId, table.chunkIndex),
+    index('content_chunks_user_id_idx').on(table.userId),
+    // 코사인 거리의 근사 최근접 이웃. 벡터는 길이 1로 맞춰 넣는다.
+    index('content_chunks_embedding_idx').using('hnsw', table.embedding.op('vector_cosine_ops')),
+    check('content_chunks_source_check', oneOf(table.source, EMBEDDING_CHUNK_SOURCES)),
+  ],
+)
 
 /**
  * 제공자 신원. 한 계정에 Google·Apple 신원이 각각 붙을 수 있다 — 검증된 이메일이
