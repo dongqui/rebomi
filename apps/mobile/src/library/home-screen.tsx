@@ -1,5 +1,4 @@
 import type { Content } from '@rebomi/api-contract'
-import { useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
@@ -14,7 +13,6 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import type { ResurfacingStore } from '../resurfacing/resurfacing-store'
 import { ResurfacingSection, ResurfacingSnackbar } from '../resurfacing/section'
 import { useResurfacing } from '../resurfacing/use-resurfacing'
-import { SettingsSheet } from '../shell/settings-sheet'
 import type { Strings } from '../strings'
 import { useTheme, type Theme } from '../theme'
 import { IconButton } from '../ui/icon-button'
@@ -30,6 +28,8 @@ type Props = {
   resurfacing: ResurfacingStore
   /** 원문을 연다. */
   openUrl(url: string): void
+  /** 머리의 버튼이 마이페이지를 연다. */
+  onOpenAccount(): void
   now?: () => Date
 }
 
@@ -42,12 +42,17 @@ const reasonText = (reason: FailReason, strings: Strings) =>
  * 디자인(RebomiMobile)의 홈은 "오늘의 재발견" 아래에 최근 저장이 온다. 목록은 끝에 닿으면
  * 다음 쪽을 이어 받고, 당기면 재노출 피드와 목록을 함께 새로 받는다.
  */
-export function HomeScreen({ store, resurfacing, openUrl, now: clock = () => new Date() }: Props) {
+export function HomeScreen({
+  store,
+  resurfacing,
+  openUrl,
+  onOpenAccount,
+  now: clock = () => new Date(),
+}: Props) {
   const theme = useTheme()
   const strings = useStrings()
   const recent = useRecent(store)
   const feed = useResurfacing(resurfacing)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   // 저장일 표기의 기준 시각. 목록이 바뀔 때마다 다시 잡는다.
   const now = clock()
 
@@ -88,7 +93,7 @@ export function HomeScreen({ store, resurfacing, openUrl, now: clock = () => new
               >
                 Rebomi
               </Text>
-              <IconButton label={strings.settings.title} onPress={() => setSettingsOpen(true)}>
+              <IconButton label={strings.account.title} onPress={onOpenAccount}>
                 {(color) => <SettingsIcon color={color} size={22} />}
               </IconButton>
             </View>
@@ -127,7 +132,6 @@ export function HomeScreen({ store, resurfacing, openUrl, now: clock = () => new
         }
       />
       <ResurfacingSnackbar store={resurfacing} state={feed} />
-      <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </SafeAreaView>
   )
 }

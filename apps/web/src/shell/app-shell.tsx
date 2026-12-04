@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSyncExternalStore, type ReactNode } from 'react'
+import { LIBRARY_PATH } from '@/library/library-query'
 import { useLibraryContext } from '@/library/library-provider'
 import { SEARCH_PATH } from '@/search/query'
 import { SearchField } from '@/search/search-field'
@@ -33,7 +34,7 @@ function useWide(): boolean {
 
 const HOME_ICON = 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z'
 const SEARCH_ICON = 'M10.5 3a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM16 16l5 5'
-
+const LIBRARY_ICON = 'M5 4h4v16H5zM10.5 4h4v16h-4zM16.5 6l3-1l2.5 14l-3 1z'
 const ACCOUNT_ICON = 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0'
 
 /** 마이페이지의 주소. 설정 화면을 따로 두지 않는다 (mypage.md MY-1). */
@@ -63,8 +64,8 @@ const Brand = () => <div className="text-xl font-bold tracking-[-0.01em] text-st
 /**
  * `/app` 아래 화면들의 공통 틀: 내비게이션과 상단 영역 (디자인 RebomiWeb).
  *
- * 상단 검색창은 어느 화면에서나 보인다. 디자인의 내비에는 보관함도 있다. 그 기능이 붙을 때
- * 여기에 항목으로 더한다 — 눌러도 되지 않는 자리는 두지 않는다.
+ * 상단 검색창은 어느 화면에서나 보인다. 내비는 홈·검색·보관함이다 (디자인 RebomiLibrary).
+ * 휴지통은 보관함 화면 안의 보기라서 항목이 따로 없다.
  *
  * 디자인의 "설정" 자리는 마이페이지로 가는 링크다 (mypage.md MY-1). 테마와 로그아웃은 그
  * 화면에 있다. 넓은 화면에서는 사이드바 맨 아래의 줄, 좁은 화면에서는 상단 바의 아이콘이다.
@@ -80,9 +81,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const home = { href: '/app', label: copy.nav.home, icon: HOME_ICON }
   // 좁은 화면의 탭에는 검색이 없다 (디자인). 검색창이 늘 보여서 따로 갈 필요가 없다.
+  const library = { href: LIBRARY_PATH, label: copy.nav.library, icon: LIBRARY_ICON }
   const items = wide
-    ? [home, { href: SEARCH_PATH, label: copy.nav.search, icon: SEARCH_ICON }]
-    : [home]
+    ? [home, { href: SEARCH_PATH, label: copy.nav.search, icon: SEARCH_ICON }, library]
+    : [home, library]
 
   const saveButton = (
     <Button variant="weak" size="M" onClick={openSaveLink}>
