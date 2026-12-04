@@ -292,6 +292,9 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
               imageUrl: sql`coalesce(${contents.imageUrl}, ${sent.imageUrl})`,
               // "본문 없음"이던 요약 상태는 본문이 생겼으니 다시 대기로 돌린다.
               summaryStatus: sql`case when ${contents.summaryStatus} = 'no_content' then 'pending' else ${contents.summaryStatus} end`,
+              // 글이 바뀌었으니 임베딩을 다시 만든다. "대기"로 두면 워커의 ai-backlog 잡이
+              // 임베딩 큐로 보낸다 (architecture.md §5 "임베딩").
+              embeddingStatus: 'waiting',
             })
             .where(and(mine, inArray(contents.extractionLevel, lower)))
             .returning({ id: contents.id })

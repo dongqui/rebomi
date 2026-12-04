@@ -320,6 +320,52 @@ describe('마이그레이션 적용', () => {
     })
   }, 60_000)
 
+  it('임베딩 전의 기존 DB에 적용하면 이미 있던 콘텐츠는 임베딩 대기이고 새 콘텐츠는 pending이다', async () => {
+    await withScratchDatabase(async (pool) => {
+      await migrate(drizzle(pool), { migrationsFolder: migrationsUpTo('0023_inquiries') })
+      const user = await pool.query<{ id: string }>(
+        `insert into users (email) values ('existing@example.com') returning id`,
+      )
+      const insertContent = (url: string) =>
+        pool.query<{ id: string }>(
+          `insert into contents (user_id, url, normalized_url, domain, source, resurfacing_included)
+           values ($1, $2, $2, 'example.com', 'web', true) returning id`,
+          [user.rows[0]!.id, url],
+        )
+      const before = await insertContent('https://example.com/before')
+
+      await migrate(drizzle(pool), { migrationsFolder })
+
+      const after = await insertContent('https://example.com/after')
+      const statuses = await pool.query<{ id: string; embedding_status: string }>(
+        'select id, embedding_status from contents',
+      )
+      expect(
+        Object.fromEntries(statuses.rows.map((row) => [row.id, row.embedding_status])),
+      ).toEqual({ [before.rows[0]!.id]: 'waiting', [after.rows[0]!.id]: 'pending' })
+
+      // 벡터는 정해 둔 차원만 받고, 콘텐츠가 지워지면 청크도 지워진다.
+      const vectorOf = (dimensions: number) =>
+        `[${new Array<number>(dimensions).fill(0.1).join(',')}]`
+      const insertChunk = (dimensions: number) =>
+        pool.query(
+          `insert into content_chunks (content_id, user_id, chunk_index, source, text, start_offset, end_offset, embedding, model)
+           values ($1, $2, 0, 'body', '글', 0, 1, $3, 'fake')`,
+          [after.rows[0]!.id, user.rows[0]!.id, vectorOf(dimensions)],
+        )
+      await expect(insertChunk(768)).rejects.toThrow(/expected 1024 dimensions/)
+      await insertChunk(1024)
+      const indexes = await pool.query<{ indexdef: string }>(
+        `select indexdef from pg_indexes where indexname = 'content_chunks_embedding_idx'`,
+      )
+      expect(indexes.rows[0]!.indexdef).toMatch(/hnsw.*vector_cosine_ops/)
+
+      await pool.query('delete from contents where id = $1', [after.rows[0]!.id])
+      const chunks = await pool.query('select 1 from content_chunks')
+      expect(chunks.rowCount).toBe(0)
+    })
+  }, 60_000)
+
   it('contents까지 있는 기존 DB에 적용하면 기존 행을 유지한 채 인증 테이블이 생긴다', async () => {
     await withScratchDatabase(async (pool) => {
       await migrate(drizzle(pool), { migrationsFolder: migrationsUpTo('0002_contents') })

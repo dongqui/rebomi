@@ -20,5 +20,26 @@ services:
       timeout: 3s
       retries: 30
 
+  # bge-m3 임베딩 서버 (Hugging Face text-embeddings-inference). 임베딩 모델 평가(#77) 때만 쓴다.
+  # 프로필이 있어 `docker compose up` 만으로는 뜨지 않는다. 띄우려면:
+  #   docker compose -f docker/compose.yml --profile embeddings up -d embeddings
+  # 처음 뜰 때 모델(약 2.3GB)을 받는다. 메모리는 4GB 이상을 권한다. CPU로 돈다.
+  # 워커는 EMBEDDING_PROVIDER=bge-m3, BGE_M3_URL=http://localhost:8081 로 쓴다(OpenAI 호환
+  # POST /v1/embeddings). ARM(Apple Silicon)에서는 이미지 태그를 cpu-arm64-1.10 으로 바꾼다.
+  embeddings:
+    profiles: ['embeddings']
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10
+    container_name: rebomi-embeddings
+    environment:
+      MODEL_ID: BAAI/bge-m3
+      # 모델의 입력 상한(8,192토큰)을 넘는 글은 오류 대신 잘라서 임베딩한다.
+      AUTO_TRUNCATE: 'true'
+    ports:
+      - '8081:80'
+    volumes:
+      # 받은 모델을 남겨 다시 받지 않는다.
+      - embeddings-models:/data
+
 volumes:
   pgdata:
+  embeddings-models:

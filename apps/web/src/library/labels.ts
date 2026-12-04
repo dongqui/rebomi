@@ -52,6 +52,11 @@ export function saveErrorMessage(error: unknown, copy: AppCopy): string {
   return copy.saveDialog.failed
 }
 
+/** 메모를 저장하지 못한 이유를 사용자에게 보일 문구로 바꾼다. */
+export function noteErrorMessage(error: unknown, copy: AppCopy): string {
+  return isUnreachable(error) ? copy.errors.unreachable : copy.library.memoFailed
+}
+
 /** 목록을 받지 못한 이유를 사용자에게 보일 문구로 바꾼다. */
 export function listErrorMessage(error: unknown, copy: AppCopy): string {
   return isUnreachable(error) ? copy.errors.unreachable : copy.errors.list

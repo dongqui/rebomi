@@ -35,6 +35,8 @@ export type LibraryList = {
   insert(content: Content, index: number): void
   /** 목록을 비운다 (휴지통 비우기). */
   clear(): void
+  /** 바뀐 콘텐츠로 그 줄을 바꾼다 (메모). 목록에 없으면 아무 일도 없다. */
+  update(content: Content): void
 }
 
 /** 화면의 상태를 목록 요청의 조건으로 바꾼다. 휴지통에는 정렬과 폴더가 없다. */
@@ -159,6 +161,12 @@ export function useLibraryList(
 
   const clear = useCallback(() => edit(() => [], null), [edit])
 
+  const update = useCallback(
+    (content: Content) =>
+      edit((list) => list.map((item) => (item.id === content.id ? content : item))),
+    [edit],
+  )
+
   const load: LoadState =
     current === null
       ? { kind: 'loading' }
@@ -179,5 +187,6 @@ export function useLibraryList(
     remove,
     insert,
     clear,
+    update,
   }
 }

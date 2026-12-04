@@ -968,6 +968,34 @@ describe('POST /contents', () => {
       })
     })
 
+    it('본문이 생기면 임베딩 상태가 대기로 돌아가고, 본문을 받지 않으면 그대로다', async () => {
+      // 제목만으로 만든 임베딩은 본문이 생기면 다시 만들어야 한다. 워커의 ai-backlog 잡이 보낸다.
+      const app = newApp()
+      const user = await newUser()
+      const upgraded = await insertContent(user.id, 'embed-upgraded', {
+        metadataStatus: 'done',
+        embeddingStatus: 'done',
+      })
+      const kept = await insertContent(user.id, 'embed-kept', {
+        metadataStatus: 'done',
+        extractionLevel: 'full',
+        embeddingStatus: 'done',
+      })
+      const embeddingStatusOf = async (id: string) => {
+        const [row] = await db.drizzle
+          .select({ embeddingStatus: schema.contents.embeddingStatus })
+          .from(schema.contents)
+          .where(eq(schema.contents.id, id))
+        return row!.embeddingStatus
+      }
+
+      await again(app, user.token, 'embed-upgraded', { body: BODY })
+      await again(app, user.token, 'embed-kept', { body: BODY })
+
+      expect(await embeddingStatusOf(upgraded)).toBe('waiting')
+      expect(await embeddingStatusOf(kept)).toBe('done')
+    })
+
     it('다른 사용자의 같은 URL 콘텐츠는 건드리지 않는다', async () => {
       const app = newApp()
       const alice = await newUser()

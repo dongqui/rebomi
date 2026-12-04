@@ -1,7 +1,7 @@
 'use client'
 
 import type { ApiClient } from '@rebomi/api-client'
-import type { Content, ImportedFolder } from '@rebomi/api-contract'
+import { BULK_TRASH_MAX_IDS, type Content, type ImportedFolder } from '@rebomi/api-contract'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
@@ -11,6 +11,7 @@ import { ContentFacts } from './content-meta'
 import { ContentSummary, summaryViewOf } from './content-summary'
 import { useLibraryContext } from './library-provider'
 import { useLibraryQuery, type LibraryView } from './library-query'
+import { MemoEditor } from './memo-editor'
 import { useLibraryList } from './use-library-list'
 
 type Client = Pick<
@@ -18,14 +19,55 @@ type Client = Pick<
   | 'listContents'
   | 'listImportedFolders'
   | 'trashContent'
+  | 'trashContents'
   | 'restoreContent'
   | 'deleteContent'
   | 'emptyTrash'
+  | 'saveNote'
+  | 'deleteNote'
 >
 
 /** 확인을 기다리는 동작. */
 type Asking =
-  { kind: 'delete'; content: Content } | { kind: 'forever'; content: Content } | { kind: 'empty' }
+  | { kind: 'delete'; content: Content }
+  | { kind: 'bulk'; ids: string[] }
+  | { kind: 'forever'; content: Content }
+  | { kind: 'empty' }
+
+/** 줄을 고르는 칸 (디자인의 `rbl-check`). 표시는 글자색 토큰을 따라 밝은·어두운 화면에 맞는다. */
+function PickBox({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  onChange: () => void
+}) {
+  return (
+    <span className="relative mt-0.5 size-6 flex-none">
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        onChange={onChange}
+        className="peer block size-6 cursor-pointer appearance-none rounded-lg border-2 border-muted bg-surface checked:border-brand checked:bg-brand"
+      />
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="pointer-events-none absolute inset-[3px] hidden size-[18px] text-on-brand peer-checked:block"
+      >
+        <path d="M6 12.5l4 4l8-9" />
+      </svg>
+    </span>
+  )
+}
 
 const SELECT_CLASS =
   'h-10 max-w-full cursor-pointer rounded-xl border border-line bg-surface px-3.5 text-[15px] text-strong'
@@ -82,13 +124,17 @@ function RowAction({
 }
 
 /**
- * 보관함과 휴지통 (디자인 RebomiLibrary의 웹, library.md LIB-1·3·4·6·9).
+ * 보관함과 휴지통 (디자인 RebomiLibrary의 웹, library.md LIB-1·3·4·5·6·8·9).
  *
  * 한 화면의 두 보기다. 보기·정렬·폴더는 주소에 있다(`library-query.ts`). 보관함은 휴지통에
  * 있지 않은 모든 콘텐츠이고, 삭제는 확인을 거쳐 휴지통으로 보낸다(되돌릴 수 있다). 휴지통의
  * 완전히 지우기와 비우기는 되돌릴 수 없어 확인만 있고 되돌리기가 없다.
  *
- * 디자인에 있지만 여기 없는 것: 메모와 "고르기"(#83), 정리 보기(#85).
+ * 보관함에서는 줄마다 메모를 쓰고 고치며(`memo-editor.tsx`), "고르기"로 여러 줄을 골라 한
+ * 번에 삭제한다. 고르는 중과 메모를 고치는 중은 그 목록(보기·정렬·폴더)에 묶여 있어, 목록이
+ * 바뀌면 끝난다.
+ *
+ * 디자인에 있지만 여기 없는 것: 정리 보기(#85).
  */
 export function LibraryScreen({
   client,
@@ -106,6 +152,17 @@ export function LibraryScreen({
   const [now] = useState(clock)
   const [asking, setAsking] = useState<Asking | null>(null)
   const [folders, setFolders] = useState<ImportedFolder[]>([])
+  // 고르는 중과 메모를 고치는 중은 시작한 목록의 이름을 함께 기억한다. 목록이 바뀌면 끝난다.
+  const [picking, setPicking] = useState<{ key: string; ids: ReadonlySet<string> } | null>(null)
+  const [memoOf, setMemoOf] = useState<{ key: string; id: string } | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  // 같은 목록으로 돌아와도 이어지지 않게, 목록이 바뀌는 그때 비운다.
+  const [seenKey, setSeenKey] = useState(list.key)
+  if (seenKey !== list.key) {
+    setSeenKey(list.key)
+    setPicking(null)
+    setMemoOf(null)
+  }
 
   // 알림의 되돌리기는 나중에 눌린다. 그때의 목록을 보게 한다.
   const latest = useRef(list)
@@ -140,9 +197,92 @@ export function LibraryScreen({
 
   // 처리 중인 항목은 앱 틀의 목록이 다시 확인하고 있다. 그쪽이 가진 새 값을 쓴다.
   const fresh = new Map(library.items.map((item) => [item.id, item]))
+  // 메모는 이 화면에서 고치므로 이 목록의 것이 새 값이다.
   const shown = trash
     ? items
-    : items.map((item) => (item.metadataStatus === 'pending' ? (fresh.get(item.id) ?? item) : item))
+    : items.map((item) => {
+        const polled = item.metadataStatus === 'pending' ? fresh.get(item.id) : undefined
+        return polled ? { ...polled, note: item.note } : item
+      })
+
+  const selecting = !trash && picking !== null && picking.key === list.key
+  const picked = selecting ? shown.filter((item) => picking.ids.has(item.id)) : []
+  const editingId = !trash && !selecting && memoOf?.key === list.key ? memoOf.id : null
+
+  const togglePick = (id: string) =>
+    setPicking((current) => {
+      if (current === null) return current
+      const ids = new Set(current.ids)
+      if (!ids.delete(id)) ids.add(id)
+      return { ...current, ids }
+    })
+
+  /** 고른 것들을 한 번에 휴지통으로 보낸다. 서버가 한 번에 받는 만큼씩 나눠 보낸다. */
+  const trashMany = (ids: string[]) => {
+    const from = list.key
+    setDeleting(true)
+
+    const send = async () => {
+      const trashed: string[] = []
+      const gone: string[] = []
+      for (let start = 0; start < ids.length; start += BULK_TRASH_MAX_IDS) {
+        try {
+          const result = await client.trashContents(ids.slice(start, start + BULK_TRASH_MAX_IDS))
+          trashed.push(...result.trashed)
+          gone.push(...result.notFound)
+        } catch {
+          return { trashed, gone, failed: true }
+        }
+      }
+      return { trashed, gone, failed: false }
+    }
+
+    void send().then(({ trashed, gone, failed }) => {
+      setDeleting(false)
+      // 없어진 것(`gone`)도 목록에서 뺀다 — 이미 없는 콘텐츠다.
+      const removed = [...trashed, ...gone]
+      const same = latest.current.key === from
+      const places = new Map<string, number>()
+      for (const id of removed) {
+        if (same) places.set(id, latest.current.remove(id))
+        library.remove(id)
+      }
+      if (!same && removed.length > 0) latest.current.refresh()
+      // 다 보내지 못했으면 남은 것을 고른 채로 둔다.
+      if (!failed) setPicking((current) => (current?.key === from ? null : current))
+      if (trashed.length === 0) {
+        if (failed) toast.show(copy.search.deleteFailed)
+        return
+      }
+
+      const undo = () => {
+        // 복구는 하나씩 한다 (api-client의 `trashContents`).
+        void Promise.allSettled(trashed.map((id) => client.restoreContent(id))).then((results) => {
+          const back: { content: Content; at: number }[] = []
+          // 돌아오지 않는 것들이 있던 자리. 그만큼 앞으로 당겨 넣는다.
+          const lost = gone.map((id) => places.get(id) ?? -1)
+          results.forEach((result, index) => {
+            const at = places.get(trashed[index]!) ?? -1
+            if (result.status === 'fulfilled') back.push({ content: result.value, at })
+            else lost.push(at)
+          })
+
+          if (latest.current.key === from && back.every(({ at }) => at >= 0)) {
+            back.sort((a, b) => a.at - b.at)
+            for (const { content, at } of back) {
+              const skipped = lost.filter((place) => place >= 0 && place < at).length
+              latest.current.insert(content, at - skipped)
+            }
+          } else {
+            latest.current.refresh()
+          }
+          if (back.length > 0) library.reload()
+          if (back.length < trashed.length) toast.show(copy.search.undoFailed)
+        })
+      }
+      toast.show(copy.library.bulkTrashed(trashed.length), { label: copy.search.undo, run: undo })
+    })
+  }
 
   const moveToTrash = (content: Content) => {
     const from = list.key
@@ -225,19 +365,26 @@ export function LibraryScreen({
             confirmLabel: copy.library.del,
             run: () => moveToTrash(asking.content),
           }
-        : asking.kind === 'forever'
+        : asking.kind === 'bulk'
           ? {
-              title: copy.library.foreverTitle,
-              description: copy.library.foreverDesc,
-              confirmLabel: copy.library.forever,
-              run: () => deleteForever(asking.content),
+              title: copy.library.bulkTitle(asking.ids.length),
+              description: copy.library.bulkDesc(asking.ids.length),
+              confirmLabel: copy.library.del,
+              run: () => trashMany(asking.ids),
             }
-          : {
-              title: copy.library.emptyTitle,
-              description: copy.library.emptyDesc(total),
-              confirmLabel: copy.library.emptyTrash,
-              run: emptyTrash,
-            }
+          : asking.kind === 'forever'
+            ? {
+                title: copy.library.foreverTitle,
+                description: copy.library.foreverDesc,
+                confirmLabel: copy.library.forever,
+                run: () => deleteForever(asking.content),
+              }
+            : {
+                title: copy.library.emptyTitle,
+                description: copy.library.emptyDesc(total),
+                confirmLabel: copy.library.emptyTrash,
+                run: emptyTrash,
+              }
 
   return (
     <section className="mx-auto max-w-[820px]">
@@ -261,6 +408,24 @@ export function LibraryScreen({
             onClick={() => setAsking({ kind: 'empty' })}
           >
             {copy.library.emptyTrash}
+          </Button>
+        </div>
+      ) : selecting ? (
+        <div className="mt-5 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2.5">
+          <span role="status" className="font-semibold text-strong">
+            {copy.library.picked(picked.length)}
+          </span>
+          <span className="flex-1" />
+          <Button
+            variant="danger"
+            size="M"
+            disabled={picked.length === 0 || deleting}
+            onClick={() => setAsking({ kind: 'bulk', ids: picked.map((item) => item.id) })}
+          >
+            {copy.library.del}
+          </Button>
+          <Button variant="weak" size="M" onClick={() => setPicking(null)}>
+            {copy.search.cancel}
           </Button>
         </div>
       ) : (
@@ -295,6 +460,17 @@ export function LibraryScreen({
           {total !== null && total > 0 && (
             <span className="text-sub">{copy.library.count(total)}</span>
           )}
+          <Button
+            variant="weak"
+            size="M"
+            disabled={!ready || shown.length === 0}
+            onClick={() => {
+              setMemoOf(null)
+              setPicking({ key: list.key, ids: new Set() })
+            }}
+          >
+            {copy.library.select}
+          </Button>
         </div>
       )}
 
@@ -321,61 +497,99 @@ export function LibraryScreen({
           {shown.map((content) => {
             const title = content.title ?? content.url
             const dead = content.linkState === 'dead'
+            const editing = editingId === content.id
             return (
               <li
                 key={content.id}
-                className="flex flex-col gap-x-3.5 gap-y-1 border-t border-line py-5 first:border-t-0 roomy:flex-row roomy:items-start"
+                className="flex items-start gap-3.5 border-t border-line py-5 first:border-t-0"
               >
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-[17px] leading-[1.4] font-semibold [overflow-wrap:anywhere] text-strong">
-                    {title}
-                  </h2>
-                  <div className="mt-[3px]">
-                    <ContentFacts content={content} now={now} />
+                {selecting && (
+                  <PickBox
+                    label={copy.library.pickLabel(title)}
+                    checked={picking.ids.has(content.id)}
+                    onChange={() => togglePick(content.id)}
+                  />
+                )}
+                <div className="flex min-w-0 flex-1 flex-col gap-x-3.5 gap-y-1 roomy:flex-row roomy:items-start">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[17px] leading-[1.4] font-semibold [overflow-wrap:anywhere] text-strong">
+                      {title}
+                    </h2>
+                    <div className="mt-[3px]">
+                      <ContentFacts content={content} now={now} />
+                    </div>
+                    {summaryViewOf(content).kind === 'summary' && (
+                      <ContentSummary content={content} clamp={2} className="mt-2" />
+                    )}
+                    {dead && <p className="mt-2 text-sm text-sub">{copy.library.deadNote}</p>}
+                    {content.note !== null && !editing && (
+                      <p className="mt-2.5 flex items-baseline gap-2 rounded-xl bg-fill px-3 py-2.5 text-sm text-body">
+                        <span className="flex-none text-xs font-semibold text-muted">
+                          {copy.library.memo}
+                        </span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{content.note}</span>
+                      </p>
+                    )}
+                    {editing && (
+                      <MemoEditor
+                        client={client}
+                        content={content}
+                        onSaved={(saved) => latest.current.update(saved)}
+                        onClose={() => setMemoOf(null)}
+                      />
+                    )}
                   </div>
-                  {summaryViewOf(content).kind === 'summary' && (
-                    <ContentSummary content={content} clamp={2} className="mt-2" />
-                  )}
-                  {dead && <p className="mt-2 text-sm text-sub">{copy.library.deadNote}</p>}
-                </div>
-                <div className="-ml-2.5 flex flex-none items-center gap-0.5 roomy:ml-0">
-                  {trash ? (
-                    <>
-                      <RowAction
-                        label={copy.library.restoreLabel(title)}
-                        onClick={() => restore(content)}
-                      >
-                        {copy.library.restore}
-                      </RowAction>
-                      <RowAction
-                        danger
-                        label={copy.library.foreverLabel(title)}
-                        onClick={() => setAsking({ kind: 'forever', content })}
-                      >
-                        {copy.library.forever}
-                      </RowAction>
-                    </>
-                  ) : (
-                    <>
-                      {!dead && (
-                        <a
-                          href={content.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={copy.library.openLabel(title)}
-                          className={`${ACT_CLASS} text-sub hover:text-strong`}
-                        >
-                          {copy.library.open}
-                        </a>
+                  {!selecting && (
+                    <div className="-ml-2.5 flex flex-none items-center gap-0.5 roomy:ml-0">
+                      {trash ? (
+                        <>
+                          <RowAction
+                            label={copy.library.restoreLabel(title)}
+                            onClick={() => restore(content)}
+                          >
+                            {copy.library.restore}
+                          </RowAction>
+                          <RowAction
+                            danger
+                            label={copy.library.foreverLabel(title)}
+                            onClick={() => setAsking({ kind: 'forever', content })}
+                          >
+                            {copy.library.forever}
+                          </RowAction>
+                        </>
+                      ) : (
+                        <>
+                          {!dead && (
+                            <a
+                              href={content.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={copy.library.openLabel(title)}
+                              className={`${ACT_CLASS} text-sub hover:text-strong`}
+                            >
+                              {copy.library.open}
+                            </a>
+                          )}
+                          <RowAction
+                            label={
+                              content.note === null
+                                ? copy.library.memoAddLabel(title)
+                                : copy.library.memoEditLabel(title)
+                            }
+                            onClick={() => setMemoOf({ key: list.key, id: content.id })}
+                          >
+                            {content.note === null ? copy.library.memoAdd : copy.library.memoEdit}
+                          </RowAction>
+                          <RowAction
+                            danger
+                            label={copy.library.delLabel(title)}
+                            onClick={() => setAsking({ kind: 'delete', content })}
+                          >
+                            {copy.library.del}
+                          </RowAction>
+                        </>
                       )}
-                      <RowAction
-                        danger
-                        label={copy.library.delLabel(title)}
-                        onClick={() => setAsking({ kind: 'delete', content })}
-                      >
-                        {copy.library.del}
-                      </RowAction>
-                    </>
+                    </div>
                   )}
                 </div>
               </li>

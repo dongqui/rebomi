@@ -190,6 +190,23 @@ export type AppCopy = {
     restoreFailed: string
     foreverFailed: string
     emptyFailed: string
+    /** 한 줄 메모 (LIB-5). `memo` 는 메모 상자와 입력란의 이름표다. */
+    memo: string
+    memoAdd: string
+    memoAddLabel: (title: string) => string
+    memoEdit: string
+    memoEditLabel: (title: string) => string
+    memoPlaceholder: string
+    memoHint: (max: number) => string
+    memoSave: string
+    memoFailed: string
+    /** 여러 개 고르기 (LIB-8). */
+    select: string
+    picked: (count: number) => string
+    pickLabel: (title: string) => string
+    bulkTitle: (count: number) => string
+    bulkDesc: (count: number) => string
+    bulkTrashed: (count: number) => string
   }
   search: {
     /** 검색창의 자리표시이자 이름, 그리고 입력 전 화면의 제목. */
@@ -424,6 +441,23 @@ const ko: AppCopy = {
     restoreFailed: '복구하지 못했어요. 다시 시도해 주세요.',
     foreverFailed: '완전히 지우지 못했어요. 다시 시도해 주세요.',
     emptyFailed: '휴지통을 비우지 못했어요. 다시 시도해 주세요.',
+    memo: '메모',
+    memoAdd: '메모 쓰기',
+    memoAddLabel: (title) => `메모 쓰기: ${title}`,
+    memoEdit: '메모 고치기',
+    memoEditLabel: (title) => `메모 고치기: ${title}`,
+    memoPlaceholder: '왜 저장했는지 적어 두세요',
+    memoHint: (max) => `한 줄, ${max}자까지 쓸 수 있어요.`,
+    memoSave: '저장',
+    // 디자인에 없는 문구다.
+    memoFailed: '메모를 저장하지 못했어요. 다시 시도해 주세요.',
+    select: '고르기',
+    picked: (count) => `${count}개 골랐어요`,
+    pickLabel: (title) => `‘${title}’ 고르기`,
+    bulkTitle: (count) => `${count}개를 삭제할까요?`,
+    bulkDesc: () => '휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.',
+    // 디자인에 없는 문구다.
+    bulkTrashed: (count) => `${count}개를 휴지통으로 옮겼어요`,
   },
   search: {
     placeholder: '어떤 내용을 찾고 있나요?',
@@ -451,7 +485,7 @@ const ko: AppCopy = {
     menu: '더 보기',
     deleteLong: '삭제하기',
     deleteTitle: '이 콘텐츠를 삭제할까요?',
-    deleteDesc: '휴지통으로 옮겨요. 30일 안에 복구할 수 있어요.',
+    deleteDesc: '휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.',
     cancel: '취소',
     trashed: '휴지통으로 옮겼어요',
     undo: '되돌리기',
@@ -646,6 +680,25 @@ const en: AppCopy = {
     restoreFailed: 'We couldn’t restore that. Please try again.',
     foreverFailed: 'We couldn’t delete that forever. Please try again.',
     emptyFailed: 'We couldn’t empty the trash. Please try again.',
+    memo: 'Note',
+    memoAdd: 'Add note',
+    memoAddLabel: (title) => `Add note: ${title}`,
+    memoEdit: 'Edit note',
+    memoEditLabel: (title) => `Edit note: ${title}`,
+    memoPlaceholder: 'Why did you save this?',
+    memoHint: (max) => `One line, up to ${max} characters.`,
+    memoSave: 'Save',
+    memoFailed: 'We couldn’t save the note. Please try again.',
+    select: 'Select',
+    picked: (count) => `${count} selected`,
+    pickLabel: (title) => `Select “${title}”`,
+    bulkTitle: (count) => (count === 1 ? 'Delete 1 item?' : `Delete ${count} items?`),
+    bulkDesc: (count) =>
+      count === 1
+        ? 'It moves to the trash. You can restore it from there.'
+        : 'They move to the trash. You can restore them from there.',
+    bulkTrashed: (count) =>
+      count === 1 ? 'Moved 1 item to trash' : `Moved ${count} items to trash`,
   },
   search: {
     placeholder: 'What are you looking for?',
@@ -672,7 +725,7 @@ const en: AppCopy = {
     menu: 'More',
     deleteLong: 'Delete',
     deleteTitle: 'Delete this item?',
-    deleteDesc: 'It moves to the trash. You can restore it within 30 days.',
+    deleteDesc: 'It moves to the trash. You can restore it from there.',
     cancel: 'Cancel',
     trashed: 'Moved to trash',
     undo: 'Undo',

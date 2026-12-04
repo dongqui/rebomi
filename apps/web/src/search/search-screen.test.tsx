@@ -624,7 +624,7 @@ describe('삭제', () => {
     await search('글')
 
     const dialog = await chooseDelete(await screen.findByRole('article'))
-    expect(dialog.getByText('휴지통으로 옮겨요. 30일 안에 복구할 수 있어요.')).toBeDefined()
+    expect(dialog.getByText('휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.')).toBeDefined()
     await userEvent.click(dialog.getByRole('button', { name: '취소' }))
 
     expect(screen.queryByRole('alertdialog')).toBeNull()
