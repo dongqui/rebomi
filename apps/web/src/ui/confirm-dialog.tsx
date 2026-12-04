@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { Button } from './buttons'
 
 type Props = {
@@ -10,6 +10,14 @@ type Props = {
   cancelLabel: string
   onConfirm: () => void
   onCancel: () => void
+  /** 설명과 버튼 사이에 놓을 것 (확인용 입력 등). 입력이 있으면 열릴 때 초점이 거기 간다. */
+  children?: ReactNode
+  /** 확인 버튼을 끈다 (확인용 입력이 아직 맞지 않을 때). */
+  confirmDisabled?: boolean
+  /** 확인 버튼의 모양. `danger` 는 되돌릴 수 없는 동작이다. */
+  confirmVariant?: 'fill' | 'danger'
+  /** 확인한 동작이 진행 중이다. 두 버튼이 꺼지고 Esc와 바깥을 눌러도 닫히지 않는다. */
+  busy?: boolean
 }
 
 /**
@@ -17,6 +25,9 @@ type Props = {
  *
  * 열리면 초점이 취소에 간다 — Enter를 잘못 눌러도 실행되지 않는다. Esc와 바깥을 누르는
  * 것은 취소다.
+ *
+ * `children` 에 입력을 두면 초점은 그 입력에 가고, 입력에서 Enter를 누르면 확인 버튼이
+ * 켜져 있을 때만 확인이다.
  */
 export function ConfirmDialog({
   title,
@@ -25,6 +36,10 @@ export function ConfirmDialog({
   cancelLabel,
   onConfirm,
   onCancel,
+  children,
+  confirmDisabled = false,
+  confirmVariant = 'fill',
+  busy = false,
 }: Props) {
   const titleId = useId()
   const descriptionId = useId()
@@ -32,7 +47,7 @@ export function ConfirmDialog({
 
   useEffect(() => {
     const previous = document.activeElement
-    panel.current?.querySelector('button')?.focus()
+    panel.current?.querySelector<HTMLElement>('input, button')?.focus()
     return () => {
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
     }
@@ -42,12 +57,12 @@ export function ConfirmDialog({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-dim px-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCancel()
+        if (event.target === event.currentTarget && !busy) onCancel()
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.stopPropagation()
-        onCancel()
+        if (!busy) onCancel()
       }}
     >
       <div
@@ -64,11 +79,30 @@ export function ConfirmDialog({
         <p id={descriptionId} className="mt-2 text-[15px] text-sub">
           {description}
         </p>
+        {children !== undefined && (
+          <form
+            noValidate
+            className="mt-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!confirmDisabled && !busy) onConfirm()
+            }}
+          >
+            {children}
+          </form>
+        )}
         <div className="mt-6 grid grid-cols-2 gap-2">
-          <Button variant="weak" onClick={onCancel}>
+          <Button variant="weak" disabled={busy} onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <Button onClick={onConfirm}>{confirmLabel}</Button>
+          <Button
+            variant={confirmVariant}
+            disabled={confirmDisabled || busy}
+            aria-busy={busy}
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </Button>
         </div>
       </div>
     </div>
