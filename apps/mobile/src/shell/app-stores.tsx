@@ -1,5 +1,6 @@
 import type { ApiClient } from '@rebomi/api-client'
 import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createLibraryStore, type LibraryStore } from '../library/library-store'
 import { createRecentStore, type RecentStore } from '../library/recent-store'
 import { createResurfacingStore, type ResurfacingStore } from '../resurfacing/resurfacing-store'
 import { createSearchStore, type SearchStore } from '../search/search-store'
@@ -8,17 +9,27 @@ export type AppStores = {
   recent: RecentStore
   resurfacing: ResurfacingStore
   search: SearchStore
+  library: LibraryStore
 }
 
 /**
  * 로그인해 있는 동안의 화면 상태를 만든다. 탭끼리 이어져야 하는 것이 여기서 이어진다 —
- * 검색이나 재노출 카드에서 지운 것은 홈의 최근 저장에서도 빠지고, 되돌리면 홈이 다시 받는다.
+ * 검색·재노출 카드·보관함에서 지운 것은 홈의 최근 저장과 보관함에서도 빠지고, 되돌리면 홈이
+ * 다시 받는다. 보관함은 탭이 보일 때마다 스스로 새로 받는다.
  */
 export function createAppStores(client: ApiClient): AppStores {
   const recent = createRecentStore({ client })
   const onRestored = () => void recent.refresh({ silent: true })
-  const resurfacing = createResurfacingStore({ client, onTrashed: recent.remove, onRestored })
-  const search = createSearchStore({
+  // 보관함은 아래에서 만든다 — 재노출 카드에서 지운 것을 보관함에서 빼려면 서로를 알아야 한다.
+  const resurfacing = createResurfacingStore({
+    client,
+    onTrashed: (id) => {
+      recent.remove(id)
+      library.forget(id)
+    },
+    onRestored,
+  })
+  const library: LibraryStore = createLibraryStore({
     client,
     onTrashed: (id) => {
       recent.remove(id)
@@ -26,7 +37,16 @@ export function createAppStores(client: ApiClient): AppStores {
     },
     onRestored,
   })
-  return { recent, resurfacing, search }
+  const search = createSearchStore({
+    client,
+    onTrashed: (id) => {
+      recent.remove(id)
+      resurfacing.forget(id)
+      library.forget(id)
+    },
+    onRestored,
+  })
+  return { recent, resurfacing, search, library }
 }
 
 const AppStoresContext = createContext<AppStores | null>(null)
