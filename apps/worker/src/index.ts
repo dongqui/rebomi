@@ -70,10 +70,22 @@ export {
   RESURFACING_EMAIL_MAX_ATTEMPTS,
   createResurfacingRoundsHandler,
   type ResurfacingEmailDeps,
+  type ResurfacingPushDeps,
   type ResurfacingRoundsDeps,
   type ResurfacingRoundsHandler,
   type ResurfacingRoundsResult,
 } from './jobs/resurfacing-rounds.js'
+export {
+  PUSH_DEVICE_NOT_REGISTERED,
+  PUSH_MAX_BATCH,
+  PushSendError,
+  type PushMessage,
+  type PushSender,
+  type PushTicket,
+} from './push/sender.js'
+export { createExpoPushSender, type ExpoPushSenderOptions } from './push/expo.js'
+export { createFakePushSender, type FakePushSender } from './push/fake.js'
+export { RESURFACING_PUSH_MAX_ATTEMPTS, RESURFACING_PUSH_TYPE } from './resurfacing-push.js'
 export {
   createInquiryRetentionHandler,
   type InquiryRetentionDeps,

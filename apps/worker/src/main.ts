@@ -12,6 +12,7 @@ import { createContentProcessHandler } from './jobs/content-process.js'
 import { createContentSummarizeHandler } from './jobs/content-summarize.js'
 import { createInquiryRetentionHandler } from './jobs/inquiry-retention.js'
 import { createLinkCheckHandler } from './jobs/link-check.js'
+import { createExpoPushSender } from './push/expo.js'
 import { createGeminiSummarizer } from './summarizer/gemini.js'
 import { createResurfacingRoundsHandler } from './jobs/resurfacing-rounds.js'
 
@@ -120,6 +121,8 @@ const worker = await startWorker({
       db,
       fetchPage: fetchPublicPage,
       log,
+      // 푸시는 설정 없이도 보낸다 — 등록된 기기가 없으면 Expo를 부르지 않는다.
+      push: { sender: createExpoPushSender({ accessToken: env.EXPO_ACCESS_TOKEN }) },
       ...(resurfacingEmail ? { email: resurfacingEmail } : {}),
     }),
   },

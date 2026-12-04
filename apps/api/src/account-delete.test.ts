@@ -120,6 +120,7 @@ const OWNED: Record<string, 'deleted' | 'detached'> = {
   ai_usage: 'deleted',
   inquiries: 'deleted',
   push_devices: 'deleted',
+  resurfacing_round_pushes: 'deleted',
   llm_calls: 'detached',
 }
 
@@ -189,11 +190,17 @@ async function fill(userId: string): Promise<{ subject: string; refreshTokenHash
     .values({ roundId: round!.id, contentId: contents[0]!.id, position: 0 })
   await db.drizzle.insert(schema.aiUsage).values({ userId, period: 'trial', count: 3 })
   await db.drizzle.insert(schema.inquiries).values({ userId, message: '문의', client: 'web' })
-  await db.drizzle.insert(schema.pushDevices).values({
-    userId,
-    token: `ExponentPushToken[${randomUUID().replaceAll('-', '')}]`,
-    platform: 'android',
-  })
+  const [device] = await db.drizzle
+    .insert(schema.pushDevices)
+    .values({
+      userId,
+      token: `ExponentPushToken[${randomUUID().replaceAll('-', '')}]`,
+      platform: 'android',
+    })
+    .returning({ id: schema.pushDevices.id })
+  await db.drizzle
+    .insert(schema.resurfacingRoundPushes)
+    .values({ roundId: round!.id, deviceId: device!.id })
   const [call] = await db.drizzle
     .insert(schema.llmCalls)
     .values({

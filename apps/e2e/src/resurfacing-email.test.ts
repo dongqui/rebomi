@@ -127,7 +127,7 @@ it('메일의 수신 거부 링크를 누르면 로그인 없이 꺼지고 다�
   await newContent(user.id, '어제의 글')
 
   // 어제의 회차가 메일로 간다.
-  expect(await runRounds(noonUtc(-1))).toEqual({ created: 1, mailed: 1 })
+  expect(await runRounds(noonUtc(-1))).toEqual({ created: 1, mailed: 1, pushed: 0 })
   const [mail] = mailsTo(user.email)
   expect(mail!.text).toContain('어제의 글')
 
@@ -141,7 +141,7 @@ it('메일의 수신 거부 링크를 누르면 로그인 없이 꺼지고 다�
 
   // 오늘의 회차는 만들어지지만 메일은 가지 않는다.
   await newContent(user.id, '오늘의 글')
-  expect(await runRounds(noonUtc(0))).toEqual({ created: 1, mailed: 0 })
+  expect(await runRounds(noonUtc(0))).toEqual({ created: 1, mailed: 0, pushed: 0 })
   expect(mailsTo(user.email)).toHaveLength(1)
 }, 60_000)
 
