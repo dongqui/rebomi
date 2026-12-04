@@ -12,6 +12,7 @@ import { LocaleProvider } from '@/shell/locale-context'
 import { errorBody, fakeApi, refreshed, type FakeRequest, type FakeResponse } from '@/test/fake-api'
 import { ToastProvider } from '@/ui/toast'
 import { LibraryProvider } from './library-provider'
+import { libraryHref } from './library-query'
 import { LibraryScreen } from './library-screen'
 
 // 주소는 jsdom의 것을 그대로 쓴다. 화면이 주소를 어떻게 바꾸는지까지 테스트가 본다.
@@ -77,21 +78,29 @@ async function setup(initial: Stored[], options: Options = {}) {
     const query = new URLSearchParams(request.search)
     const state = query.get('archiveState') ?? 'saved'
     const folder = query.get('folder')
+    const dead = query.get('linkState') === 'dead'
     const items = store
       .filter((item) => item.content.archiveState === state)
       .filter((item) => folder === null || item.folder === folder)
+      .filter((item) => !dead || item.content.linkState === 'dead')
       .map((item) => item.content)
       .sort((a, b) =>
         query.get('sort') === 'oldest'
           ? a.savedAt.localeCompare(b.savedAt)
           : b.savedAt.localeCompare(a.savedAt),
       )
-    const size = options.pageSize ?? items.length
+    const limit = query.get('limit')
+    const size = options.pageSize ?? (limit === null ? items.length : Number(limit))
     const start = Number(query.get('cursor') ?? 0)
     const end = start + size
     return {
       status: 200,
-      body: { items: items.slice(start, end), nextCursor: end < items.length ? String(end) : null },
+      body: {
+        items: items.slice(start, end),
+        nextCursor: end < items.length ? String(end) : null,
+        // 전체 개수는 링크 상태 조건을 준 목록에만 실린다 (계약).
+        ...(dead ? { total: items.length } : {}),
+      },
     }
   }
 
@@ -102,6 +111,7 @@ async function setup(initial: Stored[], options: Options = {}) {
       return { status: 200, body: { round: null, cards: [] } }
     }
     if (request.path === '/contents' && request.method === 'GET') return list(request)
+    if (request.path === '/events' && request.method === 'POST') return { status: 204 }
     if (request.path === '/contents' && request.method === 'POST') {
       const { url } = request.body as { url: string }
       const created = content({ url, title: url, savedAt: '2026-11-13T06:00:20.000Z' })
@@ -994,6 +1004,229 @@ describe('여러 개 골라 삭제 (LIB-8)', () => {
     await userEvent.click(dialog().getByRole('button', { name: 'Delete' }))
 
     await waitFor(() => expect(toast()).toContain('Moved 1 item to trash'))
+  })
+})
+
+describe('정리 (LIB-7)', () => {
+  const gone = (overrides: Partial<Content> = {}): Stored =>
+    saved({ linkState: 'dead', ...overrides })
+  const mixed = () => [
+    saved({ title: '살아 있는 글', savedAt: '2026-11-13T05:00:00.000Z' }),
+    gone({ title: '사라진 첫째', savedAt: '2026-11-12T05:00:00.000Z', note: '적어 둔 메모' }),
+    gone({ title: '사라진 둘째', savedAt: '2026-11-11T05:00:00.000Z' }),
+    trashed({ title: '버린 사라진 글', linkState: 'dead' }),
+  ]
+  const bulk = (requests: FakeRequest[]) =>
+    requests.filter((request) => request.path === '/contents/bulk-trash')
+  const TIDY = '/app/library?view=tidy'
+
+  it('정리 칩은 전체와 휴지통 사이에 있고, 누르면 주소가 바뀌며 원문이 사라진 콘텐츠만 모여 나온다', async () => {
+    await setup(mixed())
+    await rowOf('살아 있는 글')
+    expect(
+      within(main().getByRole('group', { name: '보기' }))
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['전체', '정리', '휴지통'])
+
+    await userEvent.click(chip('정리'))
+
+    await waitFor(() => expect(titles()).toEqual(['사라진 첫째', '사라진 둘째']))
+    expect(window.location.search).toBe('?view=tidy')
+    expect(chip('정리').getAttribute('aria-pressed')).toBe('true')
+    expect(main().getByText('열리지 않는 링크가 2개 있어요')).toBeDefined()
+    expect(
+      main().getByText('삭제하면 휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.'),
+    ).toBeDefined()
+
+    const row = await rowOf('사라진 첫째')
+    expect(row.getByText(/example\.com/)).toBeDefined()
+    expect(row.getByText(/본문 확보/)).toBeDefined()
+    expect(row.getByText(/원문 페이지가 사라졌어요/)).toBeDefined()
+    expect(row.getByText('적어 둔 메모')).toBeDefined()
+    expect(row.getByRole('button', { name: '삭제: 사라진 첫째' })).toBeDefined()
+    // 정리에는 정렬·고르기·원문 열기·메모 고치기가 없다.
+    expect(main().queryByLabelText('정렬')).toBeNull()
+    expect(main().queryByRole('button', { name: '고르기' })).toBeNull()
+    expect(main().queryByRole('link')).toBeNull()
+    expect(main().queryByRole('button', { name: /^메모/ })).toBeNull()
+
+    await act(async () => {
+      window.history.back()
+      await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    })
+
+    await rowOf('살아 있는 글')
+    expect(window.location.search).toBe('')
+  })
+
+  it('주소가 정리이면 정리로 열고, 서버에 링크 소멸 조건으로 묻는다. 들어온 것을 한 번 알린다', async () => {
+    const { requests } = await setup(mixed(), { at: TIDY })
+
+    await waitFor(() => expect(titles()).toEqual(['사라진 첫째', '사라진 둘째']))
+
+    const lists = requests.filter(
+      (request) =>
+        request.path === '/contents' &&
+        request.method === 'GET' &&
+        new URLSearchParams(request.search).get('linkState') === 'dead',
+    )
+    expect(lists).toHaveLength(1)
+    expect(new URLSearchParams(lists[0]!.search).get('archiveState')).toBeNull()
+    await waitFor(() =>
+      expect(
+        requests.filter((request) => request.path === '/events').map((request) => request.body),
+      ).toEqual([{ type: 'tidy_viewed' }]),
+    )
+  })
+
+  it('보관함만 볼 때는 정리 화면에 들어온 것으로 알리지 않는다', async () => {
+    const { requests } = await setup(mixed())
+    await rowOf('살아 있는 글')
+
+    expect(requests.some((request) => request.path === '/events')).toBe(false)
+  })
+
+  it('정리할 것이 없으면 비어 있다고 알리고 모두 삭제가 없다', async () => {
+    await setup([saved({ title: '살아 있는 글' })], { at: TIDY })
+
+    expect(await main().findByText('정리할 것이 없어요')).toBeDefined()
+    expect(main().getByText('저장한 링크가 모두 잘 열려요.')).toBeDefined()
+    expect(main().queryByRole('button', { name: '모두 삭제' })).toBeNull()
+    expect(main().queryByText(/열리지 않는 링크가/)).toBeNull()
+  })
+
+  it('한 줄을 삭제하면 확인을 거쳐 휴지통으로 가고 개수가 준다. 되돌리면 돌아온다', async () => {
+    await setup(mixed(), { at: TIDY })
+
+    await userEvent.click(
+      (await rowOf('사라진 첫째')).getByRole('button', { name: '삭제: 사라진 첫째' }),
+    )
+    await userEvent.click(dialog().getByRole('button', { name: '삭제' }))
+
+    await waitFor(() => expect(titles()).toEqual(['사라진 둘째']))
+    expect(main().getByText('열리지 않는 링크가 1개 있어요')).toBeDefined()
+
+    await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
+
+    await waitFor(() => expect(titles()).toEqual(['사라진 첫째', '사라진 둘째']))
+    expect(main().getByText('열리지 않는 링크가 2개 있어요')).toBeDefined()
+  })
+
+  it('모두 삭제는 확인을 거친다. 취소하면 그대로다', async () => {
+    const { requests } = await setup(mixed(), { at: TIDY })
+    await waitFor(() => expect(rows()).toHaveLength(2))
+
+    await userEvent.click(main().getByRole('button', { name: '모두 삭제' }))
+
+    expect(dialog().getByText('2개를 삭제할까요?')).toBeDefined()
+    expect(dialog().getByText('휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.')).toBeDefined()
+    await userEvent.click(dialog().getByRole('button', { name: '취소' }))
+
+    expect(bulk(requests)).toEqual([])
+    expect(titles()).toEqual(['사라진 첫째', '사라진 둘째'])
+  })
+
+  it('모두 삭제는 아직 받지 않은 것까지 전부 휴지통으로 보낸다. 살아 있는 것은 건드리지 않는다', async () => {
+    const many = Array.from({ length: 5 }, (_, index) =>
+      gone({ title: `사라진 ${index}`, savedAt: `2026-11-0${9 - index}T05:00:00.000Z` }),
+    )
+    const { requests, store } = await setup([saved({ title: '살아 있는 글' }), ...many], {
+      at: TIDY,
+      pageSize: 2,
+    })
+    // 한 페이지만 받았지만 개수는 전부다.
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    expect(main().getByText('열리지 않는 링크가 5개 있어요')).toBeDefined()
+
+    await userEvent.click(main().getByRole('button', { name: '모두 삭제' }))
+    expect(dialog().getByText('5개를 삭제할까요?')).toBeDefined()
+    await userEvent.click(dialog().getByRole('button', { name: '모두 삭제' }))
+
+    expect(await main().findByText('정리할 것이 없어요')).toBeDefined()
+    expect(rows()).toHaveLength(0)
+    expect(toast()).toContain('5개를 휴지통으로 옮겼어요')
+    const sent = bulk(requests).flatMap((request) => (request.body as { ids: string[] }).ids)
+    expect(sent.sort()).toEqual(many.map((item) => item.content.id).sort())
+    expect(store.map((item) => item.content.archiveState)).toEqual([
+      'saved',
+      ...many.map(() => 'trashed'),
+    ])
+    expect(main().queryByRole('button', { name: '더 보기' })).toBeNull()
+
+    // 휴지통에 있고, 거기서 복구할 수 있다.
+    await userEvent.click(chip('휴지통'))
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    await userEvent.click((await rowOf('사라진 0')).getByRole('button', { name: '복구: 사라진 0' }))
+    await waitFor(() => expect(store[1]!.content.archiveState).toBe('saved'))
+
+    await userEvent.click(chip('정리'))
+    await waitFor(() => expect(titles()).toEqual(['사라진 0']))
+  })
+
+  it('모두 삭제를 되돌리면 전부 복구되어 정리에 다시 나온다', async () => {
+    const many = Array.from({ length: 3 }, (_, index) =>
+      gone({ title: `사라진 ${index}`, savedAt: `2026-11-0${9 - index}T05:00:00.000Z` }),
+    )
+    const { store } = await setup(many, { at: TIDY, pageSize: 2 })
+    await waitFor(() => expect(rows()).toHaveLength(2))
+
+    await userEvent.click(main().getByRole('button', { name: '모두 삭제' }))
+    await userEvent.click(dialog().getByRole('button', { name: '모두 삭제' }))
+    expect(await main().findByText('정리할 것이 없어요')).toBeDefined()
+
+    await userEvent.click(screen.getByRole('button', { name: '되돌리기' }))
+
+    await waitFor(() => expect(titles()).toEqual(['사라진 0', '사라진 1']))
+    expect(store.every((item) => item.content.archiveState === 'saved')).toBe(true)
+    expect(main().getByText('열리지 않는 링크가 3개 있어요')).toBeDefined()
+  })
+
+  it('서버가 한 번에 받는 것보다 많으면 나눠 보낸다', async () => {
+    const many = Array.from({ length: 130 }, (_, index) => gone({ title: `사라진 ${index}` }))
+    const { requests } = await setup(many, { at: TIDY })
+    await waitFor(() => expect(main().getByText('열리지 않는 링크가 130개 있어요')).toBeDefined())
+
+    await userEvent.click(main().getByRole('button', { name: '모두 삭제' }))
+    await userEvent.click(dialog().getByRole('button', { name: '모두 삭제' }))
+
+    expect(await main().findByText('정리할 것이 없어요')).toBeDefined()
+    expect(bulk(requests).map((request) => (request.body as { ids: string[] }).ids.length)).toEqual(
+      [100, 30],
+    )
+    expect(toast()).toContain('130개를 휴지통으로 옮겼어요')
+  })
+
+  it('삭제하지 못하면 알리고 목록은 그대로다', async () => {
+    await setup(mixed(), {
+      at: TIDY,
+      fail: (request) => request.path === '/contents/bulk-trash',
+    })
+    await waitFor(() => expect(rows()).toHaveLength(2))
+
+    await userEvent.click(main().getByRole('button', { name: '모두 삭제' }))
+    await userEvent.click(dialog().getByRole('button', { name: '모두 삭제' }))
+
+    await waitFor(() => expect(toast()).toContain('삭제하지 못했어요'))
+    expect(titles()).toEqual(['사라진 첫째', '사라진 둘째'])
+  })
+
+  it('영어 화면에서는 영어로 보인다', async () => {
+    await setup(mixed(), { at: TIDY, locale: 'en' })
+
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    expect(chip('Tidy up').getAttribute('aria-pressed')).toBe('true')
+    expect(main().getByText('2 links no longer open')).toBeDefined()
+    await userEvent.click(main().getByRole('button', { name: 'Delete all' }))
+    expect(dialog().getByText('Delete 2 items?')).toBeDefined()
+  })
+})
+
+describe('libraryHref', () => {
+  it('정리 화면의 주소를 만든다 — 가져오기가 끝난 뒤 여기로 이끈다 (import.md §4)', () => {
+    expect(libraryHref({ view: 'tidy' })).toBe('/app/library?view=tidy')
+    expect(libraryHref()).toBe('/app/library')
+    expect(libraryHref({ view: 'trash' })).toBe('/app/library?view=trash')
   })
 })
 

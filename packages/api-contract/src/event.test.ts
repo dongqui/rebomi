@@ -12,6 +12,10 @@ describe('recordEventRequestSchema', () => {
     expect(recordEventRequestSchema.parse(opened)).toEqual(opened)
   })
 
+  it('정리 화면에 들어온 것을 받는다. 콘텐츠가 없는 이벤트다', () => {
+    expect(recordEventRequestSchema.parse({ type: 'tidy_viewed' })).toEqual({ type: 'tidy_viewed' })
+  })
+
   it('순위는 1 이상의 정수다', () => {
     for (const position of [0, -1, 1.5]) {
       expect(recordEventRequestSchema.safeParse({ ...opened, position }).success).toBe(false)

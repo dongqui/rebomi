@@ -184,6 +184,12 @@ export const listContentsQuerySchema = z.object({
    * 그대로 넣는다. 경로가 정확히 같은 것만 온다 — 하위 폴더의 콘텐츠는 오지 않는다.
    */
   folder: z.string().min(1).max(IMPORTED_FOLDER_MAX_LENGTH).optional(),
+  /**
+   * 링크 소멸로 분류된 콘텐츠만 (library.md LIB-7, 정리 화면). 값은 `dead` 하나다 — 소멸인지는
+   * 서버가 정하고, 확인 중인 링크는 아직 소멸이 아니라 오지 않는다. 다른 조건과 함께 쓸 수
+   * 있고, 이 조건을 준 응답에는 `total` 이 실린다.
+   */
+  linkState: z.literal('dead').optional(),
 })
 
 /** 클라이언트가 넘기는 목록 조건. */
@@ -195,6 +201,8 @@ export type ListContentsQuery = {
   sort?: ContentListSort
   /** 가져온 폴더의 `path`. 커서는 같은 `folder` 로 받은 것이어야 한다. */
   folder?: string
+  /** 링크 소멸 콘텐츠만. 커서는 같은 `linkState` 로 받은 것이어야 한다. */
+  linkState?: 'dead'
 }
 
 /** 콘텐츠 목록 응답. 조건에 맞는 콘텐츠가 요청한 순서로 온다. */
@@ -205,6 +213,11 @@ export const listContentsResponseSchema = z.object({
    * 클라이언트는 내용을 해석하지 않는다.
    */
   nextCursor: z.string().nullable(),
+  /**
+   * 조건에 맞는 콘텐츠의 전체 개수(이 페이지가 아니라 전부). `linkState` 조건을 준 요청에만
+   * 실린다 — 정리 화면이 다 받지 않고도 몇 개인지 적는다. 그 밖의 목록에는 없다.
+   */
+  total: z.number().int().min(0).optional(),
 })
 
 export type ListContentsResponse = z.infer<typeof listContentsResponseSchema>

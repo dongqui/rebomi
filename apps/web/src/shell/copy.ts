@@ -147,9 +147,10 @@ export type AppCopy = {
   /** 보관함과 휴지통 (디자인 RebomiLibrary, library.md). */
   library: {
     title: string
-    /** 전체·휴지통을 고르는 묶음의 이름. */
+    /** 전체·정리·휴지통을 고르는 묶음의 이름. */
     views: string
     all: string
+    tidy: string
     trash: string
     sortLabel: string
     newest: string
@@ -201,6 +202,11 @@ export type AppCopy = {
     bulkTitle: (count: number) => string
     bulkDesc: (count: number) => string
     bulkTrashed: (count: number) => string
+    /** 정리 (LIB-7): 원문이 사라진 콘텐츠를 모아 한 번에 삭제한다. */
+    tidyTitle: (count: number) => string
+    tidyDesc: string
+    tidyAll: string
+    emptyTidy: [string, string]
   }
   search: {
     /** 검색창의 자리표시이자 이름, 그리고 입력 전 화면의 제목. */
@@ -390,6 +396,7 @@ const ko: AppCopy = {
     // 디자인에 없는 문구다 (묶음의 이름은 화면에 보이지 않는다).
     views: '보기',
     all: '전체',
+    tidy: '정리',
     trash: '휴지통',
     sortLabel: '정렬',
     newest: '최근순',
@@ -446,6 +453,10 @@ const ko: AppCopy = {
     bulkDesc: () => '휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.',
     // 디자인에 없는 문구다.
     bulkTrashed: (count) => `${count}개를 휴지통으로 옮겼어요`,
+    tidyTitle: (count) => `열리지 않는 링크가 ${count}개 있어요`,
+    tidyDesc: '삭제하면 휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.',
+    tidyAll: '모두 삭제',
+    emptyTidy: ['정리할 것이 없어요', '저장한 링크가 모두 잘 열려요.'],
   },
   search: {
     placeholder: '어떤 내용을 찾고 있나요?',
@@ -626,6 +637,7 @@ const en: AppCopy = {
     title: 'Library',
     views: 'View',
     all: 'All',
+    tidy: 'Tidy up',
     trash: 'Trash',
     sortLabel: 'Sort',
     newest: 'Newest first',
@@ -682,6 +694,11 @@ const en: AppCopy = {
         : 'They move to the trash. You can restore them from there.',
     bulkTrashed: (count) =>
       count === 1 ? 'Moved 1 item to trash' : `Moved ${count} items to trash`,
+    tidyTitle: (count) =>
+      count === 1 ? '1 link no longer opens' : `${count} links no longer open`,
+    tidyDesc: 'They move to the trash. You can restore them from there.',
+    tidyAll: 'Delete all',
+    emptyTidy: ['Nothing to tidy up', 'Every link you saved still opens.'],
   },
   search: {
     placeholder: 'What are you looking for?',

@@ -209,7 +209,7 @@ export const contents = pgTable(
     note: text('note'),
     source: text('source', { enum: CONTENT_SOURCES }).notNull(),
     archiveState: text('archive_state', { enum: ARCHIVE_STATES }).notNull().default('saved'),
-    /** 휴지통으로 보낸 시각. 휴지통에 있을 때만 값이 있다. 30일 뒤 영구 삭제의 기준이다. */
+    /** 휴지통으로 보낸 시각. 휴지통에 있을 때만 값이 있다. 시간이 지나도 저절로 지워지지 않는다 (library.md §2). */
     trashedAt: timestamp('trashed_at', { withTimezone: true }),
     linkState: text('link_state', { enum: LINK_STATES }).notNull().default('ok'),
     /**

@@ -13,5 +13,7 @@ export const recordEventRequestSchema = z.discriminatedUnion('type', [
     contentId: z.uuid(),
     position: z.number().int().min(1).max(10_000),
   }),
+  /** 정리 화면에 들어왔다 (library.md §6). 콘텐츠가 없는 이벤트다. */
+  z.object({ type: z.literal('tidy_viewed') }),
 ])
 export type RecordEventRequest = z.infer<typeof recordEventRequestSchema>
