@@ -1,7 +1,7 @@
-import type { ExtractionLevel } from '@rebomi/api-contract'
+import type { ExtractionLevel, PlanName } from '@rebomi/api-contract'
 
 /**
- * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈·검색과 탭은 RebomiMobile의 것이다.
+ * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈·검색과 탭은 RebomiMobile, 마이페이지는 RebomiAccount의 것이다.
  * 기기 언어가 한국어면 한국어, 아니면 영어.
  *
  * 웹(`apps/web/src/shell/copy.ts`)과 같은 뜻의 문구는 같은 말로 맞춘다. 두 곳이 문구를
@@ -24,7 +24,24 @@ const ko = {
   retry: '다시 시도',
   signOut: '로그아웃',
   tabs: { nav: '주요 메뉴', home: '홈', search: '검색' },
-  settings: { title: '설정', close: '닫기' },
+  // 마이페이지 (디자인 RebomiAccount). 웹(`copy.ts` 의 `account`)과 같은 말이다.
+  account: {
+    title: '마이페이지',
+    back: '뒤로',
+    // 디자인에 없는 문구다.
+    loadFailed: '계정 정보를 불러오지 못했어요. 다시 시도해 주세요.',
+    edit: '고치기',
+    nameLabel: '이름',
+    save: '저장',
+    cancel: '취소',
+    nameHint: '50자까지 쓸 수 있어요.',
+    nameEmpty: '이름을 입력해 주세요.',
+    // 디자인에 없는 문구다.
+    saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
+    subTitle: '구독',
+    // 디자인에는 '무료'만 있다. 나머지는 mypage.md MY-5의 이름이다.
+    plans: { free: '무료', trial: '체험', paid: '유료' } as Record<PlanName, string>,
+  },
   home: {
     recent: '최근 저장',
     loading: '불러오는 중이에요',
@@ -200,7 +217,20 @@ const en: Strings = {
   retry: 'Try again',
   signOut: 'Sign out',
   tabs: { nav: 'Main menu', home: 'Home', search: 'Search' },
-  settings: { title: 'Settings', close: 'Close' },
+  account: {
+    title: 'Account',
+    back: 'Back',
+    loadFailed: 'We couldn’t load your account. Please try again.',
+    edit: 'Edit',
+    nameLabel: 'Name',
+    save: 'Save',
+    cancel: 'Cancel',
+    nameHint: 'Up to 50 characters.',
+    nameEmpty: 'Enter a name.',
+    saveFailed: 'We couldn’t save that. Please try again.',
+    subTitle: 'Subscription',
+    plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
+  },
   home: {
     recent: 'Recently saved',
     loading: 'Loading',
