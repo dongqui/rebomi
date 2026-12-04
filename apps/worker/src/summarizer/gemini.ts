@@ -27,8 +27,11 @@ const MAX_OUTPUT_TOKENS = 1024
 
 const REQUEST_TIMEOUT_MS = 30_000
 
-/** 영상은 모델이 받아 읽는 데 시간이 든다 — 1분 분량에 15초쯤 걸리는 것을 봤다. */
-const VIDEO_REQUEST_TIMEOUT_MS = 120_000
+/**
+ * 영상은 모델이 받아 읽는 데 시간이 든다 — 1분 분량에 16초, 3시간 분량에 71초가 걸리는 것을
+ * 봤다(2026-12-04). 잡의 만료(pg-boss 기본 15분)보다 짧아야 한다.
+ */
+const VIDEO_REQUEST_TIMEOUT_MS = 300_000
 
 export function costMicroUsdOf(model: string, inputTokens: number, outputTokens: number): number {
   const price = PRICES_USD_PER_MILLION[model]

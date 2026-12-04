@@ -271,10 +271,10 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **YouTube 영상 (구현됨, Issue #70, SUM-8):** 주소가 YouTube 동영상이면(`packages/core`의 `youtubeVideoIdOf` — `youtube.com`의 `/watch?v=`·`/shorts/`·`/live/`·`/embed/`와 `youtu.be/`) 글이 아니라 **영상 주소**를 모델에 넘긴다(`Summarizer.summarizeVideo`).
     - 저장한 쪽이 보낸 글이 있어도 영상으로 요약한다 — YouTube 페이지의 글은 댓글·추천 목록이다. 모델에는 `https://www.youtube.com/watch?v=<id>`로 고쳐 보낸다(저장된 주소의 다른 쿼리를 싣지 않는다).
     - 콘텐츠 처리 잡은 YouTube 페이지에서 제목·설명·이미지만 채우고 서버가 뽑은 글을 본문으로 저장하지 않는다. 추출 수준은 그대로다(대개 `metadata_only`). 글이 없어도 요약 잡을 넣고, 페이지를 가져오지 못해도 사라진 것(404·410)이 아니면 넣는다.
-    - **비용 상한:** 앞에서 `VIDEO_SUMMARY_MAX_SECONDS`(900초 = 15분)까지, 초당 `VIDEO_SUMMARY_FPS`(0.2)프레임, 낮은 해상도로 읽는다. 2026-12-04 실제 호출: 19분 영상이 입력 34,531토큰·출력 151토큰, 약 1.07센트. 19초 영상은 881토큰, 0.05센트. 초당 약 38토큰이라 상한은 입력 약 3.5만 토큰이다.
+    - **비용 안전선:** `VIDEO_SUMMARY_MAX_SECONDS`(10,800초 = 3시간)까지는 영상을 통째로 읽고, 그보다 긴 영상만 앞 3시간에서 자른다(2026-12-04 사용자 결정 — 처음의 15분 상한을 바꿨다). 초당 `VIDEO_SUMMARY_FPS`(0.2)프레임, 낮은 해상도로 읽는다. 2026-12-04 실제 호출: 4시간 26분 영상을 3시간까지 읽어 입력 412,593토큰·출력 199토큰, 약 12.4센트, 71초. 19분 영상을 15분까지 읽으면 34,531토큰, 약 1.07센트. 19초 영상은 881토큰, 0.05센트. 초당 약 38토큰이다. 영상 요약도 AI 처리 한도는 1건으로 센다. 요청 시간 제한은 5분이고, 요약 큐는 한 번에 한 건씩 처리하므로 긴 영상 한 건이 뒤의 요약을 1분쯤 늦춘다.
     - **실패:** 모델이 영상을 읽지 못하면(비공개·삭제 — 없는 영상은 HTTP 403이었다, 막힌 입력) `SummarizerError`의 `unreadable`이고 요약 상태는 `no_content`다. 저장은 그대로이고 제목·설명이 남으며 AI 처리 한도를 쓰지 않는다. 키가 틀린 것은 `permanent`(→ `failed`), 일시 오류는 글과 같게 재시도한다.
     - 핵심 포인트를 만들지는 모델이 정한다(영상 길이를 미리 알 수 없다). 3개 미만이면 글과 같게 버린다. 호출의 제한 시간은 120초다(글은 30초).
-    - 요청 형식: `contents[0].parts`에 `{ fileData: { fileUri }, videoMetadata: { endOffset: "900s", fps } }`와 글 파트, `generationConfig.mediaResolution: "MEDIA_RESOLUTION_LOW"`. 영상보다 긴 `endOffset`은 오류가 아니다.
+    - 요청 형식: `contents[0].parts`에 `{ fileData: { fileUri }, videoMetadata: { endOffset: "10800s", fps } }`와 글 파트, `generationConfig.mediaResolution: "MEDIA_RESOLUTION_LOW"`. 영상보다 긴 `endOffset`은 오류가 아니다.
   - **아직 없는 것:** 사용자 간 재사용(#74).
 - **내 계정 API (`GET /me` · `PUT /me/name` · `PUT /me/locale`, 구현됨, mypage MY-2~5):** 응답은 `{ id, email, name, plan, locale }`이다. `locale`은 클라이언트가 알린 화면 언어이고 알린 적이 없으면 null이다. 대상은 늘 액세스 토큰의 사용자이고 경로에 사용자 ID가 없다. `name`은 `users.name`이며 정한 적이 없으면 null이다 — 대신 무엇을 보여줄지는 화면이 정한다. 이름 수정은 본문 `{ name }` — 앞뒤 공백을 뗀 뒤 1~50자(`ACCOUNT_NAME_MAX_LENGTH`)이고, 어기면 400 `VALIDATION_FAILED`이며 `details[0].code`가 빈 이름은 `too_small`, 긴 이름은 `too_big`이다. `plan`은 `free`/`trial`/`paid`이고 §7의 규칙으로 정한다(가입 직후는 `trial`). 가입할 때 제공자의 이름을 저장하는 것은 아직 없다(Issue #53).
 - **메모 API (`PUT` · `DELETE /contents/:id/note`, 구현됨, library LIB-5):** 한 줄 메모를 `contents.note`에 둔다(없으면 null). 계약의 콘텐츠에 `note`로 실린다. 저장은 본문 `{ note }` — 앞뒤 공백을 뗀 뒤 1~200자(`CONTENT_NOTE_MAX_LENGTH`)이고 줄바꿈을 받지 않는다. 어기면 400 `VALIDATION_FAILED`. 둘 다 바뀐 콘텐츠를 준다. 없는 메모를 지워도 오류가 아니다. 휴지통의 콘텐츠는 단건 조회와 같게 404다. 메모는 삭제·복구·다시 저장을 거쳐도 그대로이고, 콘텐츠를 완전히 지우면 함께 지워진다.
@@ -471,7 +471,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 | 키워드 검색 | PGroonga로 구현됨(인덱스·쿼리, §5). 엔진 확정은 아니다 | 대안 pg_bigm | Phase 2 평가 |
 | 의미 검색 | pgvector 확장 활성화됨(인덱스·쿼리는 없음) | 임베딩 모델: bge-m3, 대안 multilingual-e5-large. 호스팅 방식 미정 | Phase 2, 한·영 혼합 쿼리 100개 비교 |
 | 결과 결합 | — | RRF | 검색 구현 시 |
-| 요약 LLM | Gemini `gemini-3.5-flash-lite` (2026-12-03 결정). `apps/worker/src/summarizer` 뒤에 있어 바꿀 수 있다. SDK 없이 REST로 부른다 | — | YouTube 영상 입력은 프리뷰 기능이고 공개 영상만 된다 — 쓰고 있다(#70). 영상 요약의 건당 비용은 쟀다(§5 "요약", 15분 상한에서 약 1센트). 글 요약의 건당 비용은 아직 재지 못했다. 영상 속 말소리 토큰이 따로 더 비싸게 청구되는지는 응답만으로 가려지지 않아 청구서로 확인해야 한다 |
+| 요약 LLM | Gemini `gemini-3.5-flash-lite` (2026-12-03 결정). `apps/worker/src/summarizer` 뒤에 있어 바꿀 수 있다. SDK 없이 REST로 부른다 | — | YouTube 영상 입력은 프리뷰 기능이고 공개 영상만 된다 — 쓰고 있다(#70). 영상 요약의 건당 비용은 쟀다(§5 "요약", 15분 분량에 약 1센트, 3시간 안전선에서 약 12센트). 글 요약의 건당 비용은 아직 재지 못했다. 응답의 토큰 내역은 전부 영상(`VIDEO`)으로 나온다 — 말소리가 따로 더 비싸게 청구되는지는 청구서로 확인해야 한다 |
 | 웹 | Next.js 16, Tailwind CSS 4, Pretendard 가변 글꼴(로컬 파일) | — | — |
 | 확장 | Vite + @crxjs, MV3. 본문 추출 `@mozilla/readability`(워커와 같은 라이브러리) | — | — |
 | 모바일 | Expo SDK 58. Android Share Intent는 설정 플러그인 + 로컬 Expo 모듈(§3 "모바일의 공유 저장") | iOS Share Extension + App Group 구현 방식 미정 | capture 구현 시 (#69) |
