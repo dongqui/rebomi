@@ -365,6 +365,26 @@ describe('마이페이지', () => {
     expect(window.localStorage.getItem('rebomi-theme')).toBeNull()
   })
 
+  it('"내 데이터" 묶음에 북마크 가져오기 화면으로 가는 줄이 있다 (import.md §3)', async () => {
+    server(account()).open()
+    await shownName()
+
+    const row = screen.getByRole('link', { name: /북마크 가져오기/ })
+    expect(row.getAttribute('href')).toBe('/app/import')
+    expect(row.textContent).toContain('Chrome에 저장해 둔 북마크를 가져와요.')
+    // 데이터 내보내기와 같은 묶음이다.
+    const card = screen.getByRole('button', { name: /데이터 내보내기/ }).parentElement
+    expect(card?.contains(row)).toBe(true)
+  })
+
+  it('계정 정보를 불러오지 못했을 때도 북마크 가져오기로 갈 수 있다', async () => {
+    server(account(), { me: () => ({ status: 500, body: errorBody('INTERNAL') }) }).open()
+
+    expect(
+      (await screen.findByRole('link', { name: /북마크 가져오기/ })).getAttribute('href'),
+    ).toBe('/app/import')
+  })
+
   it('고객센터 묶음에 문의 폼으로 가는 "문의하기" 줄이 있다', async () => {
     server(account()).open()
     await shownName()

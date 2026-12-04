@@ -1243,6 +1243,27 @@ describe('createImport() · getImport()', () => {
     expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
   })
 
+  it('큰 파일을 올리는 동안에는 보통 요청의 제한 시간으로 끊지 않는다', async () => {
+    // 응답이 다른 요청의 제한 시간(50ms)보다 늦게 온다.
+    stubFetch(
+      (_url, init) =>
+        new Promise<Response>((resolve, reject) => {
+          const timer = setTimeout(() => resolve(json(IMPORT, 201)), 150)
+          init?.signal?.addEventListener('abort', () => {
+            clearTimeout(timer)
+            reject(new Error('aborted'))
+          })
+        }),
+    )
+    const client = createApiClient({
+      baseUrl: 'http://api.test',
+      tokenStore: storeWith('t0ken'),
+      timeoutMs: 50,
+    })
+
+    expect(await client.createImport('<!DOCTYPE NETSCAPE-Bookmark-file-1>')).toEqual(IMPORT)
+  })
+
   it('형식이 아닌 파일은 NOT_BOOKMARKS_FILE 로 던진다', async () => {
     stubFetch(() =>
       Promise.resolve(json({ error: { code: 'NOT_BOOKMARKS_FILE', message: 'x' } }, 400)),

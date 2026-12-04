@@ -43,6 +43,9 @@ export const ACCOUNT_PATH = '/app/account'
 /** 문의 폼의 주소. 마이페이지에서 들어온다 (mypage.md MY-6). */
 export const CONTACT_PATH = '/app/contact'
 
+/** 북마크 가져오기의 주소. 마이페이지에서 들어온다 (import.md §3). */
+export const IMPORT_PATH = '/app/import'
+
 /** 재노출 설정의 주소. 마이페이지와 홈에서 들어온다 (resurfacing.md RES-6). */
 export const RESURFACING_SETTINGS_PATH = '/app/resurfacing'
 
@@ -79,9 +82,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const { openSaveLink } = useLibraryContext()
 
-  // 문의 폼과 재노출 설정은 마이페이지에서 들어가는 화면이라 같은 자리가 켜진다.
+  // 문의 폼, 북마크 가져오기, 재노출 설정은 마이페이지에서 들어가는 화면이라 같은 자리가 켜진다.
   const onAccount =
-    pathname === ACCOUNT_PATH || pathname === CONTACT_PATH || pathname === RESURFACING_SETTINGS_PATH
+    pathname === ACCOUNT_PATH ||
+    pathname === CONTACT_PATH ||
+    pathname === IMPORT_PATH ||
+    pathname === RESURFACING_SETTINGS_PATH
 
   const home = { href: '/app', label: copy.nav.home, icon: HOME_ICON }
   // 좁은 화면의 탭에는 검색이 없다 (디자인). 검색창이 늘 보여서 따로 갈 필요가 없다.
