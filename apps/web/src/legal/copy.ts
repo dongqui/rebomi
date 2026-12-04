@@ -112,6 +112,7 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
           paragraphs: [
             '계정을 삭제하면 계정, 저장한 콘텐츠(휴지통 포함), 본문, 요약, 메모, 문의, 행동 기록을 바로 지워요. 유예 기간이 없고 되돌릴 수 없어요.',
             'AI 처리에 든 비용의 기록(모델, 토큰 수, 비용)은 계정·콘텐츠와의 연결을 끊은 채로 남아요. 본문과 요약은 들어 있지 않아요.',
+            '누구나 볼 수 있는 공개 페이지를 서버가 직접 읽어 만든 요약과 검색용 벡터는, 같은 페이지를 저장한 다른 사람에게도 쓰려고 따로 보관해요. 여기에는 계정도 주소도 본문도 남지 않고, 계정을 삭제해도 지워지지 않아요. 확장 프로그램이나 앱이 보낸 본문으로 만든 것은 함께 쓰지 않아요.',
             '대기 명단 등록은 계정과 따로라서 계정을 삭제해도 함께 지워지지 않아요.',
           ],
         },
@@ -216,6 +217,7 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
           paragraphs: [
             'When you delete your account, we remove your account, everything you saved (including the trash), page text, summaries, notes, inquiries and activity records right away. There is no grace period and it can’t be undone.',
             'Records of what AI processing cost (model, token counts, cost) remain, with their link to your account and content removed. They contain no page text or summaries.',
+            'Summaries and search vectors that our server makes by reading a public page itself are also kept separately, so they can be reused for other people who save the same page. That copy holds no account, address or page text, and isn’t removed when you delete your account. Anything made from text sent by the extension or the app is never shared.',
             'A waitlist sign-up is separate from your account and isn’t removed when you delete your account.',
           ],
         },
