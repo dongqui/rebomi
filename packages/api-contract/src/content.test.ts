@@ -176,6 +176,13 @@ describe('listContentsResponseSchema', () => {
     expect(listContentsResponseSchema.parse(response)).toEqual(response)
   })
 
+  it('조건에 맞는 전체 개수(total)를 함께 받을 수 있다. 없어도 된다', () => {
+    const response = { items: [content], nextCursor: 'opaque-cursor', total: 12 }
+    expect(listContentsResponseSchema.parse(response)).toEqual(response)
+    expect(listContentsResponseSchema.safeParse({ ...response, total: -1 }).success).toBe(false)
+    expect(listContentsResponseSchema.safeParse({ ...response, total: 1.5 }).success).toBe(false)
+  })
+
   it('nextCursor가 빠지면 거부한다', () => {
     // 빠진 것과 "더 없음"을 구분한다 — 서버가 필드를 잊으면 클라이언트가 조용히 멈춘다.
     expect(listContentsResponseSchema.safeParse({ items: [] }).success).toBe(false)
@@ -224,6 +231,16 @@ describe('createContentResponseSchema', () => {
 })
 
 describe('listContentsQuerySchema', () => {
+  it('링크 상태 조건은 링크 소멸(dead)만 받는다 (LIB-7)', () => {
+    expect(listContentsQuerySchema.parse({ linkState: 'dead' })).toEqual({
+      limit: 50,
+      linkState: 'dead',
+    })
+    for (const linkState of ['ok', 'watching', '']) {
+      expect(listContentsQuerySchema.safeParse({ linkState }).success).toBe(false)
+    }
+  })
+
   it('아무것도 없으면 limit은 50이고 cursor는 없다', () => {
     expect(listContentsQuerySchema.parse({})).toEqual({ limit: 50 })
   })

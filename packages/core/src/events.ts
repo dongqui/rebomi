@@ -17,6 +17,8 @@ export const EVENT_TYPES = {
   CONTENT_TRASHED: 'content_trashed',
   /** 휴지통의 콘텐츠를 완전히 지웠다. */
   CONTENT_DELETED: 'content_deleted',
+  /** 정리 화면에 들어왔다. 클라이언트가 알린다. */
+  TIDY_VIEWED: 'tidy_viewed',
   /** 북마크 가져오기를 실행했다. 파일의 북마크 수와 등록한 수가 함께 남는다. */
   IMPORT_EXECUTED: 'import_executed',
   /** 무료·체험 사용자가 북마크 가져오기를 시도해 거부됐다. 그때의 요금제가 함께 남는다. */
