@@ -10,6 +10,7 @@ import { PgBoss, type JobWithMetadata } from 'pg-boss'
 import type { AiBacklogHandler } from './jobs/ai-backlog.js'
 import type { ContentProcessHandler } from './jobs/content-process.js'
 import type { ContentSummarizeHandler } from './jobs/content-summarize.js'
+import type { InquiryRetentionHandler } from './jobs/inquiry-retention.js'
 import { createNoopHandler, type NoopPayload } from './jobs/noop.js'
 import type { ResurfacingRoundsHandler } from './jobs/resurfacing-rounds.js'
 import type { LinkCheckHandler } from './jobs/link-check.js'
@@ -46,6 +47,12 @@ export {
   type ResurfacingRoundsHandler,
   type ResurfacingRoundsResult,
 } from './jobs/resurfacing-rounds.js'
+export {
+  createInquiryRetentionHandler,
+  type InquiryRetentionDeps,
+  type InquiryRetentionHandler,
+  type InquiryRetentionResult,
+} from './jobs/inquiry-retention.js'
 export { throttleByDomain, type DomainThrottleOptions } from './domain-throttle.js'
 
 export type JobLogger = (message: string, context?: unknown) => void
@@ -113,6 +120,16 @@ export type StartWorkerOptions = {
     /** 10분 주기 스케줄 등록 여부. 기본 true. 테스트는 끄고 핸들러를 직접 부른다. */
     schedule?: boolean
   }
+  /**
+   * 받은 지 1년이 지난 문의를 지우는 주기 실행 (mypage.md §5, D-21). 넘기지 않으면 돌지 않는다.
+   */
+  inquiryRetention?: {
+    handler: InquiryRetentionHandler
+    /** 기본은 `QUEUES.INQUIRY_RETENTION`. */
+    queue?: string
+    /** 하루 주기 스케줄 등록 여부. 기본 true. 테스트는 끄고 `sendInquiryRetention` 로 직접 부른다. */
+    schedule?: boolean
+  }
   log?: JobLogger
 }
 
@@ -121,6 +138,12 @@ export type StartWorkerOptions = {
  * 콘텐츠가 오래 기다리지 않게 10분마다 본다.
  */
 const LINK_CHECK_CRON = '*/10 * * * *'
+
+/**
+ * 1년 지난 문의를 지우는 주기: 매일 03:20(UTC). 보관 기간이 1년이라 하루에 한 번이면 충분하다.
+ * 시각에는 뜻이 없다 — 다른 주기 잡이 도는 분(0·5·10·15…)을 피했다.
+ */
+export const INQUIRY_RETENTION_CRON = '20 3 * * *'
 
 /**
  * 재노출 회차 잡의 주기. 회차는 사용자 시간대의 오전 8시에 만드는데, 시간대의 차이는 15분
@@ -153,6 +176,8 @@ export type Worker = {
   sendAiBacklog(): Promise<string | null>
   /** 재노출 회차 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
   sendResurfacingRounds(): Promise<string | null>
+  /** 1년 지난 문의를 지우는 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
+  sendInquiryRetention(): Promise<string | null>
   stop(): Promise<void>
   /** 큐까지 지우고 멈춘다. 테스트가 쓴다 — 큐를 남기면 pg-boss 유지보수가 계속 훑는다. */
   destroy(): Promise<void>
@@ -337,6 +362,36 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     }
   }
 
+  const inquiryRetentionQueue = options.inquiryRetention
+    ? (options.inquiryRetention.queue ?? QUEUES.INQUIRY_RETENTION)
+    : null
+  if (options.inquiryRetention && inquiryRetentionQueue) {
+    const handleInquiryRetention = options.inquiryRetention.handler
+
+    await boss.createQueue(inquiryRetentionQueue)
+    await boss.work(
+      inquiryRetentionQueue,
+      { pollingIntervalSeconds: 1, batchSize: 1 },
+      async (jobs) => {
+        // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다.
+        if (jobs.length === 0) return
+        try {
+          await handleInquiryRetention()
+        } catch (error) {
+          log('worker: job failed', {
+            queue: inquiryRetentionQueue,
+            error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+          })
+          throw error
+        }
+      },
+    )
+
+    if (options.inquiryRetention.schedule ?? true) {
+      await boss.schedule(inquiryRetentionQueue, INQUIRY_RETENTION_CRON, {})
+    }
+  }
+
   if (options.schedule ?? true) {
     // 데이터를 함께 보낸다. 스케줄된 잡에 data가 없으면 job.data가 undefined로
     // 도착해 핸들러의 payload 타입이 거짓이 된다.
@@ -367,6 +422,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (!resurfacingRoundsQueue) throw new Error('재노출 회차 큐를 소비하지 않는 워커입니다')
       return boss.send(resurfacingRoundsQueue, {})
     },
+    sendInquiryRetention: () => {
+      if (!inquiryRetentionQueue) throw new Error('문의 정리 큐를 소비하지 않는 워커입니다')
+      return boss.send(inquiryRetentionQueue, {})
+    },
     stop: () => boss.stop({ graceful: true }),
     destroy: async () => {
       // 큐를 먼저 지운다 — stop() 이후에는 DB 연결이 닫혀 deleteQueue가 실패한다.
@@ -384,6 +443,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (linkCheckQueue) {
         await boss.unschedule(linkCheckQueue).catch(() => {})
         await boss.deleteQueue(linkCheckQueue)
+      }
+      if (inquiryRetentionQueue) {
+        await boss.unschedule(inquiryRetentionQueue).catch(() => {})
+        await boss.deleteQueue(inquiryRetentionQueue)
       }
       await boss.stop({ graceful: true })
     },
