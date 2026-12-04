@@ -1,0 +1,362 @@
+import type { Account } from '@rebomi/api-contract'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RequireSession } from '@/auth/require-session'
+import { SessionProvider } from '@/auth/session'
+import type { Locale } from '@/lib/locale'
+import { LocaleProvider } from '@/shell/locale-context'
+import {
+  errorBody,
+  fakeApi,
+  refreshRejected,
+  refreshed,
+  type FakeRequest,
+  type FakeResponse,
+} from '@/test/fake-api'
+import { AccountScreen, displayName } from './account-screen'
+
+const replace = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }))
+
+beforeEach(() => {
+  replace.mockReset()
+})
+
+afterEach(() => {
+  delete document.documentElement.dataset.theme
+  window.localStorage.clear()
+})
+
+function account(overrides: Partial<Account> = {}): Account {
+  return {
+    id: '2f1c1c5e-6f0b-4c0e-9d57-0b5a1b1f8a11',
+    email: 'mina.park@example.com',
+    name: '박민아',
+    plan: 'trial',
+    locale: 'ko',
+    ...overrides,
+  }
+}
+
+/** 서버의 이름 규칙을 흉내 낸다: 앞뒤 공백을 떼고 1~50자, 아니면 400. */
+function validationFailed(code: 'too_small' | 'too_big'): FakeResponse {
+  return {
+    status: 400,
+    body: {
+      error: {
+        code: 'VALIDATION_FAILED',
+        message: 'VALIDATION_FAILED',
+        details: [{ code, path: ['name'], message: code }],
+      },
+    },
+  }
+}
+
+type Options = {
+  locale?: Locale
+  signedOut?: boolean
+  /** `GET /me` 를 바꿔치기한다. */
+  me?: (request: FakeRequest) => FakeResponse
+  /** `PUT /me/name` 을 바꿔치기한다. */
+  rename?: (request: FakeRequest) => FakeResponse
+}
+
+/**
+ * 계정 하나를 쥔 가짜 서버. 이름을 고치면 그 계정에 남아, 화면을 다시 그려도(새로 고침)
+ * 고친 이름이 온다.
+ */
+function server(initial: Account, options: Options = {}) {
+  let stored = initial
+  const fake = fakeApi((request) => {
+    if (request.path === '/auth/refresh') return options.signedOut ? refreshRejected : refreshed
+    if (request.path === '/auth/logout') return { status: 204 }
+    if (request.path === '/me' && request.method === 'GET') {
+      return options.me ? options.me(request) : { status: 200, body: stored }
+    }
+    if (request.path === '/me/name' && request.method === 'PUT') {
+      if (options.rename) return options.rename(request)
+      const name = String((request.body as { name: unknown }).name).trim()
+      if (name === '') return validationFailed('too_small')
+      if (name.length > 50) return validationFailed('too_big')
+      stored = { ...stored, name }
+      return { status: 200, body: stored }
+    }
+    return { status: 404, body: errorBody('NOT_FOUND') }
+  })
+
+  const open = () =>
+    render(
+      <LocaleProvider locale={options.locale ?? 'ko'}>
+        <SessionProvider client={fake.api} tokens={fake.tokens}>
+          <RequireSession>
+            <AccountScreen client={fake.api} />
+          </RequireSession>
+        </SessionProvider>
+      </LocaleProvider>,
+    )
+
+  return { ...fake, open }
+}
+
+const renames = (requests: FakeRequest[]) =>
+  requests.filter((request) => request.path === '/me/name')
+
+const shownName = async () => (await screen.findByTestId('account-name')).textContent
+
+async function edit(name: string) {
+  await userEvent.click(await screen.findByRole('button', { name: '고치기' }))
+  const input = screen.getByLabelText<HTMLInputElement>('이름')
+  await userEvent.clear(input)
+  if (name) {
+    // 한 글자씩 치면 느리다. 붙여 넣는다.
+    input.focus()
+    await userEvent.paste(name)
+  }
+  return input
+}
+
+describe('displayName', () => {
+  it('이름이 있으면 이름, 없으면 이메일의 @ 앞부분이다', () => {
+    expect(displayName({ name: '박민아', email: 'mina.park@example.com' })).toBe('박민아')
+    expect(displayName({ name: null, email: 'mina.park@example.com' })).toBe('mina.park')
+    expect(displayName({ name: '  ', email: 'mina.park@example.com' })).toBe('mina.park')
+  })
+})
+
+describe('마이페이지', () => {
+  it('이름, 이메일, 요금제 이름을 보여준다', async () => {
+    server(account()).open()
+
+    expect(await screen.findByRole('heading', { level: 1, name: '마이페이지' })).toBeDefined()
+    expect(await shownName()).toBe('박민아')
+    expect(screen.getByTestId('account-email').textContent).toBe('mina.park@example.com')
+    expect(screen.getByRole('heading', { level: 2, name: '구독' })).toBeDefined()
+    expect(screen.getByText('체험')).toBeDefined()
+  })
+
+  it.each([
+    ['free', '무료'],
+    ['trial', '체험'],
+    ['paid', '유료'],
+  ] as const)('요금제 %s 는 %s 로 보인다', async (plan, label) => {
+    server(account({ plan })).open()
+
+    expect(await screen.findByText(label)).toBeDefined()
+  })
+
+  it('로그인하지 않았으면 화면을 보이지 않고 로그인 화면으로 보낸다', async () => {
+    const { requests, open } = server(account(), { signedOut: true })
+    open()
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'))
+    expect(screen.queryByRole('heading', { name: '마이페이지' })).toBeNull()
+    expect(requests.some((request) => request.path === '/me')).toBe(false)
+  })
+
+  it('이름이 없는 계정은 이메일의 앞부분이 이름 자리에 보인다', async () => {
+    server(account({ name: null })).open()
+
+    expect(await shownName()).toBe('mina.park')
+  })
+
+  it('이름을 고치면 저장되고, 새로 고쳐도 그대로다', async () => {
+    const { requests, open } = server(account())
+    const first = open()
+
+    await edit('  민아  ')
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+
+    await waitFor(async () => expect(await shownName()).toBe('민아'))
+    // 앞뒤 공백을 떼고 보낸다.
+    expect(renames(requests).map((request) => request.body)).toEqual([{ name: '민아' }])
+    expect(screen.queryByLabelText('이름')).toBeNull()
+
+    // 새로 고침: 화면을 버리고 서버에서 다시 받는다.
+    first.unmount()
+    open()
+    expect(await shownName()).toBe('민아')
+  })
+
+  it('Enter 로도 저장한다', async () => {
+    const { requests, open } = server(account())
+    open()
+
+    await edit('민아')
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(async () => expect(await shownName()).toBe('민아'))
+    expect(renames(requests)).toHaveLength(1)
+  })
+
+  it('취소하면 저장하지 않고 원래 이름으로 돌아간다', async () => {
+    const { requests, open } = server(account())
+    open()
+
+    await edit('다른 이름')
+    await userEvent.click(screen.getByRole('button', { name: '취소' }))
+
+    expect(await shownName()).toBe('박민아')
+    expect(renames(requests)).toHaveLength(0)
+  })
+
+  it('빈 이름은 저장되지 않고 이유가 보인다', async () => {
+    const { requests, open } = server(account())
+    open()
+
+    const input = await edit('   ')
+
+    expect(screen.getByRole('alert').textContent).toBe('이름을 입력해 주세요.')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '저장' }).disabled).toBe(true)
+
+    await userEvent.keyboard('{Enter}')
+    expect(renames(requests)).toHaveLength(0)
+  })
+
+  it('50자까지는 저장되고, 50자를 넘으면 저장되지 않고 이유가 보인다', async () => {
+    const { requests, open } = server(account())
+    open()
+
+    const input = await edit('가'.repeat(51))
+
+    expect(screen.getByRole('alert').textContent).toBe('50자까지 쓸 수 있어요.')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '저장' }).disabled).toBe(true)
+    await userEvent.keyboard('{Enter}')
+    expect(renames(requests)).toHaveLength(0)
+
+    // 한 글자 지우면 50자다.
+    await userEvent.type(input, '{Backspace}')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('50자까지 쓸 수 있어요.')).toBeDefined()
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+
+    await waitFor(async () => expect(await shownName()).toBe('가'.repeat(50)))
+  })
+
+  it.each([
+    ['too_small', '이름을 입력해 주세요.'],
+    ['too_big', '50자까지 쓸 수 있어요.'],
+  ] as const)('서버가 %s 로 거부하면 이유를 보이고 입력을 남긴다', async (code, message) => {
+    const { open } = server(account(), { rename: () => validationFailed(code) })
+    open()
+
+    const input = await edit('민아')
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(input.value).toBe('민아')
+  })
+
+  it('저장에 실패하면 알리고 입력을 남긴다. 서버에 닿지 못한 것은 다르게 알린다', async () => {
+    let response: FakeResponse = { status: 500, body: errorBody('INTERNAL') }
+    const { open } = server(account(), { rename: () => response })
+    open()
+
+    const input = await edit('민아')
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '저장하지 못했어요. 다시 시도해 주세요.',
+    )
+    expect(input.value).toBe('민아')
+
+    response = 'offline'
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        '서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.',
+      ),
+    )
+  })
+
+  it('이메일은 고칠 수 없다', async () => {
+    const { requests, open } = server(account())
+    open()
+
+    const email = await screen.findByTestId('account-email')
+    expect(email.closest('input, textarea, [contenteditable]')).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+
+    // 이름을 고치는 중에도 입력은 이름 하나뿐이고, 보내는 것도 이름뿐이다.
+    await edit('민아')
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(renames(requests)).toHaveLength(1))
+    expect(renames(requests)[0]?.body).toEqual({ name: '민아' })
+    expect(screen.getByTestId('account-email').textContent).toBe('mina.park@example.com')
+  })
+
+  it('로그아웃하면 서버에 알리고 로그인 화면으로 보낸다', async () => {
+    const { requests, open } = server(account())
+    open()
+
+    await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'))
+    expect(requests.some((request) => request.path === '/auth/logout')).toBe(true)
+    expect(screen.queryByRole('heading', { name: '마이페이지' })).toBeNull()
+  })
+
+  it('계정 정보를 불러오지 못하면 알리고, 다시 시도하면 보인다. 그때도 로그아웃은 할 수 있다', async () => {
+    let online = false
+    const { open } = server(account(), {
+      me: () =>
+        online ? { status: 200, body: account() } : { status: 500, body: errorBody('INTERNAL') },
+    })
+    open()
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '계정 정보를 불러오지 못했어요. 다시 시도해 주세요.',
+    )
+    expect(screen.getByRole('button', { name: '로그아웃' })).toBeDefined()
+
+    online = true
+    await userEvent.click(screen.getByRole('button', { name: '다시 시도하기' }))
+    expect(await shownName()).toBe('박민아')
+  })
+
+  it('화면 테마를 고르면 적용되고 이 브라우저에 남는다', async () => {
+    server(account()).open()
+
+    const group = await screen.findByRole('radiogroup', { name: '화면' })
+    expect(group).toBeDefined()
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: '시스템 설정' }).checked).toBe(true)
+
+    await userEvent.click(screen.getByRole('radio', { name: '다크' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(window.localStorage.getItem('rebomi-theme')).toBe('dark')
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: '다크' }).checked).toBe(true)
+
+    // 시스템 설정으로 돌리면 고정을 푼다.
+    await userEvent.click(screen.getByRole('radio', { name: '시스템 설정' }))
+    expect(document.documentElement.dataset.theme).toBeUndefined()
+    expect(window.localStorage.getItem('rebomi-theme')).toBeNull()
+  })
+
+  it('브라우저 언어가 영어면 영어로 보인다', async () => {
+    server(account({ plan: 'free' }), { locale: 'en' }).open()
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account' })).toBeDefined()
+    expect(await screen.findByText('Free')).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: 'Subscription' })).toBeDefined()
+    expect(screen.getByRole('radiogroup', { name: 'Appearance' })).toBeDefined()
+    expect(screen.getByRole('radio', { name: 'System' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    await userEvent.clear(screen.getByLabelText('Name'))
+    expect(screen.getByRole('alert').textContent).toBe('Enter a name.')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDefined()
+  })
+
+  it('디자인에 있지만 아직 만들지 않은 것은 보이지 않는다', async () => {
+    server(account()).open()
+    await shownName()
+
+    for (const name of [/계정 삭제/, /문의하기/, /도움말/, /이용약관/, /플랜 보기/, /구독 관리/]) {
+      expect(screen.queryByText(name)).toBeNull()
+    }
+  })
+})

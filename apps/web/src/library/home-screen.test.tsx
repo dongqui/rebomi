@@ -630,43 +630,26 @@ describe('링크 저장 대화상자', () => {
 })
 
 describe('앱 틀', () => {
-  it('넓은 화면에서는 사이드바에 내비게이션과 설정이 있다', async () => {
+  it('넓은 화면에서는 사이드바에 내비게이션과 마이페이지로 가는 링크가 있다', async () => {
     await setup({ list: () => page([content()]) })
 
     const nav = within(screen.getByRole('navigation', { name: '주요 메뉴' }))
     expect(nav.getByRole('link', { name: '홈' }).getAttribute('aria-current')).toBe('page')
-    expect(nav.getByRole('button', { name: '설정' })).toBeDefined()
+    const account = nav.getByRole('link', { name: '마이페이지' })
+    expect(account.getAttribute('href')).toBe('/app/account')
+    expect(account.getAttribute('aria-current')).toBeNull()
   })
 
-  it('좁은 화면에서는 상단 바에 내비게이션이 있고 설정은 그 밖의 아이콘이다', async () => {
+  it('좁은 화면에서는 상단 바에 내비게이션이 있고 마이페이지는 그 밖의 아이콘이다', async () => {
     await setup({ list: () => page([content()]) }, { narrow: true })
 
     const nav = within(screen.getByRole('navigation', { name: '주요 메뉴' }))
     expect(nav.getByRole('link', { name: '홈' })).toBeDefined()
-    expect(nav.queryByRole('button', { name: '설정' })).toBeNull()
-    expect(screen.getByRole('button', { name: '설정' })).toBeDefined()
-    expect(screen.getByRole('button', { name: '링크 저장' })).toBeDefined()
-  })
-
-  it('설정에서 테마를 고르면 화면에 적용되고 이 브라우저에 남는다', async () => {
-    await setup({ list: () => page([content()]) })
-
-    await userEvent.click(screen.getByRole('button', { name: '설정' }))
-    expect(
-      screen.getByRole('menuitemradio', { name: '시스템 설정' }).getAttribute('aria-checked'),
-    ).toBe('true')
-
-    await userEvent.click(screen.getByRole('menuitemradio', { name: '다크' }))
-    expect(document.documentElement.dataset.theme).toBe('dark')
-    expect(window.localStorage.getItem('rebomi-theme')).toBe('dark')
-    expect(screen.getByRole('menuitemradio', { name: '다크' }).getAttribute('aria-checked')).toBe(
-      'true',
+    expect(nav.queryByRole('link', { name: '마이페이지' })).toBeNull()
+    expect(screen.getByRole('link', { name: '마이페이지' }).getAttribute('href')).toBe(
+      '/app/account',
     )
-
-    // 시스템 설정으로 돌리면 고정을 푼다.
-    await userEvent.click(screen.getByRole('menuitemradio', { name: '시스템 설정' }))
-    expect(document.documentElement.dataset.theme).toBeUndefined()
-    expect(window.localStorage.getItem('rebomi-theme')).toBeNull()
+    expect(screen.getByRole('button', { name: '링크 저장' })).toBeDefined()
   })
 
   it('브라우저 언어가 영어면 영어로 보인다', async () => {

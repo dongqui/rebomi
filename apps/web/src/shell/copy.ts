@@ -1,15 +1,32 @@
-import type { ExtractionLevel } from '@rebomi/api-contract'
+import type { ExtractionLevel, PlanName } from '@rebomi/api-contract'
 import type { Locale } from '@/lib/locale'
 import type { Theme } from '@/theme/theme'
 
 /*
  * 로그인한 뒤의 화면(`/app`)의 문구. 디자인(RebomiWeb, rebomi-kit)에 있는 것은 그 문구
- * 그대로이고, 디자인에 없는 것(링크 저장 대화상자, 오류, 테마 메뉴, 주소 일치)은 같은 말투로 썼다.
+ * 그대로이고, 디자인에 없는 것(링크 저장 대화상자, 오류, 화면 테마, 주소 일치)은 같은 말투로 썼다.
  */
 export type AppCopy = {
-  nav: { label: string; home: string; search: string; settings: string }
+  nav: { label: string; home: string; search: string; account: string }
   saveLink: string
-  settings: { theme: string; themes: Record<Theme, string>; signOut: string }
+  /** 마이페이지 (디자인 RebomiAccount, mypage.md). */
+  account: {
+    title: string
+    loadFailed: string
+    edit: string
+    nameLabel: string
+    save: string
+    cancel: string
+    nameHint: string
+    nameEmpty: string
+    saveFailed: string
+    subTitle: string
+    /** 요금제 이름 (mypage.md MY-5). */
+    plans: Record<PlanName, string>
+    appearance: string
+    themes: Record<Theme, string>
+    signOut: string
+  }
   home: {
     recent: string
     loading: string
@@ -142,10 +159,25 @@ export type AppCopy = {
 }
 
 const ko: AppCopy = {
-  nav: { label: '주요 메뉴', home: '홈', search: '검색', settings: '설정' },
+  nav: { label: '주요 메뉴', home: '홈', search: '검색', account: '마이페이지' },
   saveLink: '링크 저장',
-  settings: {
-    theme: '테마',
+  account: {
+    title: '마이페이지',
+    // 디자인에 없는 문구다.
+    loadFailed: '계정 정보를 불러오지 못했어요. 다시 시도해 주세요.',
+    edit: '고치기',
+    nameLabel: '이름',
+    save: '저장',
+    cancel: '취소',
+    nameHint: '50자까지 쓸 수 있어요.',
+    nameEmpty: '이름을 입력해 주세요.',
+    // 디자인에 없는 문구다.
+    saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
+    subTitle: '구독',
+    // 디자인에는 '무료'만 있다. 나머지는 mypage.md MY-5의 이름이다.
+    plans: { free: '무료', trial: '체험', paid: '유료' },
+    // 디자인(RebomiAccount)에 없는 묶음이다. 설정 자리의 메뉴에 있던 테마를 옮겼다.
+    appearance: '화면',
     themes: { system: '시스템 설정', light: '라이트', dark: '다크' },
     signOut: '로그아웃',
   },
@@ -285,10 +317,21 @@ const ko: AppCopy = {
 }
 
 const en: AppCopy = {
-  nav: { label: 'Main menu', home: 'Home', search: 'Search', settings: 'Settings' },
+  nav: { label: 'Main menu', home: 'Home', search: 'Search', account: 'Account' },
   saveLink: 'Save link',
-  settings: {
-    theme: 'Theme',
+  account: {
+    title: 'Account',
+    loadFailed: 'We couldn’t load your account. Please try again.',
+    edit: 'Edit',
+    nameLabel: 'Name',
+    save: 'Save',
+    cancel: 'Cancel',
+    nameHint: 'Up to 50 characters.',
+    nameEmpty: 'Enter a name.',
+    saveFailed: 'We couldn’t save that. Please try again.',
+    subTitle: 'Subscription',
+    plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
+    appearance: 'Appearance',
     themes: { system: 'System', light: 'Light', dark: 'Dark' },
     signOut: 'Sign out',
   },
