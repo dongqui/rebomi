@@ -57,7 +57,7 @@ export type ContentSummarizeHandler = (
  *
  * **YouTube 영상 (SUM-8):** 글이 아니라 영상 주소를 모델에 넘긴다. 저장한 쪽이 보낸 글이
  * 있어도 그렇다 — YouTube 페이지의 글은 댓글과 추천 목록이지 영상의 내용이 아니다. 긴 영상은
- * 앞에서 `VIDEO_SUMMARY_MAX_SECONDS` 까지만 읽는다. 모델이 영상을 읽지 못하면 실패가 아니라
+ * `VIDEO_SUMMARY_MAX_SECONDS`(3시간)까지는 통째로 읽고 그보다 길면 거기서 자른다. 모델이 영상을 읽지 못하면 실패가 아니라
  * "본문 없음"이다 — 콘텐츠는 제목·설명으로 남고 AI 처리 한도도 쓰지 않는다.
  *
  * **요금제 집행 (billing.md BILL-3):** 호출 직전에 요금제를 정한다. 무료는 부르지 않는다.
