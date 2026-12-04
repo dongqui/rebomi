@@ -109,6 +109,7 @@ type ErrorBody = { error: { code: string } }
 const OWNED: Record<string, 'deleted' | 'detached'> = {
   contents: 'deleted',
   content_bodies: 'deleted',
+  content_chunks: 'deleted',
   auth_identities: 'deleted',
   refresh_tokens: 'deleted',
   events: 'deleted',
@@ -151,6 +152,17 @@ async function fill(userId: string): Promise<{ subject: string; refreshTokenHash
   await db.drizzle
     .insert(schema.contentBodies)
     .values(contents.map((row) => ({ contentId: row.id, text: '본문' })))
+  await db.drizzle.insert(schema.contentChunks).values({
+    contentId: contents[0]!.id,
+    userId,
+    chunkIndex: 0,
+    source: 'body',
+    text: '본문',
+    startOffset: 0,
+    endOffset: 2,
+    embedding: Array.from({ length: 1024 }, () => 0.1),
+    model: 'test-model',
+  })
 
   const subject = randomUUID()
   await db.drizzle.insert(schema.authIdentities).values({ userId, provider: 'google', subject })

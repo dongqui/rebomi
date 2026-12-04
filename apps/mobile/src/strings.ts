@@ -1,7 +1,7 @@
 import type { ExtractionLevel, PlanName } from '@rebomi/api-contract'
 
 /**
- * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈·검색과 탭은 RebomiMobile, 마이페이지는 RebomiAccount, 문의 폼은 RebomiContact의 것이다.
+ * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈·검색과 탭은 RebomiMobile, 마이페이지는 RebomiAccount, 문의 폼은 RebomiContact, 보관함은 RebomiLibrary의 것이다.
  * 기기 언어가 한국어면 한국어, 아니면 영어.
  *
  * 웹(`apps/web/src/shell/copy.ts`)과 같은 뜻의 문구는 같은 말로 맞춘다. 두 곳이 문구를
@@ -23,7 +23,7 @@ const ko = {
   unreachable: '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.',
   retry: '다시 시도',
   signOut: '로그아웃',
-  tabs: { nav: '주요 메뉴', home: '홈', search: '검색' },
+  tabs: { nav: '주요 메뉴', home: '홈', search: '검색', library: '보관함' },
   // 마이페이지 (디자인 RebomiAccount). 웹(`copy.ts` 의 `account`)과 같은 말이다.
   account: {
     title: '마이페이지',
@@ -197,6 +197,47 @@ const ko = {
     deleteFailed: '삭제하지 못했어요. 다시 시도해 주세요.',
     undoFailed: '되돌리지 못했어요. 다시 시도해 주세요.',
   },
+  // 보관함·휴지통 (디자인 RebomiLibrary의 앱 화면). 웹(`copy.ts` 의 `library`)과 같은 말이다.
+  // 삭제 알림과 되돌리기는 검색의 것(`search.trashed` 등)을 함께 쓴다.
+  library: {
+    title: '보관함',
+    // 디자인에 없는 문구다 (묶음의 이름은 화면에 보이지 않는다).
+    views: '보기',
+    all: '전체',
+    trash: '휴지통',
+    more: '더보기',
+    /** 줄의 더보기 버튼을 보조 기술이 읽는 이름. */
+    moreLabel: (title: string) => `더보기: ${title}`,
+    open: '원문 열기',
+    del: '삭제',
+    restore: '복구',
+    forever: '완전히 지우기',
+    emptyTrash: '휴지통 비우기',
+    memo: '메모',
+    deadNote: '원문 페이지가 사라졌어요. 저장해 둔 요약과 메모는 남아 있어요.',
+    trashNote: '삭제한 콘텐츠는 완전히 지우기 전까지 여기 남아 있어요.',
+    /** 비어 있을 때의 제목과 설명. */
+    emptyAll: [
+      '저장한 콘텐츠가 아직 없어요',
+      '링크를 저장하거나, 다른 앱에서 Rebomi로 공유해 보세요.',
+    ],
+    emptyTrashed: ['휴지통이 비어 있어요', '삭제한 콘텐츠가 여기 보여요.'],
+    deleteTitle: '이 콘텐츠를 삭제할까요?',
+    deleteDesc: '휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.',
+    foreverTitle: '완전히 지울까요?',
+    foreverDesc: '콘텐츠와 요약, 메모가 영구히 삭제돼요. 되돌릴 수 없어요.',
+    emptyTitle: '휴지통을 비울까요?',
+    /** 휴지통을 다 받지 못했으면 개수를 모른다(null). */
+    emptyDesc: (count: number | null) =>
+      count === null
+        ? '휴지통의 콘텐츠와 요약, 메모가 모두 영구히 삭제돼요. 되돌릴 수 없어요.'
+        : `${count}개의 콘텐츠와 요약, 메모가 모두 영구히 삭제돼요. 되돌릴 수 없어요.`,
+    // 아래는 디자인에 없는 문구다.
+    restored: '보관함으로 되돌렸어요',
+    restoreFailed: '복구하지 못했어요. 다시 시도해 주세요.',
+    foreverFailed: '완전히 지우지 못했어요. 다시 시도해 주세요.',
+    emptyFailed: '휴지통을 비우지 못했어요. 다시 시도해 주세요.',
+  },
   /** 추출 수준 (capture.md CAP-7). */
   extraction: {
     full: '본문 확보',
@@ -243,7 +284,7 @@ const en: Strings = {
   unreachable: 'We couldn’t reach the server. Please try again in a moment.',
   retry: 'Try again',
   signOut: 'Sign out',
-  tabs: { nav: 'Main menu', home: 'Home', search: 'Search' },
+  tabs: { nav: 'Main menu', home: 'Home', search: 'Search', library: 'Library' },
   account: {
     title: 'Account',
     back: 'Back',
@@ -404,6 +445,40 @@ const en: Strings = {
     undo: 'Undo',
     deleteFailed: 'We couldn’t delete that. Please try again.',
     undoFailed: 'We couldn’t undo that. Please try again.',
+  },
+  library: {
+    title: 'Library',
+    views: 'View',
+    all: 'All',
+    trash: 'Trash',
+    more: 'More',
+    moreLabel: (title) => `More: ${title}`,
+    open: 'Open original',
+    del: 'Delete',
+    restore: 'Restore',
+    forever: 'Delete forever',
+    emptyTrash: 'Empty trash',
+    memo: 'Note',
+    deadNote: 'The original page is gone. The saved summary and note are still here.',
+    trashNote: 'Deleted items stay here until you delete them forever.',
+    emptyAll: ['Nothing saved yet', 'Save a link, or share a page to Rebomi from another app.'],
+    emptyTrashed: ['Trash is empty', 'Items you delete show up here.'],
+    deleteTitle: 'Delete this item?',
+    deleteDesc: 'It moves to the trash. You can restore it from there.',
+    foreverTitle: 'Delete this forever?',
+    foreverDesc:
+      'The item, its summary and its note will be deleted for good. This can’t be undone.',
+    emptyTitle: 'Empty the trash?',
+    emptyDesc: (count) =>
+      count === null
+        ? 'Everything in the trash, with summaries and notes, will be deleted for good. This can’t be undone.'
+        : count === 1
+          ? 'The 1 item, with its summary and note, will be deleted for good. This can’t be undone.'
+          : `All ${count} items, with their summaries and notes, will be deleted for good. This can’t be undone.`,
+    restored: 'Moved back to the library',
+    restoreFailed: 'We couldn’t restore that. Please try again.',
+    foreverFailed: 'We couldn’t delete that forever. Please try again.',
+    emptyFailed: 'We couldn’t empty the trash. Please try again.',
   },
   extraction: { full: 'Full text', partial: 'Partial text', metadata_only: 'Metadata only' },
   summary: {
