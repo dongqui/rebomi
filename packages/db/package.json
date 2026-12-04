@@ -15,7 +15,8 @@
     "lint": "eslint src",
     "test": "vitest run",
     "generate": "drizzle-kit generate",
-    "migrate": "drizzle-kit migrate"
+    "migrate": "drizzle-kit migrate",
+    "migrate:deploy": "node dist/migrate-cli.js"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
