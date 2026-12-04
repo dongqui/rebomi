@@ -1,7 +1,8 @@
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { sessionStore } from '../src/api'
+import { sessionStore, shareStore } from '../src/api'
 import { SessionProvider, useSession } from '../src/auth/session'
+import { ShareOverlay } from '../src/share/share-overlay'
 import { useTheme } from '../src/theme'
 
 export default function RootLayout() {
@@ -31,6 +32,7 @@ function Screens() {
           <Stack.Screen name="login" />
         </Stack.Protected>
       </Stack>
+      <ShareOverlay store={shareStore} />
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
     </>
   )

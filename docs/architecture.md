@@ -15,7 +15,7 @@ pnpm 11 + Turborepo 모노레포, TypeScript strict ESM, Node 22.
 | `apps/worker` | 잡 컨슈머 + 스케줄러 | pg-boss 12, @mozilla/readability, linkedom | **구현됨(범위 작음).** `content-process` 큐를 소비해 페이지를 가져오고 제목·설명·이미지·본문을 채운다(§5). `resurfacing-rounds` 큐와 15분 주기 스케줄로 재노출 회차를 만든다(§6). `content-summarize` 큐로 글이 있는 콘텐츠를 요약한다(§5 "요약"). `link-check` 큐와 10분 주기 스케줄로 링크 생존을 확인한다(§5 "링크 생존 확인"). `noop` 큐와 1분 주기 스케줄. 임베딩·푸시·이메일 잡은 없음 |
 | `apps/web` | 웹 앱 | Next.js 16 (App Router), React 19 | **구현됨(범위 작음).** `/`는 누구에게나 보이는 대기 명단 랜딩이다(§8). 랜딩의 설문 응답을 받는 서버 경로 `/api/waitlist/responses/:id`가 있다(§8). 로그인 화면(`/login`, Google·Apple)과 세션 유지·로그아웃(§3). 모바일 앱의 로그인을 중계하는 경로 `/login/app/start`·`/login/app/return`이 있다(§3). 로그인해야 보이는 `/app`은 디자인(RebomiWeb)의 틀을 갖는다: 넓은 화면은 사이드바, 860px 이하는 상단 바, 상단의 검색창과 "링크 저장"(대화상자), 설정 자리의 메뉴(테마·로그아웃). 홈은 재노출 카드("오늘의 재발견": 카드 넘기기, 네 액션, 자세히 보기 — `apps/web/src/resurfacing`)와 그 아래의 최근 저장 목록, 첫 사용 안내다(§5). 검색 화면(`/app/search`)은 키워드 검색 결과와 결과에서의 삭제·삭제 되돌리기다(§5). 보관함·정리·휴지통·설정 화면과 정렬은 없음. 스타일은 Tailwind CSS 4이고 랜딩과 `/app`에 적용돼 있다 — 로그인 화면은 토큰의 배경·글꼴만 따른다. 화면 언어(ko/en)는 `/app`·`/login`에서 요청의 `Accept-Language`로 정하고(랜딩은 영어 고정), 테마는 `/app`에서 고른 값(기기 설정·라이트·다크)을 브라우저에 저장해 `<html data-theme>`로 적용한다(랜딩은 늘 기기 설정). 토큰은 `light-dark()`로 한 번만 정의한다(`apps/web/src/app/globals.css`) |
 | `apps/extension` | Chrome 확장 | Vite 8 + @crxjs/vite-plugin, MV3, React 19 | **원클릭 저장.** 팝업을 열면 웹 로그인을 재사용해(§3) 지금 탭의 제목·설명·대표 이미지·본문을 뽑아 저장하고 결과와 추출 수준을 보인다(§5). 권한은 `activeTab`·`scripting`과 API 오리진. background·상시 content script·단축키·우클릭 메뉴 없음 |
-| `apps/mobile` | iOS·Android | Expo SDK 58, React Native 0.88, expo-router | **로그인, 홈(오늘의 재발견·최근 저장), 검색.** 로그인 화면(디자인 RebomiLogin, Google·Apple — 시스템 브라우저 창에서 웹을 거친다), 세션 유지·로그아웃(§3). 로그인한 뒤에는 아래 탭이 있는 앱 뼈대와 홈의 재노출 카드와 최근 저장 목록, 검색 화면이 있다(§3 "모바일의 앱 뼈대와 홈", "모바일의 검색", "모바일의 재노출"). 화면은 `app/`(expo-router), 로직은 `src/`. 밝은/어두운 화면과 한국어/영어는 기기 설정을 따른다. 네이티브 프로젝트(`android/`·`ios/`)는 저장소에 두지 않고 `expo prebuild`로 만든다 — 앱 식별자 `app.rebomi`, 딥링크 scheme `rebomi`. Expo Go가 아니라 개발 빌드(`expo-dev-client`)로 띄운다. 보관함·마이페이지 화면, 재노출 설정, 공유 수신(Share Extension·Share Intent), 푸시 없음. Android 에뮬레이터에서만 확인했다 — iOS는 빌드해 보지 않았다 |
+| `apps/mobile` | iOS·Android | Expo SDK 58, React Native 0.88, expo-router | **로그인, 홈(오늘의 재발견·최근 저장), 검색, Android 공유 메뉴로 저장.** 로그인 화면(디자인 RebomiLogin, Google·Apple — 시스템 브라우저 창에서 웹을 거친다), 세션 유지·로그아웃(§3). 로그인한 뒤에는 아래 탭이 있는 앱 뼈대와 홈의 재노출 카드와 최근 저장 목록, 검색 화면이 있다(§3 "모바일의 앱 뼈대와 홈", "모바일의 검색", "모바일의 재노출"). Android에서는 다른 앱의 공유 메뉴로 저장한다(§3 "모바일의 공유 저장"). 화면은 `app/`(expo-router), 로직은 `src/`. 밝은/어두운 화면과 한국어/영어는 기기 설정을 따른다. 네이티브 프로젝트(`android/`·`ios/`)는 저장소에 두지 않고 `expo prebuild`로 만든다 — 앱 식별자 `app.rebomi`, 딥링크 scheme `rebomi`. Expo Go가 아니라 개발 빌드(`expo-dev-client`)로 띄운다. 보관함·마이페이지 화면, 재노출 설정, iOS 공유 수신(Share Extension), 푸시 없음. Android 에뮬레이터에서만 확인했다 — iOS는 빌드해 보지 않았다 |
 | `apps/e2e` | 연결 테스트 | Vitest | **구현됨(범위 작음).** 실제 api + worker + Postgres를 한 프로세스에 띄워 저장 → 목록(처리 중) → 워커 처리 → 목록(완료·추출 수준)을 `api-client`로 확인하는 테스트와, 본문과 함께 저장하면 워커가 페이지를 요청하지 않고 완료하는지 확인하는 테스트, 저장 → 보관 → 삭제 → 휴지통 목록 → 복구를 확인하는 테스트. 배포되지 않는다. api·worker는 이를 위해 `buildApp`·`startJobQueue`(api), `startWorker`·처리 핸들러(worker)를 패키지 입구로 내보낸다. 브라우저 E2E는 없음 |
 | `packages/api-contract` | 요청·응답 Zod 스키마 | Zod 4 | **구현됨(범위 작음).** health 응답, 공통 에러 코드·에러 바디, 로그인·갱신·로그아웃 계약, 콘텐츠·저장 요청/응답·목록 쿼리/응답 스키마, 검색 요청/응답(매칭 근거 포함) 스키마, 대기 명단 설문 응답 저장 요청과 답의 고정 키 |
 | `packages/api-client` | 타입 세이프 HTTP 클라이언트 | fetch만 사용 | **구현됨(범위 작음).** `health()`, `login()`, `refresh()`, `logout()`, `getAccount()`·`updateAccountName()`, `recordEvent()`, `createImport()`·`getImport()`, `saveContent()`, `listContents()`, `getContent()`, `trashContent()`·`restoreContent()`, `saveNote()`·`deleteNote()`, `trashContents()`, `deleteContent()`·`emptyTrash()`, `searchContents()`, `saveWaitlistResponse()`(토큰 없이 보낸다). 타임아웃, `tokenStore`, 액세스 토큰 만료 시 자동 갱신, `ApiError` 변환 |
@@ -118,6 +118,14 @@ mobile ────┘                                  │ └→ core
 - 손짓은 웹과 같다: 오른쪽으로 밀면 나중에 다시 보기(`snooze`), 왼쪽으로 밀면 삭제(`trash`, 기기의 확인 창을 거친다). 넘기기와 이전은 버튼으로만 하고 서버에 알리지 않는다. 재노출 중단(`stop`)은 ⋯ 메뉴에 있다. 원문 보기는 `open`을 기록하고 기기의 브라우저로 열며, 자세히 보기 시트는 `view`를 기록한다. 밀기는 React Native의 `PanResponder`·`Animated`로 만들었다 — 네이티브 의존성을 늘리지 않았다.
 - 삭제한 카드는 홈의 최근 저장에서도 바로 빠지고, 화면 아래 알림의 "되돌리기"로 6초 안에 복구할 수 있다. 되돌려도 카드는 돌아오지 않는다 — 서버가 그 카드를 처리한 것으로 남기기 때문이다. 검색에서 지운 콘텐츠의 카드도 바로 빠진다(`shell/app-stores.tsx`).
 - 끝까지 보면 이번에 한 일(열어 봄·나중에·중단·삭제)의 수를 돌려주고, 넘긴 카드가 남아 있으면 처음부터 다시 볼 수 있다.
+
+**모바일의 공유 저장 — Android (2026-12-04, Issue #68)** — `apps/mobile/src/share/`, `apps/mobile/modules/share-intent/`, `apps/mobile/plugins/with-share-intent.js`.
+
+- 다른 앱이 글(`text/plain`)을 공유하면 Rebomi의 메인 액티비티가 받는다. 인텐트 필터는 설정 플러그인이 `expo prebuild` 때 매니페스트에 넣고, 인텐트를 읽는 것과 끝난 뒤 앱을 뒤로 보내는 것은 로컬 Expo 모듈(Kotlin, `RebomiShareIntent`)이 한다. 외부 공유 라이브러리는 쓰지 않는다. **네이티브 코드가 있어 이 모듈을 고치면 개발 빌드를 다시 만들어야 한다.**
+- 공유 전용 액티비티를 따로 두지 않았다 — 메인 앱과 같은 프로세스·같은 보안 저장소라 로그인 세션이 그대로 쓰인다(capture CAP-11의 "Android 공유 저장소"). 저장 요청도 다른 화면과 같이 `packages/api-client`로 간다.
+- 공유된 글의 해석은 `share/parse-shared.ts`가 한다: 처음 나오는 http(s) 주소가 저장할 주소, 나머지 글이 `sharedText`, 공유의 제목이 `title`이다. 주소가 없으면 저장하지 않는다. 출처는 `mobile`이다.
+- 화면은 앱의 어느 화면 위에든 뜨는 아래쪽 시트 하나다(`share/share-overlay.tsx`, 상태는 `share/share-store.ts`). 저장 중 → 저장함 / 이미 저장함 / 휴지통에서 되살림을 보이고 1.6초 뒤 앱을 뒤로 보내 공유를 시작한 앱으로 돌아간다. 서버에 닿지 못함·실패·링크 없음·로그인 필요는 사용자가 닫을 때까지 남고, 성공으로 보이지 않는다. 로그아웃 상태에서는 저장하지 않고 공유를 버린다.
+- 이 모듈이 없는 빌드(iOS)에서는 공유가 들어오지 않을 뿐 앱은 그대로 돈다. iOS의 공유 확장은 #69다.
 
 **토큰 (2026-11-11 결정)**
 
@@ -459,7 +467,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 | 요약 LLM | Gemini `gemini-3.5-flash-lite` (2026-12-03 결정). `apps/worker/src/summarizer` 뒤에 있어 바꿀 수 있다. SDK 없이 REST로 부른다 | YouTube 영상 입력(프리뷰 기능, 공개 영상만) | 실제 호출로 건당 비용 측정 — 아직 못 했다(키 없음) |
 | 웹 | Next.js 16, Tailwind CSS 4, Pretendard 가변 글꼴(로컬 파일) | — | — |
 | 확장 | Vite + @crxjs, MV3. 본문 추출 `@mozilla/readability`(워커와 같은 라이브러리) | — | — |
-| 모바일 | Expo SDK 58 | iOS Share Extension + App Group, Android Share Intent 구현 방식(Expo config plugin 등) 미정 | capture 구현 시 |
+| 모바일 | Expo SDK 58. Android Share Intent는 설정 플러그인 + 로컬 Expo 모듈(§3 "모바일의 공유 저장") | iOS Share Extension + App Group 구현 방식 미정 | capture 구현 시 (#69) |
 | 인증 | 직접 구현, Google·Apple 소셜 로그인, 액세스(JWT HS256)+갱신 토큰, `jose`, `@fastify/cookie` (§3) | — | — |
 | 푸시 | — | "모바일 푸시 알림 서비스" — 제공자 미정 | resurfacing 푸시 구현 시 |
 | 이메일 발송 | — | 제공자 미정 (원문에 없다. 2026-11-25에 재노출 이메일이 P0가 됐다) | resurfacing 이메일 구현 시 |
