@@ -60,6 +60,24 @@ type Options = {
   me?: (request: FakeRequest) => FakeResponse
   /** `PUT /me/name` 을 바꿔치기한다. */
   rename?: (request: FakeRequest) => FakeResponse
+  /** `GET /me/export` 를 바꿔치기한다. */
+  exported?: (request: FakeRequest) => FakeResponse
+}
+
+const EXPORT_FILE = {
+  format: 'rebomi-export',
+  version: 1,
+  exportedAt: '2026-12-04T01:02:03.000Z',
+  contents: [
+    {
+      url: 'https://example.com/a',
+      title: '제목',
+      savedAt: '2026-12-01T09:00:00.000Z',
+      note: '메모',
+      summary: '요약',
+      summaryPoints: ['하나'],
+    },
+  ],
 }
 
 /**
@@ -73,6 +91,9 @@ function server(initial: Account, options: Options = {}) {
     if (request.path === '/auth/logout') return { status: 204 }
     if (request.path === '/me' && request.method === 'GET') {
       return options.me ? options.me(request) : { status: 200, body: stored }
+    }
+    if (request.path === '/me/export' && request.method === 'GET') {
+      return options.exported ? options.exported(request) : { status: 200, body: EXPORT_FILE }
     }
     if (request.path === '/me/name' && request.method === 'PUT') {
       if (options.rename) return options.rename(request)
@@ -375,5 +396,133 @@ describe('마이페이지', () => {
     for (const name of [/계정 삭제/, /도움말/, /이용약관/, /플랜 보기/, /구독 관리/]) {
       expect(screen.queryByText(name)).toBeNull()
     }
+  })
+
+  describe('내 데이터 — 데이터 내보내기 (ACC-4)', () => {
+    /** 브라우저가 파일로 받은 것: 눌린 링크의 파일 이름과 그 주소에 담긴 내용. */
+    function downloads() {
+      const blobs = new Map<string, Blob>()
+      const saved: { name: string; blob: Blob | undefined }[] = []
+      const revoked: string[] = []
+      URL.createObjectURL = (blob: Blob) => {
+        const url = `blob:test/${blobs.size}`
+        blobs.set(url, blob)
+        return url
+      }
+      URL.revokeObjectURL = (url: string) => void revoked.push(url)
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        saved.push({ name: this.download, blob: blobs.get(this.href) })
+      })
+      return { saved, revoked }
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('고객센터 앞에 "내 데이터" 묶음과 내보내기 줄이 있다', async () => {
+      server(account()).open()
+      await shownName()
+
+      const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+      expect(headings.indexOf('내 데이터')).toBeGreaterThan(-1)
+      expect(headings.indexOf('내 데이터')).toBe(headings.indexOf('고객센터') - 1)
+      const row = screen.getByRole('button', { name: /데이터 내보내기/ })
+      expect(row.textContent).toContain('저장한 링크와 메모, 요약을 JSON 파일로 받아요.')
+    })
+
+    it('누르면 서버에서 받아 JSON 파일로 내려받는다', async () => {
+      const { saved, revoked } = downloads()
+      const { requests, open } = server(account())
+      open()
+
+      await userEvent.click(await screen.findByRole('button', { name: /데이터 내보내기/ }))
+
+      await waitFor(() => expect(saved).toHaveLength(1))
+      expect(requests.filter((request) => request.path === '/me/export')).toHaveLength(1)
+      expect(saved[0]?.name).toBe('rebomi-export-2026-12-04.json')
+      expect(saved[0]?.blob?.type).toBe('application/json')
+      expect(JSON.parse(await saved[0]!.blob!.text())).toEqual(EXPORT_FILE)
+      expect(revoked).toHaveLength(1)
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('받는 동안에는 다시 누를 수 없다', async () => {
+      downloads()
+      let release: (() => void) | undefined
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      const { requests, open, api } = server(account())
+      const exportData = api.exportData
+      api.exportData = async () => {
+        const data = await exportData()
+        await gate
+        return data
+      }
+      open()
+
+      const row = await screen.findByRole<HTMLButtonElement>('button', { name: /데이터 내보내기/ })
+      await userEvent.click(row)
+
+      await waitFor(() => expect(row.disabled).toBe(true))
+      expect(row.getAttribute('aria-busy')).toBe('true')
+      await userEvent.click(row)
+      release?.()
+      await waitFor(() => expect(row.disabled).toBe(false))
+      expect(requests.filter((request) => request.path === '/me/export')).toHaveLength(1)
+    })
+
+    it('받지 못하면 알리고 파일은 만들지 않는다. 다시 누르면 받는다', async () => {
+      const { saved } = downloads()
+      let response: FakeResponse = { status: 500, body: errorBody('INTERNAL') }
+      server(account(), { exported: () => response }).open()
+
+      const row = await screen.findByRole('button', { name: /데이터 내보내기/ })
+      await userEvent.click(row)
+
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        '내보내지 못했어요. 다시 시도해 주세요.',
+      )
+      expect(saved).toHaveLength(0)
+
+      response = { status: 200, body: EXPORT_FILE }
+      await userEvent.click(row)
+      await waitFor(() => expect(saved).toHaveLength(1))
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('너무 자주 받으면 잠시 뒤에 하라고 알린다', async () => {
+      downloads()
+      server(account(), {
+        exported: () => ({ status: 429, body: errorBody('RATE_LIMITED') }),
+      }).open()
+
+      await userEvent.click(await screen.findByRole('button', { name: /데이터 내보내기/ }))
+
+      expect((await screen.findByRole('alert')).textContent).toBe('잠시 뒤에 다시 시도해 주세요.')
+    })
+
+    it('서버에 닿지 못하면 연결 문제라고 알린다', async () => {
+      downloads()
+      server(account(), { exported: () => 'offline' }).open()
+
+      await userEvent.click(await screen.findByRole('button', { name: /데이터 내보내기/ }))
+
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        '서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.',
+      )
+    })
+
+    it('영어로도 보인다', async () => {
+      server(account(), { locale: 'en' }).open()
+      await shownName()
+
+      expect(screen.getByRole('heading', { level: 2, name: 'Your data' })).toBeDefined()
+      const row = screen.getByRole('button', { name: /Export data/ })
+      expect(row.textContent).toContain(
+        'Download your saved links, notes and summaries as a JSON file.',
+      )
+    })
   })
 })

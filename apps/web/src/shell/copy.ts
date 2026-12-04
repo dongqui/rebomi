@@ -25,6 +25,12 @@ export type AppCopy = {
     plans: Record<PlanName, string>
     appearance: string
     themes: Record<Theme, string>
+    /** 내 데이터 묶음과 그 안의 내보내기 줄 (account.md ACC-4). */
+    data: string
+    exportData: string
+    exportDesc: string
+    exportFailed: string
+    exportRateLimited: string
     /** 고객센터 묶음과 그 안의 문의하기 줄. */
     support: string
     contact: string
@@ -263,6 +269,12 @@ const ko: AppCopy = {
     // 디자인(RebomiAccount)에 없는 묶음이다. 설정 자리의 메뉴에 있던 테마를 옮겼다.
     appearance: '화면',
     themes: { system: '시스템 설정', light: '라이트', dark: '다크' },
+    // 디자인(RebomiAccount)에 없는 묶음이다.
+    data: '내 데이터',
+    exportData: '데이터 내보내기',
+    exportDesc: '저장한 링크와 메모, 요약을 JSON 파일로 받아요.',
+    exportFailed: '내보내지 못했어요. 다시 시도해 주세요.',
+    exportRateLimited: '잠시 뒤에 다시 시도해 주세요.',
     support: '고객센터',
     contact: '문의하기',
     signOut: '로그아웃',
@@ -505,6 +517,11 @@ const en: AppCopy = {
     plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
     appearance: 'Appearance',
     themes: { system: 'System', light: 'Light', dark: 'Dark' },
+    data: 'Your data',
+    exportData: 'Export data',
+    exportDesc: 'Download your saved links, notes and summaries as a JSON file.',
+    exportFailed: 'We couldn’t export your data. Please try again.',
+    exportRateLimited: 'Please try again in a little while.',
     support: 'Support',
     contact: 'Contact us',
     signOut: 'Sign out',
