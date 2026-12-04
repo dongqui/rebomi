@@ -78,8 +78,8 @@ const schema = z.object({
   /** bge-m3 임베딩 서버의 주소. */
   BGE_M3_URL: optionalText,
   /**
-   * 의미 결과에 넣는 최소 코사인 유사도(0~1). 없으면 `SEMANTIC_MIN_SIMILARITY`. 적당한 값은
-   * 모델마다 달라 평가(#77)에서 맞춘다.
+   * 의미 결과에 넣는 최소 코사인 유사도(0~1). 없으면 그 모델의 기준(`semanticMinSimilarityOf` —
+   * 평가 #77로 맞춘 값). 주면 모델과 무관하게 이 값을 쓴다.
    */
   SEARCH_SEMANTIC_MIN_SIMILARITY: z.preprocess(
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),

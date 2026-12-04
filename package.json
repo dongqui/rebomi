@@ -16,7 +16,8 @@
     "format": "prettier --write .",
     "db:migrate": "pnpm --filter @rebomi/db migrate",
     "db:migrate:deploy": "pnpm --filter @rebomi/db migrate:deploy",
-    "db:generate": "pnpm --filter @rebomi/db generate"
+    "db:generate": "pnpm --filter @rebomi/db generate",
+    "search:eval": "pnpm --filter @rebomi/api search:eval"
   },
   "devDependencies": {
     "@rebomi/config": "workspace:*",

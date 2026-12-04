@@ -2,7 +2,7 @@ import type { SearchMatch } from '@rebomi/api-contract'
 import {
   HYBRID_KEYWORD_WINDOW,
   SEMANTIC_MAX_CONTENTS,
-  SEMANTIC_MIN_SIMILARITY,
+  semanticMinSimilarityOf,
   passageOf,
   rrfFuse,
 } from '@rebomi/core'
@@ -31,8 +31,11 @@ export type HybridSearchInput = {
   model: string
   limit: number
   offset: number
+  /** 없으면 그 모델의 기준(`semanticMinSimilarityOf`). */
   minSimilarity?: number
   keywordWindow?: number
+  /** RRF의 상수. 없으면 `RRF_K`. 평가(`pnpm search:eval`)가 바꿔 가며 잰다. */
+  rrfK?: number
 }
 
 const semanticMatchOf = (hit: SemanticHit): SearchMatch => ({
@@ -54,7 +57,7 @@ export async function hybridSearch(db: Db, input: HybridSearchInput): Promise<Ke
       userId,
       vector: input.vector,
       model: input.model,
-      minSimilarity: input.minSimilarity ?? SEMANTIC_MIN_SIMILARITY,
+      minSimilarity: input.minSimilarity ?? semanticMinSimilarityOf(input.model),
       maxContents: SEMANTIC_MAX_CONTENTS,
     }),
   ])
@@ -63,7 +66,9 @@ export async function hybridSearch(db: Db, input: HybridSearchInput): Promise<Ke
   const hasTail = keywordTop.length > window
   const semanticById = new Map(semantic.map((hit) => [hit.contentId, hit]))
   // 키워드 목록이 앞이다 — 점수가 같으면 키워드 결과가 먼저 온다.
-  const head = rrfFuse([keywordHead, semantic.map((hit) => hit.contentId)]).map((item) => item.id)
+  const head = rrfFuse([keywordHead, semantic.map((hit) => hit.contentId)], {
+    k: input.rrfK,
+  }).map((item) => item.id)
 
   const headPart = head.slice(offset, offset + limit)
   const need = limit - headPart.length
