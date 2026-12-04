@@ -1,13 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import { SUMMARY_INPUT_MAX_CHARS, SUMMARY_POINTS_MIN_CHARS } from '@rebomi/core'
+import {
+  SUMMARY_INPUT_MAX_CHARS,
+  SUMMARY_POINTS_MIN_CHARS,
+  VIDEO_SUMMARY_FPS,
+  VIDEO_SUMMARY_MAX_SECONDS,
+} from '@rebomi/core'
 import { createDb, eq, schema, type Db } from '@rebomi/db'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { fetchPage } from '../fetch-page.js'
+import { FetchPageError, fetchPage, type FetchedPage } from '../fetch-page.js'
 import { startWorker, type Worker } from '../index.js'
 import {
   SummarizerError,
   type SummarizeInput,
   type SummarizeResult,
+  type SummarizeVideoInput,
   type Summarizer,
 } from '../summarizer/types.js'
 import {
@@ -51,6 +57,7 @@ afterEach(async () => {
   await worker?.destroy()
   worker = undefined
   logs = []
+  fetchYoutubePage = defaultYoutubePage
 })
 
 afterAll(async () => {
@@ -70,23 +77,64 @@ const RESULT: SummarizeResult = {
   costMicroUsd: 570,
 }
 
-/** 부른 입력을 적어 두는 가짜 LLM. `respond` 가 답이나 오류를 정한다. */
+const VIDEO_RESULT: SummarizeResult = {
+  summary: '이 영상은 테스트를 보여 준다.',
+  points: ['영상 첫째 포인트', '영상 둘째 포인트', '영상 셋째 포인트'],
+  model: 'fake-model',
+  inputTokens: 34_000,
+  outputTokens: 150,
+  costMicroUsd: 10_575,
+}
+
+type FakeSummarizer = Summarizer & { calls: SummarizeInput[]; videoCalls: SummarizeVideoInput[] }
+
+/**
+ * 부른 입력을 적어 두는 가짜 LLM. `respond` 가 글 요약의, `respondVideo` 가 영상 요약의 답이나
+ * 오류를 정한다.
+ */
 function fakeSummarizer(
   respond: (input: SummarizeInput, call: number) => SummarizeResult = () => RESULT,
-): Summarizer & { calls: SummarizeInput[] } {
+  respondVideo: (input: SummarizeVideoInput, call: number) => SummarizeResult = () => VIDEO_RESULT,
+): FakeSummarizer {
   const calls: SummarizeInput[] = []
+  const videoCalls: SummarizeVideoInput[] = []
+  const answer = <T>(run: () => T): Promise<T> => {
+    try {
+      return Promise.resolve(run())
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+    }
+  }
   return {
     calls,
+    videoCalls,
     summarize: (input) => {
       calls.push(input)
-      try {
-        return Promise.resolve(respond(input, calls.length))
-      } catch (error) {
-        return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-      }
+      return answer(() => respond(input, calls.length))
+    },
+    summarizeVideo: (input) => {
+      videoCalls.push(input)
+      return answer(() => respondVideo(input, videoCalls.length))
     },
   }
 }
+
+/** 영상 요약만 정하는 가짜 LLM. */
+const fakeVideoSummarizer = (
+  respondVideo: (input: SummarizeVideoInput, call: number) => SummarizeResult,
+) => fakeSummarizer(undefined, respondVideo)
+
+const VIDEO_ID = 'jNQXAC9IVRw'
+const VIDEO_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`
+
+/**
+ * YouTube 페이지를 가져오는 자리. 테스트는 youtube.com 으로 나가지 않는다 — 처리 잡이
+ * YouTube 주소를 가져오려 하면 이것이 답한다. 기본은 본문이 있는 페이지다(서버가 뽑은
+ * 글이 저장되지 않는 것을 보려는 것이다).
+ */
+const defaultYoutubePage = (url: string): Promise<FetchedPage> =>
+  Promise.resolve({ url, html: ARTICLE_HTML })
+let fetchYoutubePage = defaultYoutubePage
 
 type StartOptions = { now?: () => Date; limits?: { trial: number; paid: number } }
 
@@ -101,7 +149,10 @@ async function start(summarizer: Summarizer, options: StartOptions = {}): Promis
       queue: `content-process-test-${randomUUID()}`,
       handler: createContentProcessHandler({
         db,
-        fetchPage: (url) => fetchPage(url, { allowedAddresses: [FIXTURE_ADDRESS] }),
+        fetchPage: (url) =>
+          new URL(url).hostname.endsWith('youtube.com')
+            ? fetchYoutubePage(url)
+            : fetchPage(url, { allowedAddresses: [FIXTURE_ADDRESS] }),
         enqueueSummary: async (contentId) => {
           await worker!.sendContentSummarize({ contentId }, FAST_RETRY)
         },
@@ -464,6 +515,251 @@ describe('콘텐츠 처리에서 요약까지', () => {
     await running.sendContentProcess({ contentId: id })
 
     expect((await settled(id)).summaryStatus).toBe('done')
+  })
+})
+
+describe('YouTube 영상 (SUM-8)', () => {
+  /** 처리가 끝난 YouTube 콘텐츠. 글은 없다. */
+  const saveVideo = (values: Partial<typeof contents.$inferInsert> = {}) =>
+    saveContent({
+      text: null,
+      values: { url: VIDEO_URL, domain: 'youtube.com', description: '영상 설명', ...values },
+    })
+
+  /** 처리를 기다리는 YouTube 콘텐츠. */
+  async function savePendingVideo(values: Partial<typeof contents.$inferInsert> = {}) {
+    const [user] = await db.drizzle
+      .insert(users)
+      .values({ email: `s-${randomUUID()}@example.com` })
+      .returning()
+    createdUserIds.push(user!.id)
+    const [row] = await db.drizzle
+      .insert(contents)
+      .values({
+        userId: user!.id,
+        url: VIDEO_URL,
+        normalizedUrl: `${VIDEO_URL}#${randomUUID()}`,
+        domain: 'youtube.com',
+        source: 'web',
+        resurfacingIncluded: true,
+        ...values,
+      })
+      .returning()
+    return row!.id
+  }
+
+  it('공개 영상은 글이 없어도 두 단계 요약이 저장되고 상태가 완료다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm)
+    const { id } = await saveVideo()
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+
+    expect(await settled(id)).toMatchObject({
+      summaryStatus: 'done',
+      summary: VIDEO_RESULT.summary,
+      summaryPoints: VIDEO_RESULT.points,
+      summaryLanguage: 'ko',
+      // 자막을 본문으로 저장하지 않는다 — 추출 수준은 그대로다.
+      extractionLevel: 'metadata_only',
+    })
+    expect(llm.calls).toHaveLength(0)
+  })
+
+  it('영상만 가리키는 주소와 제목·설명·언어, 비용 상한을 모델에 넘긴다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm)
+    const { id } = await saveVideo({
+      url: `https://youtu.be/${VIDEO_ID}?si=tracking&t=120`,
+      description: '설'.repeat(5_000),
+    })
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+    await settled(id)
+
+    expect(llm.videoCalls).toHaveLength(1)
+    expect(llm.videoCalls[0]).toMatchObject({
+      url: VIDEO_URL,
+      title: '제목',
+      language: 'ko',
+      maxSeconds: VIDEO_SUMMARY_MAX_SECONDS,
+      fps: VIDEO_SUMMARY_FPS,
+    })
+    expect(llm.videoCalls[0]!.description).toHaveLength(1_000)
+  })
+
+  it('저장한 쪽이 보낸 글이 있어도 영상으로 요약한다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm)
+    const { id } = await saveContent({
+      values: { url: `https://www.youtube.com/shorts/${VIDEO_ID}` },
+    })
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+
+    expect((await settled(id)).summary).toBe(VIDEO_RESULT.summary)
+    expect(llm.calls).toHaveLength(0)
+    expect(llm.videoCalls[0]!.url).toBe(VIDEO_URL)
+  })
+
+  it('모델이 포인트를 주지 않은 짧은 영상은 한눈에 보기만 남는다', async () => {
+    const llm = fakeVideoSummarizer(() => ({ ...VIDEO_RESULT, points: [] }))
+    const running = await start(llm)
+    const { id } = await saveVideo()
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+
+    expect(await settled(id)).toMatchObject({ summaryStatus: 'done', summaryPoints: [] })
+  })
+
+  it('모델이 읽지 못한 영상은 재시도 없이 "본문 없음"이고 제목·설명은 그대로다', async () => {
+    const llm = fakeVideoSummarizer(() => {
+      throw new SummarizerError('unreadable', 'http_403')
+    })
+    const running = await start(llm)
+    const { id, userId } = await saveVideo()
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+
+    expect(await settled(id)).toMatchObject({
+      summaryStatus: 'no_content',
+      summary: null,
+      title: '제목',
+      description: '영상 설명',
+      archiveState: 'saved',
+    })
+    expect(llm.videoCalls).toHaveLength(1)
+    expect(await callsOf(id)).toHaveLength(0)
+    // 요약을 만들지 못했다 — AI 처리 한도를 쓰지 않는다.
+    const usage = await db.drizzle.select().from(aiUsage).where(eq(aiUsage.userId, userId))
+    expect(usage.every((row) => row.count === 0)).toBe(true)
+  })
+
+  it('일시 오류는 다시 시도하고, 소진되면 "실패"다', async () => {
+    const recovering = fakeVideoSummarizer((_input, call) => {
+      if (call === 1) throw new SummarizerError('transient', 'http_503')
+      return VIDEO_RESULT
+    })
+    const running = await start(recovering)
+    const first = await saveVideo()
+    await running.sendContentSummarize({ contentId: first.id }, FAST_RETRY)
+    expect((await settled(first.id)).summaryStatus).toBe('done')
+    expect(recovering.videoCalls).toHaveLength(2)
+    await running.destroy()
+
+    const failing = fakeVideoSummarizer(() => {
+      throw new SummarizerError('transient', 'http_503')
+    })
+    const again = await start(failing)
+    const second = await saveVideo()
+    await again.sendContentSummarize({ contentId: second.id }, FAST_RETRY)
+    expect((await settled(second.id)).summaryStatus).toBe('failed')
+  })
+
+  it('영상 요약 1건의 모델·토큰 수·비용이 기록된다', async () => {
+    const running = await start(fakeSummarizer())
+    const { id, userId } = await saveVideo()
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+    await settled(id)
+
+    expect(await callsOf(id)).toEqual([
+      expect.objectContaining({
+        userId,
+        purpose: 'summary',
+        model: 'fake-model',
+        inputTokens: 34_000,
+        outputTokens: 150,
+        costMicroUsd: 10_575,
+      }),
+    ])
+  })
+
+  it('링크 소멸 영상과 무료 사용자의 영상은 모델을 부르지 않는다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm, { now: () => new Date('2099-01-01T00:00:00Z') })
+    const dead = await saveVideo({ linkState: 'dead' })
+    const free = await saveVideo()
+
+    await running.sendContentSummarize({ contentId: dead.id }, FAST_RETRY)
+    await running.sendContentSummarize({ contentId: free.id }, FAST_RETRY)
+
+    expect((await settled(dead.id)).summaryStatus).toBe('no_content')
+    expect((await settled(free.id)).summaryStatus).toBe('plan_required')
+    expect(llm.videoCalls).toHaveLength(0)
+  })
+
+  it('저장하면 처리 잡이 제목만 채우고 본문은 저장하지 않은 채 영상 요약으로 이어진다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm)
+    const id = await savePendingVideo()
+
+    await running.sendContentProcess({ contentId: id })
+
+    const row = await settled(id)
+    expect(row).toMatchObject({
+      metadataStatus: 'done',
+      extractionLevel: 'metadata_only',
+      summaryStatus: 'done',
+      summary: VIDEO_RESULT.summary,
+    })
+    expect(row.title).not.toBeNull()
+    expect(
+      await db.drizzle.select().from(contentBodies).where(eq(contentBodies.contentId, id)),
+    ).toHaveLength(0)
+    expect(llm.calls).toHaveLength(0)
+  })
+
+  it('YouTube 페이지를 가져오지 못해도 영상 요약은 한다', async () => {
+    fetchYoutubePage = () =>
+      Promise.reject(new FetchPageError('permanent', 'http_status', '차단됨', { status: 403 }))
+    const llm = fakeSummarizer()
+    const running = await start(llm)
+    const id = await savePendingVideo()
+
+    await running.sendContentProcess({ contentId: id })
+
+    expect(await settled(id)).toMatchObject({ metadataStatus: 'failed', summaryStatus: 'done' })
+  })
+
+  it('YouTube 페이지가 사라졌으면 모델을 부르지 않고 "본문 없음"이다', async () => {
+    fetchYoutubePage = () =>
+      Promise.reject(new FetchPageError('permanent', 'http_status', '없음', { status: 404 }))
+    const llm = fakeSummarizer()
+    const running = await start(llm)
+    const id = await savePendingVideo()
+
+    await running.sendContentProcess({ contentId: id })
+
+    expect(await settled(id)).toMatchObject({
+      metadataStatus: 'failed',
+      summaryStatus: 'no_content',
+    })
+    expect(llm.videoCalls).toHaveLength(0)
+  })
+
+  it('영상이 아닌 YouTube 주소(채널)는 글이 없으면 "본문 없음"이다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm)
+    const { id } = await saveVideo({ url: 'https://www.youtube.com/@channel' })
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+
+    expect((await settled(id)).summaryStatus).toBe('no_content')
+    expect(llm.videoCalls).toHaveLength(0)
+  })
+
+  it('로그에 영상 주소와 요약이 남지 않는다', async () => {
+    const running = await start(fakeSummarizer())
+    const { id } = await saveVideo()
+
+    await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+    await settled(id)
+    await logged('worker: content-summarize done')
+
+    const dumped = JSON.stringify(logs)
+    expect(dumped).not.toContain(VIDEO_ID)
+    expect(dumped).not.toContain(VIDEO_RESULT.summary)
   })
 })
 
