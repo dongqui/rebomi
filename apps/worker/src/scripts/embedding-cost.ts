@@ -9,7 +9,7 @@
  * 보내는 글은 아래의 예시 글뿐이다 — 사용자의 콘텐츠를 읽지 않고 DB에 닿지 않는다.
  */
 import { embeddingChunksOf, embeddingInputOf } from '@rebomi/core'
-import { createGeminiEmbedder } from '../embedder/gemini.js'
+import { createGeminiEmbedder } from '@rebomi/embedding'
 
 const KOREAN_PARAGRAPHS = [
   '저장만 하고 다시 보지 않는 글이 쌓이는 이유는 저장하는 순간과 필요한 순간이 다르기 때문이다. 읽을 시간이 없어서 저장했는데, 시간이 생겼을 때는 무엇을 저장했는지 기억나지 않는다. 북마크 폴더는 점점 깊어지고, 나중에 읽기 목록은 수백 개를 넘어간다.',

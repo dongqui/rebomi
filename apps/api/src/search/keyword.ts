@@ -43,19 +43,24 @@ const textArray = (values: string[]): SQL =>
     sql`, `,
   )}]::text[]`
 
+export type KeywordRankInput = KeywordSearchInput & {
+  /**
+   * 순위에서 빼는 콘텐츠. 결합한 검색이 앞에서 이미 보인 것을 뒤에서 다시 보이지 않게 한다 —
+   * `offset` 은 이들을 뺀 순서에서 센다.
+   */
+  excludeIds?: string[]
+}
+
 /**
- * 그 사용자의 콘텐츠 가운데 모든 단어가 들어 있는 것을 관련도순으로 준다. 단어마다 제목·
+ * 그 사용자의 콘텐츠 가운데 모든 단어가 들어 있는 것의 ID를 관련도순으로 준다. 단어마다 제목·
  * 설명·주소·도메인·메모·요약·본문 어디에 있어도 된다. 휴지통은 빠진다.
  *
  * 단어는 글자 그대로 찾는다(`&@`). 검색 문법으로 해석하는 `&@~` 를 쓰지 않으므로 사용자가
  * 넣은 기호가 문법 오류가 되지 않는다.
  */
-export async function keywordSearch(
-  db: Db,
-  input: KeywordSearchInput,
-): Promise<KeywordSearchResult> {
-  const { userId, terms, limit, offset } = input
-  if (terms.length === 0) return { items: [], hasMore: false }
+export async function keywordRank(db: Db, input: KeywordRankInput): Promise<string[]> {
+  const { userId, terms, limit, offset, excludeIds = [] } = input
+  if (terms.length === 0 || limit <= 0) return []
 
   // 단어마다 일치한 콘텐츠를 두 인덱스에서 따로 모은다. 한 조건에 OR로 묶으면 서로 다른
   // 테이블의 인덱스를 함께 쓸 수 없다.
@@ -71,6 +76,14 @@ export async function keywordSearch(
     sql` union all `,
   )
 
+  const excluded =
+    excludeIds.length === 0
+      ? sql``
+      : sql`and ${contents.id} not in (${sql.join(
+          excludeIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )})`
+
   const termArray = textArray(terms)
   const ranked = await db.drizzle.execute(sql`
     with hits as (${hits}),
@@ -84,22 +97,33 @@ export async function keywordSearch(
     from matched
     join ${contents} on ${contents.id} = matched.content_id
     -- 본문 인덱스에는 남의 본문도 있다. 사용자와 휴지통은 여기서 거른다 (architecture.md §3).
-    where ${contents.userId} = ${userId} and ${contents.archiveState} <> 'trashed'
+    where ${contents.userId} = ${userId} and ${contents.archiveState} <> 'trashed' ${excluded}
     order by
       matched.score + ${WEIGHT.title}::int * (
         select count(*) from unnest(${termArray}) as keyword where ${contents.title} &@ keyword
       ) desc,
       ${contents.savedAt} desc,
       ${contents.id} desc
-    -- 하나 더 읽어 다음 페이지가 있는지 본다.
-    limit ${limit + 1}::int offset ${offset}::int
+    limit ${limit}::int offset ${offset}::int
   `)
 
-  const ids = (ranked.rows as { id: string }[]).map((row) => row.id)
-  const pageIds = ids.slice(0, limit)
-  if (pageIds.length === 0) return { items: [], hasMore: false }
+  return (ranked.rows as { id: string }[]).map((row) => row.id)
+}
 
-  // 근거는 이 페이지에 실릴 행에 대해서만 만든다. 본문은 DB 밖으로 꺼내지 않는다.
+export type KeywordEvidence = { row: ContentRow; matches: SearchMatch[] }
+
+/**
+ * 그 콘텐츠들의 행과 키워드 근거(일치한 곳)를 준다. 근거는 이 페이지에 실릴 행에 대해서만
+ * 만든다. 본문은 DB 밖으로 꺼내지 않는다. 두 질의 사이에 지워진 행은 결과에 없다.
+ */
+export async function keywordEvidence(
+  db: Db,
+  input: { userId: string; ids: string[]; terms: string[] },
+): Promise<Map<string, KeywordEvidence>> {
+  const { userId, ids, terms } = input
+  if (ids.length === 0) return new Map()
+
+  const termArray = textArray(terms)
   const rows = await db.drizzle
     .select({
       row: contents,
@@ -121,14 +145,26 @@ export async function keywordSearch(
     })
     .from(contents)
     .leftJoin(contentBodies, eq(contentBodies.contentId, contents.id))
-    .where(and(inArray(contents.id, pageIds), eq(contents.userId, userId)))
+    .where(and(inArray(contents.id, ids), eq(contents.userId, userId)))
 
-  const byId = new Map(rows.map((found) => [found.row.id, found]))
+  return new Map(rows.map((found) => [found.row.id, { row: found.row, matches: matchesOf(found) }]))
+}
+
+/** 키워드만으로 찾은 한 페이지. 순위와 근거를 차례로 구한다. */
+export async function keywordSearch(
+  db: Db,
+  input: KeywordSearchInput,
+): Promise<KeywordSearchResult> {
+  const { userId, terms, limit, offset } = input
+  // 하나 더 읽어 다음 페이지가 있는지 본다.
+  const ids = await keywordRank(db, { userId, terms, limit: limit + 1, offset })
+  const pageIds = ids.slice(0, limit)
+  if (pageIds.length === 0) return { items: [], hasMore: false }
+
+  const evidence = await keywordEvidence(db, { userId, ids: pageIds, terms })
   const items = pageIds.flatMap((id) => {
-    const found = byId.get(id)
-    // 두 질의 사이에 지워진 행은 건너뛴다.
-    if (!found) return []
-    return [{ row: found.row, matches: matchesOf(found) }]
+    const found = evidence.get(id)
+    return found ? [found] : []
   })
 
   return { items, hasMore: ids.length > limit }

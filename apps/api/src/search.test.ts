@@ -459,7 +459,7 @@ describe('POST /search — 범위', () => {
 
     const found = await searchOk(newApp(), user.token, { query: '어디에도없는말' })
 
-    expect(found).toEqual({ items: [], nextCursor: null })
+    expect(found).toEqual({ items: [], nextCursor: null, mode: 'keyword' })
   })
 
   it('콘텐츠가 하나도 없는 사용자도 빈 결과를 받는다', async () => {
@@ -468,6 +468,7 @@ describe('POST /search — 범위', () => {
     expect(await searchOk(newApp(), user.token, { query: '검색' })).toEqual({
       items: [],
       nextCursor: null,
+      mode: 'keyword',
     })
   })
 
@@ -484,6 +485,7 @@ describe('POST /search — 범위', () => {
     expect(await searchOk(app, (await newUser()).token, { query: word })).toEqual({
       items: [],
       nextCursor: null,
+      mode: 'keyword',
     })
   })
 
