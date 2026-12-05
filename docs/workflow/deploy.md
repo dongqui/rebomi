@@ -207,6 +207,16 @@ Issue #61의 완료 조건과 맞춘다. 결과는 PR에 적는다(비밀값·�
 | 행 복사만 실패 | 새 테이블은 비어 있고 옛 행은 `waitlist_responses_handmade` 에 그대로다. 맞지 않는 행을 고치고 같은 명령을 다시 돌린다 |
 | 적용된 마이그레이션을 물리고 싶다 | 내리는 마이그레이션은 없다. 새 마이그레이션으로 고친다. Supabase Pro면 일일 백업에서 복원할 수 있다(Free에는 없다) |
 
+### DB를 Supabase 밖으로 옮길 때
+
+Supabase에서 쓰는 것은 Postgres뿐이다(Auth·Storage·Realtime·Edge Functions·Data API를 쓰지 않는다). 그래서 옮기는 일은 일반적인 Postgres 이전이다. 아직 해 본 적은 없다.
+
+1. 옮길 곳에 PGroonga와 pgvector가 있는 Postgres를 띄운다. 두 확장을 함께 주는 다른 관리형 서비스가 있는지는 조사하지 않았다. `docker/postgres` 의 이미지(개발·CI에서 쓰는 것)를 볼륨과 함께 올리는 것이 확실한 길이고, 이때 백업은 우리 일이 된다.
+2. API와 워커를 멈추고 `pg_dump --format=custom` 으로 내려받아 `pg_restore` 로 넣는다. `public`·`drizzle`·`pgboss` 스키마를 옮긴다. 임베딩은 데이터라 그대로 따라오고, PGroonga 인덱스는 복원하면서 다시 만들어진다. 17에서 18로 올리는 복원은 된다(반대는 안 된다).
+3. API와 워커의 `DATABASE_URL` 을 바꿔 다시 띄운다. 코드 변경은 없다.
+
+멈추는 시간은 덤프·복원 시간이고 DB 크기에 비례한다.
+
 ## 8. 월 비용 추정 (2026-12-04 조회)
 
 **Railway** — 쓴 만큼 낸다. 요금: 메모리 $10/GB·월, CPU $20/vCPU·월, 나가는 트래픽 $0.05/GB, 빌드 무료. Hobby 플랜 $5/월(사용량 $5 포함), Pro $20/월(사용량 $20 포함).
@@ -244,7 +254,7 @@ Issue #61의 완료 조건과 맞춘다. 결과는 PR에 적는다(비밀값·�
 
 - Railway에서의 빌드와 기동 전체. 로컬 Docker에서만 확인했다. Pre-deploy Command가 이미지 안에서 서비스의 환경변수로 도는 것은 문서에 따른 것이다.
 - Railway → Supabase 연결: 직접 연결(IPv6), 세션 풀러, `sslmode` 조합 모두 실제로 붙여 보지 않았다. `pg` 가 `statement_timeout` 을 연결을 열 때 보내는데, 풀러가 이를 받는지도 확인하지 못했다 — 첫 배포의 `/health` 가 이것을 가른다.
-- Supabase에서 `postgres` 역할로 `create extension pgroonga`·`vector` 가 되는지, Supabase의 PGroonga 판이 우리 인덱스의 토크나이저 옵션을 받는지. 로컬·CI는 Postgres 18 + 자체 이미지다 — Supabase의 Postgres 버전과 다를 수 있다.
+- 실제 Supabase 프로젝트에서의 마이그레이션. 다만 같은 버전의 공개 이미지에서는 확인했다(2026-12-06): `supabase/postgres:17.12.0.006`(Postgres 17.12, PGroonga 3.2.5, pgvector 0.8.2 — 운영 프로젝트가 내놓는 버전과 같다)에 `postgres` 역할(슈퍼유저 아님)로 `pnpm db:migrate:deploy` 를 돌려 마이그레이션 전체와 RLS 켜기가 통과했고, 그 DB에 대고 API 테스트 605개와 워커 테스트 334개가 통과했다. `packages/db` 는 67개 중 하나가 실패했다 — `deploy-migrate.test.ts` 의 "소유자는 읽고 쓴다"가 새 역할로 `SET ROLE` 하는데 슈퍼유저가 아닌 `postgres` 는 그 권한이 없다. 테스트의 준비 단계 문제이고 운영 경로가 아니다. 로컬·CI는 여전히 Postgres 18 + 자체 이미지다.
 - 손으로 만든 테이블의 실제 모양. 지금 스키마와 같다고 보고 준비했다(다르면 복사 단계가 실패하고 무엇이 맞지 않는지 알려 준다).
 - 세션 풀러의 기본 풀 크기, Railway 플랜별 사용자 도메인 수 제한.
 - 실제 Google 클라이언트 ID로의 로그인, 실제 키로의 요약·임베딩·메일·푸시.
