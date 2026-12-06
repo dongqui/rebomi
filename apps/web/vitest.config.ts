@@ -10,5 +10,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // 대기 하나가 5초까지 갈 수 있다(src/test/setup.ts). 테스트의 제한이 그보다 길어야 한다.
+    testTimeout: 15_000,
   },
 })
