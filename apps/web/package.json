@@ -12,6 +12,7 @@
     "start": "next start --port 3000"
   },
   "dependencies": {
+    "@paddle/paddle-js": "1.6.6",
     "@rebomi/api-client": "workspace:*",
     "@rebomi/api-contract": "workspace:*",
     "@rebomi/db": "workspace:*",

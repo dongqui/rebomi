@@ -396,8 +396,10 @@ describe('북마크 가져오기 화면', () => {
         expect(within(notice).getByText('북마크 가져오기는 유료 기능이에요')).toBeTruthy()
         expect(screen.queryByRole('button', { name: '파일 고르기' })).toBeNull()
         expect(screen.queryByLabelText('파일 고르기')).toBeNull()
-        // 결제가 아직 없다 — 없는 화면으로 가는 버튼을 두지 않는다.
-        expect(screen.queryByText('플랜 보기')).toBeNull()
+        // 요금제 화면으로 이끈다 (#99).
+        expect(within(notice).getByRole('link', { name: '플랜 보기' }).getAttribute('href')).toBe(
+          '/app/plan',
+        )
         expect(uploadsSent()).toHaveLength(0)
       })
     }
@@ -430,6 +432,7 @@ describe('북마크 가져오기 화면', () => {
       server({ plan: 'free', locale: 'en' }).open()
 
       expect(await screen.findByText('Importing is a paid feature')).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'See plans' }).getAttribute('href')).toBe('/app/plan')
     })
   })
 })
