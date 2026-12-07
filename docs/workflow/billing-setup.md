@@ -43,7 +43,15 @@ Paddle은 **sandbox와 live가 서로 다른 계정**이다. 데이터·키·대
 
 고객 포털(구독 확인·결제 수단 변경·해지)은 Paddle에 기본으로 켜져 있다 — 따로 켤 것이 없다. 우리 화면은 RevenueCat이 주는 관리 주소(`GET /me/plan`의 `subscription.managementUrl`)로 보낸다.
 
-출처: [Sandbox](https://developer.paddle.com/build/tools/sandbox), [Go-live checklist](https://developer.paddle.com/build/go-live-checklist), [Create products and prices](https://developer.paddle.com/build/products/create-products-prices), [Client-side tokens](https://developer.paddle.com/paddlejs/client-side-tokens), [Authentication](https://developer.paddle.com/api-reference/about/authentication), [Default payment link](https://developer.paddle.com/build/transactions/default-payment-link), [Customer portal](https://developer.paddle.com/concepts/sell/customer-portal), [RevenueCat — Paddle](https://www.revenuecat.com/docs/web/integrations/paddle)
+**웹이 Paddle을 쓰는 자리 (Issue #99 웹).** 결제 화면은 요금제 화면(`https://rebomi.app/app/plan`)에서 Paddle.js의 오버레이로 뜬다. 그래서:
+
+- 3번에서 승인받을 도메인은 웹이 올라간 도메인(`rebomi.app`)이다. 미리보기 배포처럼 다른 호스트에서는 live 결제 화면이 열리지 않는다 — 하위 도메인은 따로 승인받는다.
+- sandbox의 결제 화면은 `localhost`를 포함해 어느 도메인에서나 열린다. 로컬에서 시험할 때는 api에 sandbox의 `PADDLE_*` 셋을 넣는다(4번의 기본 결제 링크에는 `localhost`를 넣을 수 없다 — 다른 것이다).
+- 4번의 기본 결제 링크는 Paddle이 거래마다 만드는 결제 링크와 결제 수단을 바꾸는 링크가 여는 주소다. Paddle 문서는 그 페이지에 Paddle.js가 올라가 있으면 주소의 `_ptxn` 값을 보고 결제 화면을 저절로 연다고 한다. **지금 요금제 화면은 그렇게 열리지 않는다** — 로그인해야 보이고, 결제 버튼을 누를 때에야 Paddle.js를 받는다. 우리는 그런 링크를 보내지 않지만 Paddle이 보내는 메일의 링크가 이 주소를 쓰는지는 확인하지 못했다(§8).
+- Paddle.js는 Paddle의 CDN(`https://cdn.paddle.com/paddle/v2/paddle.js`)에서만 받는다(Paddle 문서의 요구다). 웹에 CSP를 두게 되면 Paddle의 도메인을 허용한다 — 지금은 CSP가 없다.
+- 웹에 따로 넣을 환경변수는 없다. 웹은 `GET /billing/config`에서 Paddle의 환경·client-side token·price ID를 받는다(§5).
+
+출처: [Sandbox](https://developer.paddle.com/build/tools/sandbox), [Go-live checklist](https://developer.paddle.com/build/go-live-checklist), [Create products and prices](https://developer.paddle.com/build/products/create-products-prices), [Client-side tokens](https://developer.paddle.com/paddlejs/client-side-tokens), [Authentication](https://developer.paddle.com/api-reference/about/authentication), [Default payment link](https://developer.paddle.com/build/transactions/default-payment-link), [Customer portal](https://developer.paddle.com/concepts/sell/customer-portal), [RevenueCat — Paddle](https://www.revenuecat.com/docs/web/integrations/paddle), [Include and initialize Paddle.js](https://developer.paddle.com/paddlejs/include-paddlejs), [Build an overlay checkout](https://developer.paddle.com/build/checkout/build-overlay-checkout)
 
 ## 2. RevenueCat — 사용자
 
@@ -135,6 +143,8 @@ Railway의 api·워커 서비스에 넣는다. 전체 표와 "없으면" 동작�
 1. `GET https://api.rebomi.app/billing/config` — `enabled: true`이고 넣은 공개 값이 보인다. 비밀값은 보이지 않는다.
 2. RevenueCat 대시보드에서 웹훅 테스트 이벤트 → 200.
 3. (테스트 환경, `BILLING_ALLOW_SANDBOX=true`) sandbox로 결제 → 화면이 `POST /billing/sync`를 부른 뒤 `GET /me/plan`이 `plan: "paid"`와 `subscription`을 보인다. `events`에 `subscription_started`가 한 행 생긴다.
+   - 웹: `/app/plan`에서 "구독하기" → Paddle의 결제 화면이 뜬다 → sandbox의 테스트 카드로 결제 → 요금제가 "유료"로 바뀌고 갱신일과 "구독 관리"가 보인다. "결제는 됐어요. 요금제에 반영하는 중이에요"가 보이면 RevenueCat이 구매를 아직 받지 못한 것이다 — 얼마나 걸리는지 여기에 적는다(화면은 14초쯤 기다린다. 늘 모자라면 `SYNC_RETRY_DELAYS_MS`를 늘린다).
+   - Paddle 대시보드의 그 거래에 custom data `rebomi_user_id`가 계정 ID로 들어 있는지, RevenueCat의 그 고객 ID가 같은 값인지 본다.
 4. 해지 → 웹훅 뒤에 `subscription.willRenew`가 false가 되고 `plan`은 그대로 `paid`다. 기간이 끝나면 `free`가 된다.
 5. 유료가 된 뒤 한 시간 안에(매시 5분) 밀린 콘텐츠의 요약이 시작된다.
 
@@ -161,7 +171,12 @@ Railway의 api·워커 서비스에 넣는다. 전체 표와 "없으면" 동작�
 - Paddle 구독에 어떤 웹훅 이벤트가 오는지(문서의 스토어별 표에 Paddle 열이 없다), Paddle 구독을 환불·해지했을 때 권한이 언제 끝나는지. 서버는 이벤트 종류를 가리지 않고 다시 읽으므로 종류에 기대지 않는다.
 - 환불한 뒤와 유예 기간 동안 REST API v1의 권한 `expires_date`가 어떻게 보이는지. 문서는 유예 기간의 구독이 "active"로 본다고만 하고, Paddle의 유예 기간 끝은 현재 결제 주기의 끝으로 보고한다고 한다. 서버는 `expires_date`만 따른다 — 스토어의 유예 기간 동안 무료로 바뀌었다가 결제가 되면 다시 유료가 될 수 있다.
 - REST API v1의 요청 제한과 지원 종료 계획. v2(`/v2/projects/{project_id}/customers/{customer_id}/subscriptions`)에는 `gives_access`·`status`가 있어 유예 기간이 분명하다 — 유예 기간을 유료로 치기로 하면 v2로 옮기는 것을 본다.
-- Paddle.js에서 custom data를 넘기는 정확한 문법(RevenueCat 문서에는 "Paddle custom data"라고만 있다 — 웹 PR에서 Paddle 문서로 확인한다).
+- (확인함, 2026-12-07 — 웹 PR) Paddle.js에서 custom data를 넘기는 문법: `Paddle.Checkout.open({ items, customData: { rebomi_user_id: "…" } })`. Paddle 문서는 `customData`가 키를 하나 이상 가진 JSON 객체여야 하고, 거래에 붙으며 반복 결제면 구독에도 복사된다고 한다. **RevenueCat이 이 값을 실제로 읽어 계정에 잇는지는 결제해 보지 못했다.**
+- 결제가 끝난 뒤 RevenueCat이 Paddle의 구매를 알기까지 걸리는 시간. 웹은 14초쯤 다시 묻고 그 뒤에는 "반영 중"으로 둔다(§6-3).
+- `checkout.completed` 뒤에 Paddle의 결제 화면이 스스로 닫히는지. 문서는 마지막에 성공 화면이 있다고만 한다 — 웹은 닫지 않고 둔다. 사용자가 닫을 때 오는 `checkout.closed`는 결제를 마친 뒤면 무시한다.
+- 결제에 실패했을 때 오는 이벤트의 순서(`checkout.payment.failed`, `checkout.error`, `checkout.payment.error`). 웹은 `checkout.payment.failed`만 "결제하지 못했다"로 본다.
+- Paddle이 고객에게 보내는 메일의 링크가 기본 결제 링크(`_ptxn`)를 쓰는지, 고객 포털만 쓰는지(§1 "웹이 Paddle을 쓰는 자리").
+- 결제 화면의 한국어(`locale: "ko"`)와 다크 테마가 실제로 어떻게 보이는지. 문서에는 둘 다 지원한다고 있다.
 - Paddle API 키를 만료 없이 만들 수 있는지(§1-8).
 - 한국의 개인 판매자가 Paddle 계정 확인에서 추가로 내야 하는 것, Paddle의 원화 정산.
 - RevenueCat 공개 SDK 키의 모양, 비밀 키를 만들 때의 정확한 선택지.
@@ -266,5 +281,5 @@ Railway의 api·워커 서비스에 넣는다. 전체 표와 "없으면" 동작�
 ## 참고한 문서 (2026-12-07)
 
 - RevenueCat: [Webhooks](https://www.revenuecat.com/docs/integrations/webhooks), [이벤트 종류와 필드](https://www.revenuecat.com/docs/integrations/webhooks/event-types-and-fields), [이벤트 흐름](https://www.revenuecat.com/docs/integrations/webhooks/event-flows), [예시 이벤트](https://www.revenuecat.com/docs/integrations/webhooks/sample-events), [REST API v1](https://www.revenuecat.com/docs/api-v1), [REST API v2](https://www.revenuecat.com/docs/api-v2), [Paddle](https://www.revenuecat.com/docs/web/integrations/paddle), [Paddle 서버 알림](https://www.revenuecat.com/docs/platform-resources/server-notifications/paddle-server-notifications), [환불](https://www.revenuecat.com/docs/subscription-guidance/refunds), [유예 기간](https://www.revenuecat.com/docs/subscription-guidance/how-grace-periods-work), [사용자 식별](https://www.revenuecat.com/docs/customers/identifying-customers), [구매 이전](https://www.revenuecat.com/docs/projects/restore-behavior), [API 키](https://www.revenuecat.com/docs/projects/authentication), [Expo 설치](https://www.revenuecat.com/docs/getting-started/installation/expo)
-- Paddle: [Sandbox](https://developer.paddle.com/build/tools/sandbox), [Go-live checklist](https://developer.paddle.com/build/go-live-checklist), [상품과 가격](https://developer.paddle.com/build/products/create-products-prices), [Client-side tokens](https://developer.paddle.com/paddlejs/client-side-tokens), [Authentication](https://developer.paddle.com/api-reference/about/authentication), [Default payment link](https://developer.paddle.com/build/transactions/default-payment-link), [Customer portal](https://developer.paddle.com/concepts/sell/customer-portal)
+- Paddle: [Sandbox](https://developer.paddle.com/build/tools/sandbox), [Go-live checklist](https://developer.paddle.com/build/go-live-checklist), [상품과 가격](https://developer.paddle.com/build/products/create-products-prices), [Client-side tokens](https://developer.paddle.com/paddlejs/client-side-tokens), [Authentication](https://developer.paddle.com/api-reference/about/authentication), [Default payment link](https://developer.paddle.com/build/transactions/default-payment-link), [Customer portal](https://developer.paddle.com/concepts/sell/customer-portal), [Include and initialize Paddle.js](https://developer.paddle.com/paddlejs/include-paddlejs), [Paddle.Initialize()](https://developer.paddle.com/paddlejs/methods/paddle-initialize), [Paddle.Environment.set()](https://developer.paddle.com/paddlejs/methods/paddle-environment-set), [Paddle.Checkout.open()](https://developer.paddle.com/paddlejs/methods/paddle-checkout-open), [Paddle.js events](https://developer.paddle.com/paddlejs/events/overview), [checkout.completed](https://developer.paddle.com/paddlejs/general/checkout-completed), [Build an overlay checkout](https://developer.paddle.com/build/checkout/build-overlay-checkout)
 - Apple: [Small Business Program](https://developer.apple.com/app-store/small-business-program/)

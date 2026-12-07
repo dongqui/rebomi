@@ -5,7 +5,7 @@ import { ERROR_CODES, IMPORT_HTML_MAX_LENGTH, type Import } from '@rebomi/api-co
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { libraryHref } from '@/library/library-query'
-import { ACCOUNT_PATH } from '@/shell/app-shell'
+import { ACCOUNT_PATH, PLAN_PATH } from '@/shell/app-shell'
 import type { AppCopy } from '@/shell/copy'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
@@ -100,6 +100,9 @@ const backLinkClass = 'inline-flex min-h-8 items-center text-[15px] text-link ho
 /** `Button` 의 weak·L과 같은 모양의 링크. */
 const weakLinkClass =
   'inline-flex h-12 items-center justify-center rounded-[14px] bg-fill px-4 text-[17px] leading-[1.252] font-semibold text-sub transition-[background-color] duration-[120ms] hover:bg-fill-pressed'
+/** `Button` 의 fill·L과 같은 모양의 링크. */
+const fillLinkClass =
+  'inline-flex h-12 items-center justify-center rounded-[14px] bg-brand px-4 text-[17px] leading-[1.252] font-semibold text-on-brand transition-opacity duration-[120ms] hover:opacity-90'
 
 /**
  * 북마크 가져오기 (디자인 RebomiImport, import.md IMP-1·IMP-4, billing.md BILL-2).
@@ -115,8 +118,9 @@ const weakLinkClass =
  *
  * 디자인과 다른 것: 디자인의 화면은 워드마크와 "마이페이지로"만 있는 상단 바를 따로 갖지만
  * 여기서는 `/app` 의 다른 화면처럼 앱 틀 안에 놓고 돌아가는 링크를 제목 위에 둔다. 안내의
- * "플랜 보기" 버튼은 없다 — 결제와 요금제 화면이 아직 없다(#99). "이어서 할 일"의 "다시
- * 보여줄 폴더 고르기" 줄도 없다 — 웹에 그 화면이 아직 없다.
+ * "플랜 보기"는 요금제 화면(`/app/plan`)으로 간다 — 결제하고 돌아오면 이 화면이 요금제를
+ * 다시 받아 파일을 받는다. "이어서 할 일"의 "다시 보여줄 폴더 고르기" 줄은 없다 — 웹에 그
+ * 화면이 아직 없다.
  */
 export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pollMs?: number }) {
   const copy = useCopy()
@@ -257,6 +261,11 @@ export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pol
           <div data-testid="import-paid-notice" className={cardClass}>
             <h2 className={bigClass}>{copy.imports.payTitle}</h2>
             <p className={lineClass}>{copy.imports.payDesc}</p>
+            <div className="mt-[18px] flex flex-wrap gap-2">
+              <Link href={PLAN_PATH} className={fillLinkClass}>
+                {copy.imports.seePlans}
+              </Link>
+            </div>
           </div>
         </section>
       )}
