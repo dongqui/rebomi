@@ -108,7 +108,7 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
-  /** 화면에 보일 월 구독 가격의 글자("월 6,900원"). 가격이 정해지기 전에는 비운다 (D-25). */
+  /** 화면에 보일 월 구독 가격의 글자("$5.99"). 비우면 화면에 가격 줄이 없다 (billing.md §7). */
   BILLING_MONTHLY_PRICE_LABEL: optionalText,
   /**
    * 웹 결제(Paddle.js)에 내려 줄 공개 값. 셋이 모두 있어야 웹 결제를 연다.

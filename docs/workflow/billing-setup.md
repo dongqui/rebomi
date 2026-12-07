@@ -12,7 +12,7 @@
 
 | 정할 것 | 왜 먼저인가 |
 | --- | --- |
-| 가격 (`docs/product.md` D-25) | Paddle·App Store·Google Play에 같은 상품을 각각 가격과 함께 등록한다 |
+| 가격 — 월 $5.99로 정했다 (2026-12-07, [billing §7](../features/billing.md)) | Paddle·App Store·Google Play에 같은 상품을 각각 이 가격으로 등록한다. 달러가 아닌 통화의 가격은 등록할 때 정한다 |
 | 환불·결제 실패·계정 삭제 때의 정책 | 지금 서버는 RevenueCat이 권한을 끝낸 시각을 그대로 따른다([billing §8](../features/billing.md)) |
 | 약관·개인정보처리방침의 결제·환불 조건 | Paddle의 운영 계정 심사가 공개된 약관·개인정보처리방침·환불 정책 페이지를 요구한다(§1) |
 

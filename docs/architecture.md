@@ -618,7 +618,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - **요금제는 저장하지 않고 그때그때 정한다.** 저장하는 것은 사실 둘이다: `users.trial_started_at`(가입 시각, 기본 `now()`)과 `users.paid_since`(유료가 된 시각, 아니면 null). `@rebomi/core`의 `planAt(state, now)`가 유료 → 체험(시작에서 14일 미만, `TRIAL_DAYS`) → 무료 순으로 정한다. 체험이 끝났다고 행을 고치는 잡이 없다. `paid_since`는 구독 동기화가 넣고 구독이 끝나면 비운다(아래 "구독 상태").
 - **체험이 생기기 전에 가입한 계정**은 컬럼이 생긴 시각(마이그레이션 적용 시각)부터 14일을 센다(2026-12-03 결정 — 그때 실사용자가 없었다).
 - **AI 처리 수는 `ai_usage` (user_id, period, count)** 에 사용자와 집계 기간마다 한 행으로 센다. 기간은 `aiUsagePeriod(plan, now)`가 정한다: 체험은 기간 전체가 `trial` 하나, 유료는 UTC 기준의 달(`2026-12`), 무료는 세지 않는다(null). 달이 바뀌면 기간 이름이 바뀌어 0부터 세므로 **월 초기화 잡이 없다.** 체험 때 쓴 수는 유료의 월 집계에 들어가지 않는다. 수를 올리는 쪽은 요약 잡이다(아래 "AI 처리의 집행").
-- **한도 수치**는 `AI_LIMITS`(체험 300, 유료 월 3,000 — 잠정)에 있다.
+- **한도 수치**는 `AI_LIMITS`(체험 300, 유료 월 1,000 — 2026-12-07 결정, billing §7)에 있다.
 - **`GET /me/plan` (`planStatusSchema`):** `{ plan, trial, ai, subscription }`. `subscription`은 구독을 결제한 적이 있으면 `{ store, status, expiresAt, willRenew, billingIssue, managementUrl }`이고(끝난 구독도 남는다) 없으면 null이다 — 이 필드가 없는 응답도 클라이언트는 null로 읽는다. `trial`은 체험 중일 때만 `{ endsAt, daysLeft }`(남은 날은 올림, 1~14)이고 아니면 null. `ai`는 `{ used, limit, resetsAt }`이고 무료는 null — 체험은 `resetsAt`이 null, 유료는 다음 달 1일 0시(UTC). 대상은 늘 토큰의 사용자다. 클라이언트는 `getPlanStatus()`.
 
 **구독 상태 (구현됨 — 서버, Issue #99, billing BILL-4).** 웹의 요금제 화면과 결제는 아래 "웹의 요금제 화면"에, 모바일의 요금제 화면과 앱 내 결제는 §3 "모바일의 요금제와 앱 내 결제"에 있다.
@@ -634,7 +634,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - **결제가 넣지 않은 유료는 결제가 거두지 않는다.** RevenueCat이 그 계정의 권한을 전혀 모르고 `subscriptions` 행도 없으면 `paid_since`를 건드리지 않는다(운영자가 DB에서 직접 준 유료).
 - **샌드박스 결제**로 얻은 권한은 기본으로 유료로 보지 않는다(`BILLING_ALLOW_SANDBOX`, 개발·스테이징에서만 켠다).
 - **계측:** 유료가 아니던 계정이 유료가 되면 `subscription_started` 이벤트를 남긴다 — 직전의 요금제(`from`: `trial`/`free`), 결제한 곳(`store`), 그 계정의 첫 구독인지(`first`). 같은 구독의 갱신은 `paid_since`가 이미 차 있어 남지 않는다.
-- **공개 설정 — `GET /billing/config`(인증 없음, `billingConfigSchema`):** 결제가 열려 있는지(`enabled`), 가격 표시 글자(`monthlyPriceLabel` — 가격은 설정값이다, D-25), 웹 결제에 넣을 Paddle 환경·client-side token·price ID, 앱 내 결제에 넣을 RevenueCat 공개 SDK 키와 권한 식별자. 비밀값은 없다. 웹은 Paddle 결제 화면을 열 때 custom data에 `rebomi_user_id`(`PADDLE_APP_USER_ID_KEY`)로 계정 ID를 넣는다 — RevenueCat이 그것으로 구매를 계정에 잇는다.
+- **공개 설정 — `GET /billing/config`(인증 없음, `billingConfigSchema`):** 결제가 열려 있는지(`enabled`), 가격 표시 글자(`monthlyPriceLabel` — 가격은 설정값이다. 월 $5.99로 정했다 — billing §7), 웹 결제에 넣을 Paddle 환경·client-side token·price ID, 앱 내 결제에 넣을 RevenueCat 공개 SDK 키와 권한 식별자. 비밀값은 없다. 웹은 Paddle 결제 화면을 열 때 custom data에 `rebomi_user_id`(`PADDLE_APP_USER_ID_KEY`)로 계정 ID를 넣는다 — RevenueCat이 그것으로 구매를 계정에 잇는다.
 - **설정이 없으면 꺼진다.** `REVENUECAT_SECRET_API_KEY`가 없으면 api와 워커는 뜨고, 설정은 `enabled: false`, 동기화와 웹훅은 503 `BILLING_NOT_CONFIGURED`이고 주기 확인은 돌지 않는다. `REVENUECAT_WEBHOOK_AUTH`가 없으면 웹훅만 503이다 — 확인할 수 없는 요청으로 요금제를 바꾸지 않는다.
 - **외부 호출은 인터페이스 뒤에 있다.** `BillingProvider`(`getEntitlement(userId)`), RevenueCat 구현(`fetch`, SDK 없음, 10초 제한), 테스트용 가짜. 실제 구현은 `server.ts`와 워커의 `main.ts`만 만든다. **실제 RevenueCat·Paddle·스토어 계정으로는 확인하지 못했다** — 계정이 아직 없다. 계정에서 할 일은 [결제 설정 문서](workflow/billing-setup.md)에 있다.
 - **계정을 삭제하면** `subscriptions` 행이 함께 지워진다(cascade). 스토어·Paddle의 구독 자체는 끊기지 않는다 — 사용자가 결제한 곳에서 해지해야 한다. 이 안내는 화면의 몫이고 아직 없다.
@@ -661,11 +661,11 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 | 청크 상한에 닿는 글(20만 자) | 200,068 | 40 | 25,979 | $0.0052 | $5.20 |
 
 - 한국어는 1글자에 약 0.67토큰, 영어는 약 0.21토큰이다. 겹침과 청크마다 붙는 제목 때문에 임베딩하는 글자 수는 본문보다 15~20% 많다.
-- 유료 한도(월 3,000건, 잠정)를 전부 한국어 긴 글로 채우면 월 약 $3.8, 전부 청크 상한에 닿으면 월 약 $15.6이다. 청크 상한(40)이 건당 비용의 천장이다 — 한도와 가격을 정할 때 함께 본다.
+- 유료 한도(월 1,000건)를 전부 한국어 긴 글로 채우면 월 약 $1.3, 전부 청크 상한에 닿으면 월 약 $5.2다. 청크 상한(40)이 건당 비용의 천장이다 — 한도와 가격을 정할 때 함께 본다.
 - bge-m3는 직접 띄우므로 건당 비용이 없고 서버 비용이 든다. 재지 않았다(운영 호스팅 미정).
 - 예시 글은 스크립트에 든 글이다. 실제 저장 콘텐츠의 길이 분포로 잰 값이 아니다.
 
-**요약 1건당 비용 (2026-12-07 측정, D-25).** `gemini-3.5-flash-lite`(100만 토큰당 입력 $0.30, 출력 $2.50, 유료 Standard). 임베딩과 같은 예시 글을 요약 잡과 같은 규칙(입력 상한 8,000자, 1,500자 미만은 핵심 포인트 없음)으로 실제 호출했다. 예시마다 세 번 부른 평균이다(`pnpm --filter @rebomi/worker summary:cost` — CI에서 돌지 않는다).
+**요약 1건당 비용 (2026-12-07 측정).** `gemini-3.5-flash-lite`(100만 토큰당 입력 $0.30, 출력 $2.50, 유료 Standard). 임베딩과 같은 예시 글을 요약 잡과 같은 규칙(입력 상한 8,000자, 1,500자 미만은 핵심 포인트 없음)으로 실제 호출했다. 예시마다 세 번 부른 평균이다(`pnpm --filter @rebomi/worker summary:cost` — CI에서 돌지 않는다).
 
 | 예시 | 본문 글자 수 | 보낸 글자 수 | 핵심 포인트 | 입력 토큰 | 출력 토큰 | 1건 비용 | 1,000건 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -677,14 +677,15 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 
 - 입력 상한(8,000자) 때문에 글 요약의 건당 비용은 한국어 기준 약 $0.0019가 천장이다. 출력은 건당 200토큰 남짓으로 비용의 30% 안팎이다.
 - **요약 + 임베딩, 글 1건:** 짧은 글 약 $0.0004, 영어 글(5천 자) 약 $0.0012, 한국어 긴 글(8천 자) 약 $0.0031, 가장 비싼 글(20만 자 — 요약은 상한에서 잘리고 임베딩은 40청크) 약 $0.0071.
-- **한도를 다 썼을 때의 월 비용 (잠정 한도 기준):**
+- **한도를 다 썼을 때의 월 비용.** 이 표를 보고 유료 한도를 월 3,000건에서 1,000건으로 줄이고 가격을 월 $5.99로 정했다(2026-12-07, billing §7):
 
   | | 전부 짧은 글 | 전부 영어 글 | 전부 한국어 긴 글 | 전부 가장 비싼 글 |
   | --- | --- | --- | --- | --- |
-  | 유료 월 3,000건 | $1.3 | $3.5 | $9.3 | $21.2 |
+  | 유료 월 1,000건 | $0.4 | $1.2 | $3.1 | $7.1 |
+  | (잠정이던 월 3,000건) | $1.3 | $3.5 | $9.3 | $21.2 |
   | 체험 300건 | $0.13 | $0.35 | $0.93 | $2.1 |
 
-- **영상은 따로다.** YouTube 영상 요약은 길이에 비례한다 — 초당 약 38토큰(§5, 2026-12-04 측정)이라 10분에 약 $0.007, 1시간에 약 $0.04, 상한인 3시간에 약 $0.12다. 한도는 건수로만 세므로 영상만 저장하면 글보다 한 자릿수 이상 비싸다. 가격과 한도를 정할 때 영상을 건수로 같이 셀지 따로 볼지 함께 정한다(D-25).
+- **영상은 따로다.** YouTube 영상 요약은 길이에 비례한다 — 초당 약 38토큰(§5, 2026-12-04 측정)이라 10분에 약 $0.007, 1시간에 약 $0.04, 상한인 3시간에 약 $0.12다. 한도는 건수로만 세므로 영상만 저장하면 글보다 한 자릿수 이상 비싸다. 지금은 영상도 1건으로 세고, 출시 뒤 실제 비용 기록을 보고 따로 셀지 다시 정한다(2026-12-07 결정, billing §7).
 - 검색어 임베딩은 검색 한 번에 수십 토큰이라 위 수치에 넣지 않았다.
 - 예시 글로 잰 값이다. 실제 사용자가 한 달에 몇 건을, 어떤 길이로 저장하는지는 아직 모른다 — 출시 뒤 `ai_usage`와 요약 잡의 비용 기록으로 다시 본다.
 
@@ -755,7 +756,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 | 인증 | 직접 구현, Google·Apple 소셜 로그인, 액세스(JWT HS256)+갱신 토큰, `jose`, `@fastify/cookie` (§3) | — | — |
 | 푸시 | **확정: Expo 푸시 서비스** (2026-12-04 결정). 앱은 `expo-notifications`로 Expo 푸시 토큰을 받아 서버에 등록한다(구현됨, #102 — §6 "푸시 기기 등록"). 워커가 Expo의 HTTP API(`POST https://exp.host/--/api/v2/push/send`)를 `fetch`로 불러 보낸다(구현됨, #103 — §6 "재노출 푸시"). 환경 변수 `EXPO_ACCESS_TOKEN`(선택) | — | Expo 푸시 토큰을 받으려면 EAS 프로젝트 ID가 있어야 한다 — 저장소에는 없고 `EXPO_PUBLIC_EAS_PROJECT_ID`(또는 앱 설정의 `extra.eas.projectId`)로 넣는다. Android는 Firebase 설정 파일(`google-services.json`)과 Expo에 올린 FCM 자격 증명이, iOS는 APNs 키가 필요하다. 셋 다 아직 없어 실제 토큰 발급과 수신은 확인하지 못했다. 발송도 실제 Expo로는 보내 보지 않았다 |
 | 이메일 발송 | Resend (2026-12-04 결정). 문의 접수에 구현됨(#54, §8 — REST API를 `fetch`로, `packages/mail`). 재노출 이메일도 같은 서비스로 보낸다(#104, §6 "재노출 이메일" — 워커). 발송기는 `packages/mail`에 있다. 환경 변수 `RESEND_API_KEY`·`MAIL_FROM`·`INQUIRY_MAIL_TO`(문의), `MAIL_UNSUBSCRIBE_SECRET`·`WEB_BASE_URL`·`API_BASE_URL`(재노출 메일) | — | 도메인 인증과 키가 필요하다. 실제 키로 보내는 것은 아직 확인하지 않았다 |
-| 결제 | 웹은 Paddle, 앱은 App Store·Google Play 결제, 권한은 RevenueCat 한곳에 모은다(2026-12-07 사용자 결정 — Issue #99의 업체 비교). **서버·웹·모바일이 구현됨**(#99, §7 "구독 상태"): 서버는 RevenueCat만 본다 — REST API v1을 `fetch`로 읽고(`packages/billing`) 웹훅을 받는다. 웹은 Paddle.js의 오버레이 결제 화면을 공식 래퍼 `@paddle/paddle-js`(1.6.6)로 연다(`apps/web/src/billing`). 환경 변수 `REVENUECAT_SECRET_API_KEY`·`REVENUECAT_WEBHOOK_AUTH`·`REVENUECAT_ENTITLEMENT_ID`·`BILLING_ALLOW_SANDBOX`, 공개 설정 `BILLING_MONTHLY_PRICE_LABEL`·`PADDLE_ENVIRONMENT`·`PADDLE_CLIENT_TOKEN`·`PADDLE_PRICE_ID`·`REVENUECAT_IOS_SDK_KEY`·`REVENUECAT_ANDROID_SDK_KEY` | 모바일의 앱 내 결제는 RevenueCat SDK `react-native-purchases` 11로 구현됐다(§3 "모바일의 요금제와 앱 내 결제"). 12가 아니라 11이다 — 12는 iOS 의존성을 Swift Package Manager로만 넣는데 `expo-router`가 아직 SPM을 지원하지 않는다(RevenueCat 문서: iOS 빌드가 CocoaPods면 SDK 11). 가격은 정해지지 않았다(D-25) | Paddle·RevenueCat·스토어 계정이 없어 실제 결제로는 확인하지 못했다. 계정에서 할 일은 [결제 설정 문서](workflow/billing-setup.md) |
+| 결제 | 웹은 Paddle, 앱은 App Store·Google Play 결제, 권한은 RevenueCat 한곳에 모은다(2026-12-07 사용자 결정 — Issue #99의 업체 비교). **서버·웹·모바일이 구현됨**(#99, §7 "구독 상태"): 서버는 RevenueCat만 본다 — REST API v1을 `fetch`로 읽고(`packages/billing`) 웹훅을 받는다. 웹은 Paddle.js의 오버레이 결제 화면을 공식 래퍼 `@paddle/paddle-js`(1.6.6)로 연다(`apps/web/src/billing`). 환경 변수 `REVENUECAT_SECRET_API_KEY`·`REVENUECAT_WEBHOOK_AUTH`·`REVENUECAT_ENTITLEMENT_ID`·`BILLING_ALLOW_SANDBOX`, 공개 설정 `BILLING_MONTHLY_PRICE_LABEL`·`PADDLE_ENVIRONMENT`·`PADDLE_CLIENT_TOKEN`·`PADDLE_PRICE_ID`·`REVENUECAT_IOS_SDK_KEY`·`REVENUECAT_ANDROID_SDK_KEY` | 모바일의 앱 내 결제는 RevenueCat SDK `react-native-purchases` 11로 구현됐다(§3 "모바일의 요금제와 앱 내 결제"). 12가 아니라 11이다 — 12는 iOS 의존성을 Swift Package Manager로만 넣는데 `expo-router`가 아직 SPM을 지원하지 않는다(RevenueCat 문서: iOS 빌드가 CocoaPods면 SDK 11). 가격은 월 $5.99다(2026-12-07 결정, billing §7) | Paddle·RevenueCat·스토어 계정이 없어 실제 결제로는 확인하지 못했다. 계정에서 할 일은 [결제 설정 문서](workflow/billing-setup.md) |
 | API·워커 배포 | — | Railway로 시작한다(2026-12-04 결정). 비용을 보고 AWS로 옮길 수 있다 | #61 |
 | 테스트 | Vitest (실제 Postgres) | E2E 도구 미정 | 첫 사용자 흐름 연결 검증 시 |
 

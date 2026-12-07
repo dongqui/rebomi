@@ -245,7 +245,7 @@ describe('POST /billing/sync', () => {
     const status = planStatusSchema.parse(response.json())
     expect(status.plan).toBe('paid')
     expect(status.trial).toBeNull()
-    expect(status.ai).toEqual({ used: 0, limit: 3000, resetsAt: '2027-01-01T00:00:00.000Z' })
+    expect(status.ai).toEqual({ used: 0, limit: 1000, resetsAt: '2027-01-01T00:00:00.000Z' })
     expect(status.subscription).toEqual({
       store: 'paddle',
       status: 'active',

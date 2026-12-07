@@ -1,5 +1,5 @@
 /*
- * Gemini 요약의 콘텐츠 1건당 토큰과 비용을 잰다 (architecture.md §7, product.md D-25).
+ * Gemini 요약의 콘텐츠 1건당 토큰과 비용을 잰다 (architecture.md §7).
  *
  * 실제 API를 부른다 — CI에서 돌지 않고 손으로 한 번 돌린다:
  *

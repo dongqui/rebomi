@@ -144,7 +144,7 @@ Supabase의 연결 방식은 셋이고, **API·워커·마이그레이션은 트
 | `REVENUECAT_ENTITLEMENT_ID` | 선택 | 선택 | 아니오 | 기본 `paid` | **api = worker**. RevenueCat에 만든 권한의 식별자와 같아야 한다 |
 | `REVENUECAT_WEBHOOK_AUTH` | 선택(32자 이상) | — | 예 | 웹훅이 503 — 갱신·해지·만료가 워커의 1시간 주기 확인으로만 반영된다 | RevenueCat 웹훅 설정의 Authorization 헤더 값과 같아야 한다 |
 | `BILLING_ALLOW_SANDBOX` | `false` | `false` | 아니오 | 기본 `false` — 테스트 결제로는 유료가 되지 않는다 | **api = worker**. 운영에서 `true`면 테스트 결제로 유료가 된다 |
-| `BILLING_MONTHLY_PRICE_LABEL` | 선택 | — | 아니오 | 가격 표시가 비어 간다 | 가격을 정한 뒤 넣는다(D-25). Paddle·스토어에 등록한 가격과 같은 글자여야 한다 |
+| `BILLING_MONTHLY_PRICE_LABEL` | 선택 | — | 아니오 | 가격 표시가 비어 간다 | 가격은 월 $5.99다(billing §7). Paddle·스토어에 등록한 가격과 같은 글자여야 한다 |
 | `PADDLE_ENVIRONMENT`, `PADDLE_CLIENT_TOKEN`, `PADDLE_PRICE_ID` | 선택 | — | 아니오(공개 값) | 셋 중 하나라도 없으면 웹 결제를 열지 않는다 | 셋이 같은 Paddle 계정(sandbox 또는 production)의 값이어야 한다 |
 | `REVENUECAT_IOS_SDK_KEY`, `REVENUECAT_ANDROID_SDK_KEY` | 선택 | — | 아니오(공개 값) | 그 플랫폼의 앱 내 결제를 열지 않는다 | RevenueCat의 앱별 공개 SDK 키 |
 | `RAILWAY_DOCKERFILE_PATH` | 필수 | 필수 | 아니오 | Railway가 Dockerfile을 찾지 못한다 | [§3](#3-railway-사용자) |
