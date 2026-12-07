@@ -310,6 +310,10 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
                 // 저장한 쪽이 보낸 글이다 — 사용자 간 재사용의 대상이 아니다 (summary.md §5).
                 set: { text, origin: 'client', extractedAt: sql`now()` },
               })
+            // 글이 바뀌었으니 처리 잡을 다시 넣는다. 워커는 이미 처리된 콘텐츠면 요약이
+            // "생성 중"일 때 요약 잡으로 넘긴다. 넣지 않으면 "생성 중"으로 되돌린 요약을
+            // 만들 잡이 어디에도 없다. 같은 트랜잭션이라 잡을 넣지 못하면 글도 남지 않는다.
+            await jobs.enqueueContentProcess(tx, { contentId: upgraded.id })
           }
         }
 

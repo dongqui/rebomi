@@ -834,7 +834,8 @@ describe('POST /contents', () => {
         expect(content.extractionLevel).toBe('partial')
         expect(await bodyOf(content.id)).toBe(SHARED)
         expect(await contentCount(user.id)).toBe(1)
-        expect(await queuedJobsFor(content.id)).toHaveLength(1)
+        // 처음 저장의 잡과, 글이 생겨 다시 넣은 잡.
+        expect(await queuedJobsFor(content.id)).toHaveLength(2)
       })
 
       it('기존이 partial이면 공유 텍스트로는 아무것도 바꾸지 않는다', async () => {
@@ -922,7 +923,8 @@ describe('POST /contents', () => {
       })
       expect(await bodyOf(content.id)).toBe(BODY)
       expect(await contentCount(user.id)).toBe(1)
-      expect(await queuedJobsFor(content.id)).toHaveLength(1)
+      // 처음 저장의 잡과, 본문이 생겨 다시 넣은 잡.
+      expect(await queuedJobsFor(content.id)).toHaveLength(2)
     })
 
     it('본문을 넣을 때 비어 있는 제목·설명·이미지만 채운다', async () => {
@@ -999,6 +1001,29 @@ describe('POST /contents', () => {
         summaryStatus: 'pending',
         metadataStatus: 'done',
       })
+      // 잡이 없으면 "생성 중"인 채로 요약이 만들어지지 않는다 (Issue #185).
+      expect(await queuedJobsFor(content.id)).toEqual([{ state: 'created' }])
+    })
+
+    it('잡을 넣지 못하면 본문도 받지 않고 요약 상태도 그대로다', async () => {
+      const user = await newUser()
+      const id = await insertContent(user.id, 'upgrade-rollback', {
+        metadataStatus: 'done',
+        summaryStatus: 'no_content',
+      })
+      const app = newApp({
+        enqueueContentProcess: () => Promise.reject(new Error('queue down')),
+        enqueueImportProcess: () => Promise.resolve(),
+      })
+
+      const response = await again(app, user.token, 'upgrade-rollback', { body: BODY })
+
+      expect(response.statusCode).toBe(500)
+      expect(await rowOf(id)).toMatchObject({
+        extractionLevel: 'metadata_only',
+        summaryStatus: 'no_content',
+      })
+      expect(await bodyOf(id)).toBeNull()
     })
 
     it('본문이 생기면 임베딩 상태가 대기로 돌아가고, 본문을 받지 않으면 그대로다', async () => {

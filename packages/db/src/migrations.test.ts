@@ -97,6 +97,63 @@ describe('마이그레이션 적용', () => {
     })
   }, 60_000)
 
+  it('글이 있는데 요약이 생성 중에 멈춰 있던 콘텐츠는 한도 초과로 대기가 된다 (Issue #185)', async () => {
+    await withScratchDatabase(async (pool) => {
+      await migrate(drizzle(pool), { migrationsFolder: migrationsUpTo('0030_subscriptions') })
+      const user = await pool.query<{ id: string }>(
+        `insert into users (email) values ('stuck@example.com') returning id`,
+      )
+      const insert = async (
+        path: string,
+        values: { metadata: string; level: string; savedAgo: string; summary?: string },
+      ) => {
+        await pool.query(
+          `insert into contents (user_id, url, normalized_url, domain, source, resurfacing_included,
+             metadata_status, extraction_level, summary_status, saved_at)
+           values ($1, $2, $2, 'example.com', 'web', true, $3, $4, $5, now() - $6::interval)`,
+          [
+            user.rows[0]!.id,
+            `https://example.com/${path}`,
+            values.metadata,
+            values.level,
+            values.summary ?? 'pending',
+            values.savedAgo,
+          ],
+        )
+      }
+      await insert('resaved', { metadata: 'done', level: 'full', savedAgo: '3 days' })
+      await insert('shared', { metadata: 'failed', level: 'partial', savedAgo: '3 days' })
+      // 아래는 건드리지 않는다: 방금 저장, 아직 처리 중, 글이 없음, 이미 요약됨.
+      await insert('fresh', { metadata: 'done', level: 'full', savedAgo: '1 hour' })
+      await insert('processing', { metadata: 'pending', level: 'full', savedAgo: '3 days' })
+      await insert('video', { metadata: 'done', level: 'metadata_only', savedAgo: '3 days' })
+      await insert('summarized', {
+        metadata: 'done',
+        level: 'full',
+        savedAgo: '3 days',
+        summary: 'done',
+      })
+
+      await migrate(drizzle(pool), { migrationsFolder })
+
+      const rows = await pool.query<{ url: string; summary_status: string }>(
+        `select url, summary_status from contents order by url`,
+      )
+      expect(
+        Object.fromEntries(
+          rows.rows.map((row) => [row.url.replace('https://example.com/', ''), row.summary_status]),
+        ),
+      ).toEqual({
+        fresh: 'pending',
+        processing: 'pending',
+        resaved: 'limit_waiting',
+        shared: 'limit_waiting',
+        summarized: 'done',
+        video: 'pending',
+      })
+    })
+  }, 60_000)
+
   it('휴지통 컬럼까지 있는 기존 DB에 적용하면 이미 있던 콘텐츠와 본문이 검색 인덱스에 들어간다', async () => {
     await withScratchDatabase(async (pool) => {
       await migrate(drizzle(pool), { migrationsFolder: migrationsUpTo('0006_content_trash') })

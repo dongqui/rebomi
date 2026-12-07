@@ -57,8 +57,10 @@ export type ContentProcessHandler = (
  * 페이지가 사라졌으면(404·410·도메인 없음) 링크 생존 확인을 시작한다 — 하루 뒤부터 세 번
  * 다시 확인하는 것은 `link-check` 잡이 한다 (import.md IMP-5).
  *
- * 처리가 끝났을 때 글(본문·공유 텍스트)이 있으면 요약 잡을 넣는다. 처리는 끝났는데 요약
- * 잡을 넣지 못한 경우(다시 온 잡)에도 넣는다 — 요약 잡은 이미 끝난 요약을 건너뛴다.
+ * 처리가 끝났을 때 글(본문·공유 텍스트)이 있으면 요약 잡을 넣는다. 페이지를 가져오지 못해도
+ * 공유 텍스트가 있으면 넣는다. 처리는 끝났는데 요약 잡을 넣지 못한 경우(다시 온 잡)와, 다시
+ * 저장하며 본문이 생겨 api가 잡을 다시 넣은 경우에도 넣는다 — 요약 잡은 이미 끝난 요약을
+ * 건너뛴다.
  *
  * 처리가 어떻게 끝났든(본문이 없거나 가져오지 못했어도) 임베딩 잡을 넣는다 — 본문이 없으면
  * 제목·설명으로 임베딩한다. 요약을 기다리지 않는다. 무엇을 임베딩할지, 할지 말지(요금제,
@@ -216,9 +218,8 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
         content &&
         content.metadataStatus !== 'pending' &&
         content.summaryStatus === 'pending' &&
-        (video
-          ? true
-          : content.metadataStatus === 'done' && content.extractionLevel !== 'metadata_only')
+        // 글이 있으면 메타데이터 수집이 실패했어도 요약한다 — 저장한 쪽이 보낸 글이다.
+        (video || content.extractionLevel !== 'metadata_only')
       ) {
         await enqueueSummary(contentId)
       }
@@ -269,7 +270,8 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
       const summarize = video && !gone
       await markFailed(contentId, summarize)
       if (gone) await startLinkWatch(contentId)
-      if (summarize) await enqueueSummary(contentId)
+      // 공유 텍스트가 있으면 페이지를 가져오지 못해도 그 글로 요약한다.
+      if (summarize || keepText) await enqueueSummary(contentId)
       // 페이지를 가져오지 못해도 저장한 쪽이 보낸 제목·설명·공유 텍스트가 있을 수 있다.
       await enqueueEmbedding(contentId)
       log('worker: content-process failed', context)

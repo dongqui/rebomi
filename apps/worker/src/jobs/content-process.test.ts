@@ -81,8 +81,12 @@ afterAll(async () => {
 /** 재시도를 기다리지 않게 간격을 없앤다. 횟수는 운영과 같다. */
 const FAST_RETRY = { retryLimit: 3, retryDelay: 0, retryBackoff: false }
 
+/** 요약 잡으로 넘긴 콘텐츠. `start()` 가 비운다. */
+let summaryRequests: string[] = []
+
 async function start(): Promise<Worker> {
   const log = (message: string, context?: unknown) => void logs.push({ message, context })
+  summaryRequests = []
   worker = await startWorker({
     connectionString: connectionString!,
     queue: `noop-test-${randomUUID()}`,
@@ -94,6 +98,10 @@ async function start(): Promise<Worker> {
         db,
         // 픽스처 서버가 루프백에 있어 그 주소만 허용한다. 다른 내부 주소는 그대로 막힌다.
         fetchPage: (url) => fetchPage(url, { allowedAddresses: [FIXTURE_ADDRESS] }),
+        enqueueSummary: (contentId) => {
+          summaryRequests.push(contentId)
+          return Promise.resolve()
+        },
         log,
       }),
     },
@@ -299,6 +307,32 @@ describe('content-process 잡', () => {
     expect(await contentOf(id)).toMatchObject({ title: '이전 결과', metadataStatus: 'done' })
   })
 
+  it('이미 처리가 끝났고 글이 있는데 요약이 생성 중이면 요약 잡으로 넘긴다 — 수집이 실패였어도', async () => {
+    // 다시 저장하며 본문이 생기면 api가 잡을 다시 넣는다 (Issue #185). 처음 저장 때 페이지를
+    // 가져오지 못했던 콘텐츠도 저장한 쪽이 보낸 본문으로 요약한다.
+    await start()
+    const done = await saveContent(server.url('/resaved-done'), {
+      metadataStatus: 'done',
+      extractionLevel: 'full',
+    })
+    const failed = await saveContent(server.url('/resaved-failed'), {
+      metadataStatus: 'failed',
+      extractionLevel: 'full',
+    })
+    // 글이 없으면 넘기지 않는다.
+    const noText = await saveContent(server.url('/resaved-no-text'), { metadataStatus: 'failed' })
+
+    for (const id of [done, failed, noText]) {
+      await worker!.sendContentProcess({ contentId: id }, FAST_RETRY)
+    }
+    await waitFor(() =>
+      Promise.resolve(logs.filter((entry) => entry.message.includes('skipped')).length === 3),
+    )
+
+    expect([...summaryRequests].sort()).toEqual([done, failed].sort())
+    expect(server.hits('/resaved-done')).toBe(0)
+  })
+
   it('처리 전에 지워진 콘텐츠의 잡은 조용히 끝난다', async () => {
     await start()
 
@@ -449,5 +483,7 @@ describe('공유 텍스트와 함께 저장한 콘텐츠 — 추출 수준 "일�
       summaryStatus: 'pending',
     })
     expect(await bodyOf(id)).toBe(SHARED)
+    // 요약 잡을 넣지 않으면 "생성 중"에 멈춘다 (Issue #185).
+    expect(summaryRequests).toEqual([id])
   })
 })
