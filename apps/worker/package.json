@@ -16,7 +16,8 @@
     "test": "vitest run",
     "dev": "tsx watch src/main.ts",
     "start": "node dist/main.js",
-    "embedding:cost": "node --env-file=../../.env --import tsx src/scripts/embedding-cost.ts"
+    "embedding:cost": "node --env-file=../../.env --import tsx src/scripts/embedding-cost.ts",
+    "summary:cost": "node --env-file=../../.env --import tsx src/scripts/summary-cost.ts"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
