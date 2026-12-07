@@ -9,7 +9,7 @@ export const TRIAL_DAYS = 14
  * AI 처리(요약·임베딩) 한도. 체험은 기간 전체, 유료는 한 달이다. 무료는 AI 처리를 하지 않는다.
  * 수치는 잠정이다 — 건당 비용을 측정한 뒤 정한다 (billing.md §2).
  */
-export const AI_LIMITS = { trial: 300, paid: 3000 } as const
+export const AI_LIMITS = { trial: 300, paid: 1000 } as const
 
 /** 체험 기간의 AI 처리 수를 세는 집계 기간의 이름. 유료는 `YYYY-MM` 이다. */
 export const TRIAL_USAGE_PERIOD = 'trial'

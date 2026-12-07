@@ -638,7 +638,7 @@ const ko: AppCopy = {
     unlimited: '제한 없음',
     yes: '가능',
     no: '없음',
-    // 디자인은 수를 적어 두었다(월 3,000개, 300개). 한도는 잠정이라 서버가 준 수만 보인다.
+    // 디자인은 수를 적어 두었다(월 3,000개, 300개). 한도는 바뀔 수 있어 서버가 준 수만 보인다.
     paidAi: (limit) => (limit === null ? '월 한도까지' : `월 ${formatCount(limit)}개`),
     trialNote: (limit) =>
       limit === null
