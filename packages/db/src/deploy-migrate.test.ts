@@ -136,6 +136,9 @@ describe('운영 DB 마이그레이션', () => {
       const role = `rebomi_owner_${crypto.randomUUID().replaceAll('-', '')}`
       await pool.query(`create role "${role}" login password 'owner' createdb`)
       try {
+        // 슈퍼유저가 아닌 역할(Supabase의 `postgres`)은 자기가 만든 역할이라도 그 역할의
+        // 구성원이어야 소유자를 넘길 수 있다. 슈퍼유저에게는 아무 일도 아니다.
+        await pool.query(`grant "${role}" to current_user`)
         const database = new URL(url).pathname.slice(1)
         await pool.query(`alter database "${database}" owner to "${role}"`)
         await pool.query(`grant all on schema public to "${role}"`)
