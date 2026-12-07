@@ -171,6 +171,23 @@ describe('마이그레이션 적용', () => {
         'Building a search engine with Postgres',
       ])
 
+      // 다른 연결이 마이그레이션보다 먼저 시작한 트랜잭션을 잠깐 열어 둔다 — 함께 도는 다른
+      // 테스트가 하는 일이다. 이 동안에는 새 인덱스가 실행 계획에 나오지 않는다.
+      const bystander = await pool.connect()
+      await bystander.query('begin')
+      await bystander.query('select txid_current()')
+      const released = new Promise<void>((resolve) => {
+        setTimeout(() => {
+          void bystander
+            .query('rollback')
+            .catch(() => {})
+            .then(() => {
+              bystander.release()
+              resolve()
+            })
+        }, 3_000)
+      })
+
       await migrate(drizzle(pool), { migrationsFolder })
 
       const indexes = await pool.query<{ indexname: string }>(
@@ -191,16 +208,28 @@ describe('마이그레이션 적용', () => {
         const byBody = await client.query(
           `select content_id from content_bodies where text &@ 'engin'`,
         )
-        const plan = await client.query<{ 'QUERY PLAN': string }>(
-          `explain select id from contents where array[title, description, url, domain, note, summary, (summary_points)::text] &@ '엔진'`,
-        )
         expect(byTitle.rows).toEqual([{ id: content.rows[0]!.id }])
         expect(byBody.rows).toEqual([{ content_id: content.rows[0]!.id }])
-        expect(plan.rows.map((row) => row['QUERY PLAN']).join('\n')).toContain(
-          'contents_search_idx',
-        )
+
+        // 이미 행이 있는 테이블에 만든 인덱스는(`pg_index.indcheckxmin`) 만들기 전에 시작한
+        // 트랜잭션이 클러스터 어딘가에 남아 있는 동안 플래너가 쓰지 않는다. 같은 클러스터에서
+        // 함께 도는 다른 테스트의 트랜잭션이 그런 것이라, 끝날 때까지 다시 본다.
+        const planOf = async () => {
+          const plan = await client.query<{ 'QUERY PLAN': string }>(
+            `explain select id from contents where array[title, description, url, domain, note, summary, (summary_points)::text] &@ '엔진'`,
+          )
+          return plan.rows.map((row) => row['QUERY PLAN']).join('\n')
+        }
+        const deadline = Date.now() + 30_000
+        let plan = await planOf()
+        while (!plan.includes('contents_search_idx') && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 200))
+          plan = await planOf()
+        }
+        expect(plan).toContain('contents_search_idx')
       } finally {
         client.release()
+        await released
       }
     })
   }, 60_000)
