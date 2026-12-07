@@ -218,6 +218,13 @@
       "when": 1796601733155,
       "tag": "0030_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796619830386,
+      "tag": "0031_requeue_stuck_summaries",
+      "breakpoints": true
     }
   ]
 }
