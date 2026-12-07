@@ -49,6 +49,9 @@ export const IMPORT_PATH = '/app/import'
 /** 재노출 설정의 주소. 마이페이지와 홈에서 들어온다 (resurfacing.md RES-6). */
 export const RESURFACING_SETTINGS_PATH = '/app/resurfacing'
 
+/** 요금제와 웹 결제의 주소. 마이페이지와 가져오기의 유료 안내에서 들어온다 (billing.md BILL-4). */
+export const PLAN_PATH = '/app/plan'
+
 const NavIcon = ({ d }: { d: string }) => (
   <svg
     width="22"
@@ -82,11 +85,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const { openSaveLink } = useLibraryContext()
 
-  // 문의 폼, 북마크 가져오기, 재노출 설정은 마이페이지에서 들어가는 화면이라 같은 자리가 켜진다.
+  // 문의 폼, 북마크 가져오기, 요금제, 재노출 설정은 마이페이지에서 들어가는 화면이라 같은 자리가 켜진다.
   const onAccount =
     pathname === ACCOUNT_PATH ||
     pathname === CONTACT_PATH ||
     pathname === IMPORT_PATH ||
+    pathname === PLAN_PATH ||
     pathname === RESURFACING_SETTINGS_PATH
 
   const home = { href: '/app', label: copy.nav.home, icon: HOME_ICON }

@@ -1,4 +1,4 @@
-import type { Account } from '@rebomi/api-contract'
+import type { Account, PlanStatus } from '@rebomi/api-contract'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,6 +58,8 @@ type Options = {
   signedOut?: boolean
   /** `GET /me` 를 바꿔치기한다. */
   me?: (request: FakeRequest) => FakeResponse
+  /** `GET /me/plan` 의 답. 없으면 받지 못한 것(500)이다. */
+  planStatus?: PlanStatus
   /** `PUT /me/name` 을 바꿔치기한다. */
   rename?: (request: FakeRequest) => FakeResponse
   /** `GET /me/export` 를 바꿔치기한다. */
@@ -93,6 +95,11 @@ function server(initial: Account, options: Options = {}) {
     if (request.path === '/auth/logout') return { status: 204 }
     if (request.path === '/me' && request.method === 'GET') {
       return options.me ? options.me(request) : { status: 200, body: stored }
+    }
+    if (request.path === '/me/plan' && request.method === 'GET') {
+      return options.planStatus
+        ? { status: 200, body: options.planStatus }
+        : { status: 500, body: errorBody('INTERNAL') }
     }
     if (request.path === '/me/delete' && request.method === 'POST') {
       if (options.deleted) return options.deleted(request)
@@ -174,6 +181,95 @@ describe('마이페이지', () => {
     server(account({ plan })).open()
 
     expect(await screen.findByText(label)).toBeDefined()
+  })
+
+  describe('구독 카드 (billing BILL-4, #99)', () => {
+    const paidStatus = (
+      subscription: Partial<NonNullable<PlanStatus['subscription']>> = {},
+    ): PlanStatus => ({
+      plan: 'paid',
+      trial: null,
+      ai: { used: 10, limit: 3000, resetsAt: '2027-01-01T00:00:00.000Z' },
+      subscription: {
+        store: 'paddle',
+        status: 'active',
+        // 어느 시간대에서 돌려도 12월 24일이다.
+        expiresAt: '2026-12-24T03:00:00.000Z',
+        willRenew: true,
+        billingIssue: false,
+        managementUrl: null,
+        ...subscription,
+      },
+    })
+    const planLink = (name: string) => screen.findByRole('link', { name })
+    const line = async () => (await screen.findByTestId('account-plan-line')).textContent
+
+    it('무료: 무료 플랜이라고 알리고 "플랜 보기"가 요금제 화면으로 간다', async () => {
+      server(account({ plan: 'free' }), {
+        planStatus: { plan: 'free', trial: null, ai: null, subscription: null },
+      }).open()
+
+      expect(await line()).toBe('무료 플랜을 쓰고 있어요.')
+      expect(screen.getByTestId('account-plan').textContent).toBe('무료')
+      expect((await planLink('플랜 보기')).getAttribute('href')).toBe('/app/plan')
+    })
+
+    it('체험: 남은 날을 보인다', async () => {
+      server(account({ plan: 'trial' }), {
+        planStatus: {
+          plan: 'trial',
+          trial: { endsAt: '2026-12-16T03:00:00.000Z', daysLeft: 9 },
+          ai: { used: 1, limit: 300, resetsAt: null },
+          subscription: null,
+        },
+      }).open()
+
+      expect(await line()).toBe('체험이 9일 남았어요.')
+      expect((await planLink('플랜 보기')).getAttribute('href')).toBe('/app/plan')
+    })
+
+    it('유료: 갱신일을 보이고 "구독 관리"가 요금제 화면으로 간다', async () => {
+      server(account({ plan: 'paid' }), { planStatus: paidStatus() }).open()
+
+      expect(await line()).toBe('2026년 12월 24일에 갱신돼요.')
+      expect(screen.getByTestId('account-plan').textContent).toBe('유료')
+      expect((await planLink('구독 관리')).getAttribute('href')).toBe('/app/plan')
+      expect(screen.queryByRole('link', { name: '플랜 보기' })).toBeNull()
+    })
+
+    it('유료 · 해지 예약: 끝나는 날을 보인다', async () => {
+      server(account({ plan: 'paid' }), { planStatus: paidStatus({ willRenew: false }) }).open()
+
+      expect(await line()).toBe('2026년 12월 24일에 끝나요. 더 결제되지 않아요.')
+    })
+
+    it('유료 · 결제 문제: 결제 수단을 확인하라고 알린다', async () => {
+      server(account({ plan: 'paid' }), { planStatus: paidStatus({ billingIssue: true }) }).open()
+
+      expect(await line()).toBe('결제에 문제가 있어요. 결제 수단을 확인해 주세요.')
+    })
+
+    it('방금 유료가 돼 `GET /me` 보다 요금제 상태가 새로우면 그쪽을 따른다', async () => {
+      server(account({ plan: 'trial' }), { planStatus: paidStatus() }).open()
+
+      await line()
+      expect(screen.getByTestId('account-plan').textContent).toBe('유료')
+    })
+
+    it('요금제 상태를 받지 못해도 요금제 이름과 요금제 화면으로 가는 링크는 있다', async () => {
+      server(account({ plan: 'trial' })).open()
+
+      expect((await screen.findByTestId('account-plan')).textContent).toBe('체험')
+      expect((await planLink('플랜 보기')).getAttribute('href')).toBe('/app/plan')
+      expect(screen.queryByTestId('account-plan-line')).toBeNull()
+    })
+
+    it('영어로도 보인다', async () => {
+      server(account({ plan: 'paid' }), { planStatus: paidStatus(), locale: 'en' }).open()
+
+      expect(await line()).toBe('Renews on Dec 24, 2026.')
+      expect((await planLink('Manage subscription')).getAttribute('href')).toBe('/app/plan')
+    })
   })
 
   it('로그인하지 않았으면 화면을 보이지 않고 로그인 화면으로 보낸다', async () => {
@@ -440,7 +536,7 @@ describe('마이페이지', () => {
     server(account()).open()
     await shownName()
 
-    for (const name of [/도움말/, /이용약관/, /플랜 보기/, /구독 관리/]) {
+    for (const name of [/도움말/, /이용약관/, /구독 계속하기/, /Rebomi Plus/]) {
       expect(screen.queryByText(name)).toBeNull()
     }
   })

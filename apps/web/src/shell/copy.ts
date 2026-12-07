@@ -1,4 +1,9 @@
-import type { ExtractionLevel, PlanName, ResurfacingFrequency } from '@rebomi/api-contract'
+import type {
+  ExtractionLevel,
+  PlanName,
+  ResurfacingFrequency,
+  SubscriptionStore,
+} from '@rebomi/api-contract'
 import type { Locale } from '@/lib/locale'
 import type { Theme } from '@/theme/theme'
 
@@ -23,6 +28,16 @@ export type AppCopy = {
     subTitle: string
     /** 요금제 이름 (mypage.md MY-5). */
     plans: Record<PlanName, string>
+    /** 구독 카드의 설명 줄과 요금제 화면으로 가는 링크 (디자인 RebomiAccount, billing.md BILL-4). */
+    planLines: {
+      free: string
+      trial: (daysLeft: number) => string
+      renews: (date: Date) => string
+      ends: (date: Date) => string
+      billingIssue: string
+    }
+    seePlans: string
+    manageSub: string
     /** 재노출 묶음과 그 안의 재노출 설정 줄 (resurfacing.md RES-6). */
     resurfacing: string
     resurfacingSettings: string
@@ -131,6 +146,68 @@ export type AppCopy = {
     /** 유료 기능 안내 (billing.md BILL-2). */
     payTitle: string
     payDesc: string
+    seePlans: string
+  }
+  /** 요금제 (디자인 RebomiPlan, billing.md BILL-4·§6). */
+  plan: {
+    title: string
+    back: string
+    sub: string
+    loadFailed: string
+    nowTitle: string
+    /** 쓴 수의 이름. 유료는 이번 달, 체험은 기간 전체다. */
+    usage: string
+    usageTrial: string
+    usageText: (used: number, limit: number) => string
+    trialSide: (daysLeft: number) => string
+    renewsSide: (date: Date) => string
+    endsSide: (date: Date) => string
+    lines: Record<PlanName, string>
+    over: string
+    overTrial: string
+    ending: (date: Date) => string
+    billingIssue: string
+    /** 구독을 결제한 곳. `other` 는 결제한 곳을 모르는 구독이다. */
+    paidVia: Record<SubscriptionStore, string>
+    /** 결제한 곳에서만 관리할 수 있다는 안내. */
+    manageHint: Record<SubscriptionStore, string>
+    manage: string
+    manageStore: Record<'app_store' | 'play_store', string>
+    manageUnavailable: string
+    contact: string
+    buyTitle: string
+    buyDesc: string
+    subscribe: string
+    noteWeb: string
+    /** 웹 결제가 꺼져 있을 때. */
+    notReady: string
+    configFailed: string
+    opening: string
+    openFailed: string
+    payFailed: string
+    confirming: string
+    /** 결제는 끝났고 요금제에는 아직 반영되지 않았다. */
+    pending: string
+    recheck: string
+    rechecking: string
+    stillPending: string
+    started: string
+    cmpTitle: string
+    free: string
+    paid: string
+    rows: {
+      saving: string
+      keyword: string
+      resurfacing: string
+      ai: string
+      importing: string
+    }
+    unlimited: string
+    yes: string
+    no: string
+    /** 유료의 AI 한도. 서버가 알려 준 수가 없으면 수 없이 쓴다. */
+    paidAi: (limit: number | null) => string
+    trialNote: (limit: number | null) => string
   }
   home: {
     recent: string
@@ -339,6 +416,13 @@ export type AppCopy = {
 /** 천 단위 쉼표. 두 언어가 같은 표기를 쓴다 (`2,000`). */
 const formatCount = (value: number) => value.toLocaleString('en-US')
 
+/** 날짜는 이 브라우저의 시간대로 보인다. */
+const koDay = (date: Date) => `${date.getMonth() + 1}월 ${date.getDate()}일`
+const koFullDay = (date: Date) => `${date.getFullYear()}년 ${koDay(date)}`
+const enDay = (date: Date) => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+const enFullDay = (date: Date) =>
+  date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+
 const ko: AppCopy = {
   nav: { label: '주요 메뉴', home: '홈', search: '검색', library: '보관함', account: '마이페이지' },
   saveLink: '링크 저장',
@@ -357,6 +441,16 @@ const ko: AppCopy = {
     subTitle: '구독',
     // 디자인에는 '무료'만 있다. 나머지는 mypage.md MY-5의 이름이다.
     plans: { free: '무료', trial: '체험', paid: '유료' },
+    planLines: {
+      free: '무료 플랜을 쓰고 있어요.',
+      // 디자인에 없는 상태다(체험, 결제 문제).
+      trial: (daysLeft) => `체험이 ${daysLeft}일 남았어요.`,
+      renews: (date) => `${koFullDay(date)}에 갱신돼요.`,
+      ends: (date) => `${koFullDay(date)}에 끝나요. 더 결제되지 않아요.`,
+      billingIssue: '결제에 문제가 있어요. 결제 수단을 확인해 주세요.',
+    },
+    seePlans: '플랜 보기',
+    manageSub: '구독 관리',
     // 디자인(RebomiAccount)에 없는 묶음이다. 재노출 설정(RebomiSettings)으로 들어가는 줄이다.
     resurfacing: '재노출',
     resurfacingSettings: '재노출 설정',
@@ -470,6 +564,86 @@ const ko: AppCopy = {
     again: '다른 파일 가져오기',
     payTitle: '북마크 가져오기는 유료 기능이에요',
     payDesc: '구독하면 Chrome 북마크를 개수 제한 없이 가져올 수 있어요.',
+    seePlans: '플랜 보기',
+  },
+  plan: {
+    title: '요금제',
+    back: '마이페이지로',
+    sub: '저장과 다시 보여주기는 누구나 무료예요. 구독하면 AI 요약과 의미 검색, 북마크 가져오기를 쓸 수 있어요.',
+    // 디자인에 없는 문구다.
+    loadFailed: '요금제를 불러오지 못했어요. 다시 시도해 주세요.',
+    nowTitle: '지금 요금제',
+    usage: '이번 달 AI 요약',
+    usageTrial: '체험 기간 AI 요약',
+    usageText: (used, limit) => `${formatCount(used)} / ${formatCount(limit)}`,
+    trialSide: (daysLeft) => `${daysLeft}일 남음`,
+    renewsSide: (date) => `${koDay(date)}에 갱신`,
+    endsSide: (date) => `${koDay(date)}에 끝남`,
+    lines: {
+      free: '새로 저장한 것에는 요약이 붙지 않아요. 이미 만든 요약은 그대로 보여요.',
+      trial: '가입하고 14일 동안 AI 기능을 쓸 수 있어요. 끝나면 무료가 돼요.',
+      paid: 'AI 요약과 의미 검색, 북마크 가져오기를 쓰고 있어요.',
+    },
+    over: '이번 달 한도를 다 썼어요. 새로 저장한 것은 기다렸다가 다음 달 한도가 돌아오면 요약해요.',
+    // overTrial, billingIssue, paidVia, manageHint, manageStore, manageUnavailable, contact는
+    // 디자인에 없는 문구다.
+    overTrial: '체험 한도를 다 썼어요. 새로 저장한 것은 요약 없이 저장돼요.',
+    ending: (date) =>
+      `해지했어요. ${koDay(date)}까지는 유료 기능을 쓰고, 그 뒤로 무료가 돼요. 저장한 것은 지워지지 않아요.`,
+    billingIssue: '결제에 문제가 있어요. 결제한 곳에서 결제 수단을 확인해 주세요.',
+    paidVia: {
+      paddle: '웹에서 결제한 구독이에요.',
+      app_store: 'App Store에서 결제한 구독이에요.',
+      play_store: 'Google Play에서 결제한 구독이에요.',
+      other: '결제한 곳을 확인할 수 없는 구독이에요.',
+    },
+    manageHint: {
+      paddle: '해지와 결제 수단 변경은 결제 서비스의 구독 관리 화면에서 해요.',
+      app_store: '해지와 결제 수단 변경은 App Store의 구독 관리에서 해요. 웹에서는 바꿀 수 없어요.',
+      play_store:
+        '해지와 결제 수단 변경은 Google Play의 구독 관리에서 해요. 웹에서는 바꿀 수 없어요.',
+      other: '이 구독은 여기서 관리할 수 없어요. 바꾸려면 문의해 주세요.',
+    },
+    manage: '구독 관리',
+    manageStore: { app_store: 'App Store에서 관리', play_store: 'Google Play에서 관리' },
+    manageUnavailable: '구독 관리 화면의 주소를 아직 받지 못했어요. 급하면 문의해 주세요.',
+    contact: '문의하기',
+    buyTitle: '구독하기',
+    buyDesc: '매달 결제돼요. 언제든 해지할 수 있어요.',
+    subscribe: '구독하기',
+    noteWeb: '결제 화면으로 이어져요.',
+    // 여기부터 started까지는 디자인에 없는 문구다(payFailed 제외).
+    notReady: '웹 결제를 준비하고 있어요. 아직 여기서 구독할 수 없어요.',
+    configFailed: '결제 정보를 불러오지 못했어요. 다시 시도해 주세요.',
+    opening: '결제 화면을 여는 중이에요',
+    openFailed: '결제 화면을 열지 못했어요. 화면을 새로 고친 뒤 다시 시도해 주세요.',
+    payFailed: '결제하지 못했어요. 요금제는 그대로예요.',
+    confirming: '결제를 확인하고 있어요.',
+    pending:
+      '결제는 됐어요. 요금제에 반영하는 중이에요. 잠시 뒤 다시 확인해 주세요. 다시 결제하지 않아도 돼요.',
+    recheck: '다시 확인',
+    rechecking: '확인하는 중이에요',
+    stillPending: '아직 반영되지 않았어요. 잠시 뒤 다시 확인해 주세요.',
+    started: '구독을 시작했어요. AI 요약과 의미 검색, 북마크 가져오기를 쓸 수 있어요.',
+    cmpTitle: '요금제 비교',
+    free: '무료',
+    paid: '유료',
+    rows: {
+      saving: '저장',
+      keyword: '키워드 검색',
+      resurfacing: '다시 보여주기',
+      ai: 'AI 요약 · 의미 검색',
+      importing: '북마크 가져오기',
+    },
+    unlimited: '제한 없음',
+    yes: '가능',
+    no: '없음',
+    // 디자인은 수를 적어 두었다(월 3,000개, 300개). 한도는 잠정이라 서버가 준 수만 보인다.
+    paidAi: (limit) => (limit === null ? '월 한도까지' : `월 ${formatCount(limit)}개`),
+    trialNote: (limit) =>
+      limit === null
+        ? '14일 체험 동안에는 AI 요약을 한도까지 쓸 수 있어요. 북마크 가져오기는 체험에 들어 있지 않아요.'
+        : `14일 체험 동안에는 AI 요약을 ${formatCount(limit)}개까지 쓸 수 있어요. 북마크 가져오기는 체험에 들어 있지 않아요.`,
   },
   home: {
     recent: '최근 저장',
@@ -703,6 +877,16 @@ const en: AppCopy = {
     saveFailed: 'We couldn’t save that. Please try again.',
     subTitle: 'Subscription',
     plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
+    planLines: {
+      free: 'You’re on the free plan.',
+      trial: (daysLeft) =>
+        daysLeft === 1 ? '1 day left in your trial.' : `${daysLeft} days left in your trial.`,
+      renews: (date) => `Renews on ${enFullDay(date)}.`,
+      ends: (date) => `Ends on ${enFullDay(date)}. You won’t be charged again.`,
+      billingIssue: 'There’s a problem with your payment. Please check your payment method.',
+    },
+    seePlans: 'See plans',
+    manageSub: 'Manage subscription',
     resurfacing: 'Resurfacing',
     resurfacingSettings: 'Resurfacing settings',
     appearance: 'Appearance',
@@ -814,6 +998,85 @@ const en: AppCopy = {
     again: 'Import another file',
     payTitle: 'Importing is a paid feature',
     payDesc: 'Subscribe to bring in your Chrome bookmarks, as many as you have.',
+    seePlans: 'See plans',
+  },
+  plan: {
+    title: 'Plan',
+    back: 'Back to account',
+    sub: 'Saving and bringing things back are free for everyone. A subscription adds AI summaries, search by meaning and bookmark import.',
+    loadFailed: 'We couldn’t load your plan. Please try again.',
+    nowTitle: 'Your plan',
+    usage: 'AI summaries this month',
+    usageTrial: 'AI summaries during the trial',
+    usageText: (used, limit) => `${formatCount(used)} / ${formatCount(limit)}`,
+    trialSide: (daysLeft) => (daysLeft === 1 ? '1 day left' : `${daysLeft} days left`),
+    renewsSide: (date) => `Renews ${enDay(date)}`,
+    endsSide: (date) => `Ends ${enDay(date)}`,
+    lines: {
+      free: 'New saves don’t get a summary. Summaries you already have stay.',
+      trial: 'You have AI features for 14 days after signing up. After that you’re on Free.',
+      paid: 'AI summaries, search by meaning and bookmark import are on.',
+    },
+    over: 'You’ve reached this month’s limit. New saves wait and are summarized when the limit comes back next month.',
+    overTrial: 'You’ve reached the trial limit. New saves are kept without a summary.',
+    ending: (date) =>
+      `You cancelled. You keep the paid features until ${enDay(date)}, then move to Free. Nothing you saved is removed.`,
+    billingIssue:
+      'There’s a problem with your payment. Please check your payment method where you subscribed.',
+    paidVia: {
+      paddle: 'You subscribed on the web.',
+      app_store: 'You subscribed through the App Store.',
+      play_store: 'You subscribed through Google Play.',
+      other: 'We can’t tell where this subscription was paid for.',
+    },
+    manageHint: {
+      paddle: 'Cancel or change your payment method on the payment service’s subscription page.',
+      app_store:
+        'Cancel or change your payment method in your App Store subscriptions. It can’t be changed on the web.',
+      play_store:
+        'Cancel or change your payment method in your Google Play subscriptions. It can’t be changed on the web.',
+      other: 'This subscription can’t be managed here. Contact us to change it.',
+    },
+    manage: 'Manage subscription',
+    manageStore: { app_store: 'Manage in the App Store', play_store: 'Manage in Google Play' },
+    manageUnavailable:
+      'We don’t have the link to your subscription page yet. Contact us if it’s urgent.',
+    contact: 'Contact us',
+    buyTitle: 'Subscribe',
+    buyDesc: 'Billed monthly. Cancel any time.',
+    subscribe: 'Subscribe',
+    noteWeb: 'You’ll continue on the payment page.',
+    notReady: 'Web payments aren’t ready yet. You can’t subscribe here for now.',
+    configFailed: 'We couldn’t load the payment details. Please try again.',
+    opening: 'Opening the payment page',
+    openFailed: 'We couldn’t open the payment page. Reload this page and try again.',
+    payFailed: 'The payment didn’t go through. Your plan hasn’t changed.',
+    confirming: 'Confirming your payment.',
+    pending:
+      'Your payment went through. We’re still updating your plan. Check again in a moment — you don’t need to pay again.',
+    recheck: 'Check again',
+    rechecking: 'Checking',
+    stillPending: 'It hasn’t updated yet. Please check again in a moment.',
+    started:
+      'Your subscription has started. AI summaries, search by meaning and bookmark import are on.',
+    cmpTitle: 'What’s included',
+    free: 'Free',
+    paid: 'Paid',
+    rows: {
+      saving: 'Saving',
+      keyword: 'Keyword search',
+      resurfacing: 'Bringing things back',
+      ai: 'AI summaries · search by meaning',
+      importing: 'Bookmark import',
+    },
+    unlimited: 'Unlimited',
+    yes: 'Yes',
+    no: 'No',
+    paidAi: (limit) => (limit === null ? 'Up to a monthly limit' : `${formatCount(limit)} a month`),
+    trialNote: (limit) =>
+      limit === null
+        ? 'During the 14-day trial you get AI summaries up to a limit. Bookmark import isn’t part of the trial.'
+        : `During the 14-day trial you get up to ${formatCount(limit)} AI summaries. Bookmark import isn’t part of the trial.`,
   },
   home: {
     recent: 'Recently saved',
