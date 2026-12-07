@@ -63,6 +63,18 @@ const schema = z.object({
    * "enhanced push security"를 켰을 때만 필요하다.
    */
   EXPO_ACCESS_TOKEN: optionalText,
+  /**
+   * 결제 (billing.md BILL-4). RevenueCat의 비밀 API 키. api와 같은 값이어야 한다. 없으면 워커는
+   * 뜨지만 끝난 구독을 다시 확인하지 않는다 — 결제가 꺼진 환경이다.
+   */
+  REVENUECAT_SECRET_API_KEY: optionalText,
+  /** 유료를 뜻하는 RevenueCat 권한의 식별자. 없으면 `paid`. api와 같은 값. */
+  REVENUECAT_ENTITLEMENT_ID: optionalText,
+  /** 샌드박스(테스트) 결제로 얻은 권한도 유료로 볼지. api와 같은 값. 운영에서는 false. */
+  BILLING_ALLOW_SANDBOX: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 })
 
 export type Env = z.infer<typeof schema>

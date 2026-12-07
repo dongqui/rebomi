@@ -39,6 +39,12 @@ export const EVENT_TYPES = {
    * 남는다.
    */
   RESURFACING_EMAIL_DISABLED: 'resurfacing_email_disabled',
+  /**
+   * 유료가 됐다 (billing.md §6 "체험 → 유료 전환, 무료 → 유료 전환"). 직전의 요금제(`from`:
+   * `trial` / `free`), 결제한 곳(`store`), 이 계정의 첫 구독인지(`first`)가 함께 남는다.
+   * 같은 구독의 갱신에는 남기지 않는다 — 유료가 아니던 계정이 유료가 될 때만이다.
+   */
+  SUBSCRIPTION_STARTED: 'subscription_started',
 } as const
 
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES]

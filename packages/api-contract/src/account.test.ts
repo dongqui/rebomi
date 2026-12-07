@@ -68,6 +68,15 @@ describe('planStatusSchema', () => {
     plan: 'trial',
     trial: { endsAt: '2026-12-15T09:00:00.000Z', daysLeft: 12 },
     ai: { used: 12, limit: 300, resetsAt: null },
+    subscription: null,
+  }
+  const subscription = {
+    store: 'paddle',
+    status: 'active',
+    expiresAt: '2027-01-07T09:00:00.000Z',
+    willRenew: true,
+    billingIssue: false,
+    managementUrl: 'https://customer-portal.paddle.com/cpl_test',
   }
 
   it('체험·유료·무료의 모양을 받는다', () => {
@@ -76,10 +85,44 @@ describe('planStatusSchema', () => {
       plan: 'paid',
       trial: null,
       ai: { used: 0, limit: 3000, resetsAt: '2027-01-01T00:00:00.000Z' },
+      subscription,
     }
     expect(planStatusSchema.parse(paid)).toEqual(paid)
-    const free = { plan: 'free', trial: null, ai: null }
+    const free = { plan: 'free', trial: null, ai: null, subscription: null }
     expect(planStatusSchema.parse(free)).toEqual(free)
+  })
+
+  it('구독 필드가 없는 응답(이전 서버)은 구독이 없는 것으로 읽는다', () => {
+    expect(planStatusSchema.parse({ plan: 'free', trial: null, ai: null })).toEqual({
+      plan: 'free',
+      trial: null,
+      ai: null,
+      subscription: null,
+    })
+  })
+
+  it('끝난 구독과 끝이 없는 권한, 관리 주소가 없는 구독을 받는다', () => {
+    const base = { plan: 'free', trial: null, ai: null }
+    for (const variant of [
+      { ...subscription, status: 'expired', willRenew: false },
+      { ...subscription, store: 'other', expiresAt: null, willRenew: false },
+      { ...subscription, store: 'app_store', managementUrl: null },
+      { ...subscription, store: 'play_store', billingIssue: true },
+    ]) {
+      expect(planStatusSchema.safeParse({ ...base, subscription: variant }).success).toBe(true)
+    }
+  })
+
+  it('모르는 스토어와 상태는 거부한다', () => {
+    const base = { plan: 'paid', trial: null, ai: null }
+    expect(
+      planStatusSchema.safeParse({ ...base, subscription: { ...subscription, store: 'stripe' } })
+        .success,
+    ).toBe(false)
+    expect(
+      planStatusSchema.safeParse({ ...base, subscription: { ...subscription, status: 'paused' } })
+        .success,
+    ).toBe(false)
   })
 
   it('남은 날 0과 음수 처리 수는 거부한다', () => {

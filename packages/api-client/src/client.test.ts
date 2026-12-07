@@ -1129,6 +1129,7 @@ describe('getAccount() · updateAccountName()', () => {
       plan: 'trial',
       trial: { endsAt: '2026-12-15T09:00:00.000Z', daysLeft: 12 },
       ai: { used: 12, limit: 300, resetsAt: null },
+      subscription: null,
     }
     const spy = stubFetch(() => Promise.resolve(json(status)))
     const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
@@ -1139,11 +1140,79 @@ describe('getAccount() · updateAccountName()', () => {
     expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
   })
 
+  it('구독 필드가 없는 응답(이전 서버)은 구독이 없는 것으로 읽는다', async () => {
+    stubFetch(() => Promise.resolve(json({ plan: 'free', trial: null, ai: null })))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.getPlanStatus()).toEqual({
+      plan: 'free',
+      trial: null,
+      ai: null,
+      subscription: null,
+    })
+  })
+
   it('계약에 없는 요금제 이름은 MALFORMED_RESPONSE', async () => {
     stubFetch(() => Promise.resolve(json({ ...ACCOUNT, plan: 'pro' })))
     const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
 
     await expect(client.getAccount()).rejects.toMatchObject({ code: 'MALFORMED_RESPONSE' })
+  })
+})
+
+describe('결제', () => {
+  const PAID = {
+    plan: 'paid',
+    trial: null,
+    ai: { used: 0, limit: 3000, resetsAt: '2027-01-01T00:00:00.000Z' },
+    subscription: {
+      store: 'paddle',
+      status: 'active',
+      expiresAt: '2027-01-07T09:00:00.000Z',
+      willRenew: true,
+      billingIssue: false,
+      managementUrl: 'https://customer-portal.paddle.com/cpl_test',
+    },
+  }
+
+  it('getBillingConfig 는 /billing/config 를 토큰 없이 GET한다', async () => {
+    const config = {
+      enabled: true,
+      monthlyPriceLabel: '월 6,900원',
+      paddle: { environment: 'sandbox', clientToken: 'test_token', priceId: 'pri_test' },
+      revenueCat: { entitlementId: 'paid', iosApiKey: null, androidApiKey: null },
+    }
+    const spy = stubFetch(() => Promise.resolve(json(config)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.getBillingConfig()).toEqual(config)
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/billing/config')
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBeNull()
+  })
+
+  it('syncSubscription 은 /billing/sync 로 본문 없이 POST하고 요금제 상태를 돌려준다', async () => {
+    const spy = stubFetch(() => Promise.resolve(json(PAID)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.syncSubscription()).toEqual(PAID)
+
+    expect(spy.mock.calls[0]?.[0]).toBe('http://api.test/billing/sync')
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('POST')
+    expect(spy.mock.calls[0]?.[1]?.body).toBeUndefined()
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('서버의 결제 오류 코드를 그대로 던진다', async () => {
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+    for (const [status, code] of [
+      [503, 'BILLING_NOT_CONFIGURED'],
+      [502, 'BILLING_PROVIDER_FAILED'],
+    ] as const) {
+      stubFetch(() => Promise.resolve(json({ error: { code, message: '결제 오류' } }, status)))
+
+      await expect(client.syncSubscription()).rejects.toMatchObject({ code, status })
+    }
   })
 })
 

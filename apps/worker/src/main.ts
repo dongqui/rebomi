@@ -1,3 +1,4 @@
+import { createRevenueCatProvider } from '@rebomi/billing'
 import { DOMAIN_FETCH_INTERVAL_MS } from '@rebomi/core'
 import { createDb } from '@rebomi/db'
 import { embedderFromEnv } from '@rebomi/embedding'
@@ -7,6 +8,7 @@ import { loadEnv } from './env.js'
 import { fetchPage } from './fetch-page.js'
 import { startWorker } from './index.js'
 import { createAiBacklogHandler } from './jobs/ai-backlog.js'
+import { createBillingReconcileHandler } from './jobs/billing-reconcile.js'
 import { createContentEmbedHandler } from './jobs/content-embed.js'
 import { createContentProcessHandler } from './jobs/content-process.js'
 import { createContentSummarizeHandler } from './jobs/content-summarize.js'
@@ -50,6 +52,18 @@ if (!resurfacingEmail) {
   log(
     'worker: RESEND_API_KEY·MAIL_FROM·MAIL_UNSUBSCRIBE_SECRET·WEB_BASE_URL·API_BASE_URL 중 빈 것이 있어 재노출 메일을 보내지 않는다. 회차는 만든다.',
   )
+}
+
+// 결제 서비스의 키가 없으면 끝난 구독을 다시 확인하지 않는다 — 결제가 꺼진 환경이다.
+const billingProvider = env.REVENUECAT_SECRET_API_KEY
+  ? createRevenueCatProvider({
+      apiKey: env.REVENUECAT_SECRET_API_KEY,
+      entitlementId: env.REVENUECAT_ENTITLEMENT_ID,
+      allowSandbox: env.BILLING_ALLOW_SANDBOX,
+    })
+  : null
+if (!billingProvider) {
+  log('worker: REVENUECAT_SECRET_API_KEY가 없어 끝난 구독을 다시 확인하지 않는다.')
 }
 
 // 주소 차단을 푸는 옵션은 넘기지 않는다 — 내부망으로는 나가지 않는다.
@@ -129,6 +143,13 @@ const worker = await startWorker({
   inquiryRetention: {
     handler: createInquiryRetentionHandler({ db, log }),
   },
+  ...(billingProvider
+    ? {
+        billingReconcile: {
+          handler: createBillingReconcileHandler({ db, provider: billingProvider, log }),
+        },
+      }
+    : {}),
 })
 
 async function shutdown(signal: string): Promise<void> {

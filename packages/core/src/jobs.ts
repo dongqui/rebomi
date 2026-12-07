@@ -19,6 +19,11 @@ export const QUEUES = {
    * 실행 (billing.md §5). 유료가 됐거나 한도가 돌아온 사용자의 것을 요약·임베딩 큐로 보낸다.
    */
   AI_BACKLOG: 'ai-backlog',
+  /**
+   * 끝날 시각이 지났는데 아직 유료로 남은 구독을 RevenueCat에서 다시 읽는 주기 실행
+   * (billing.md BILL-4). 만료 웹훅을 놓쳐도 구독이 끝나면 무료가 되게 한다.
+   */
+  BILLING_RECONCILE: 'billing-reconcile',
   /** 받은 지 1년이 지난 문의를 지우는 주기 실행 (mypage.md §5, D-21). */
   INQUIRY_RETENTION: 'inquiry-retention',
   /** 확인할 때가 된 링크의 생존을 확인하는 주기 실행 (import.md IMP-5). */

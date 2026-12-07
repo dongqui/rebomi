@@ -59,6 +59,12 @@ export {
   type PlanState,
 } from './plan.js'
 export {
+  BILLING_WEBHOOK_EVENT_RETENTION_DAYS,
+  SUBSCRIPTION_STORES,
+  entitlementActiveAt,
+  type SubscriptionStore,
+} from './subscription.js'
+export {
   DEFAULT_LOCALE,
   LOCALES,
   SUMMARY_CACHE_VERSION,

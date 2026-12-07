@@ -211,6 +211,13 @@
       "when": 1796381876113,
       "tag": "0029_resurfacing_round_pushes",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796601733155,
+      "tag": "0030_subscriptions",
+      "breakpoints": true
     }
   ]
 }

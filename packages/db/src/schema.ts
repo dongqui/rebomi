@@ -879,3 +879,74 @@ export const resurfacingRoundPushes = pgTable(
     check('resurfacing_round_pushes_status_check', oneOf(table.status, RESURFACING_PUSH_STATUSES)),
   ],
 )
+
+/**
+ * 구독을 결제한 곳. RevenueCat이 알려 주는 스토어 가운데 우리가 파는 세 곳과 그 밖(`other`:
+ * 프로모션으로 준 권한 등)이다. 같은 목록이 `@rebomi/core` 의 `SUBSCRIPTION_STORES` 에 있다.
+ */
+export const SUBSCRIPTION_STORES = ['app_store', 'play_store', 'paddle', 'other'] as const
+
+/**
+ * 구독 상태 (billing.md BILL-4). 사용자마다 한 행이고, RevenueCat에서 마지막으로 읽은 유료
+ * 권한의 모습이다 — 결제 직후의 동기화, 웹훅, 워커의 주기 확인이 다시 읽어 덮어쓴다
+ * (architecture.md §7 "구독 상태").
+ *
+ * **요금제와는 다른 축이다.** 요금제는 `users.paid_since` 로 정하고(`core.planAt`), 이 표는
+ * 화면이 보여 줄 것(어디서 결제했나, 언제 갱신되거나 끝나나, 해지를 예약했나)과 "끝났는데
+ * 아직 유료로 남은 계정"을 찾는 데 쓴다. 구독이 끝나도 행은 남고 `expires_at` 이 과거가 된다.
+ *
+ * 결제 수단, 영수증, 금액은 두지 않는다 — 결제는 스토어와 Paddle이 한다.
+ * 계정을 삭제하면 함께 지워진다(cascade). 스토어의 구독 자체는 사용자가 스토어에서 끊는다.
+ */
+export const subscriptions = pgTable(
+  'subscriptions',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    store: text('store', { enum: SUBSCRIPTION_STORES }).notNull(),
+    /** 스토어의 상품 식별자. 화면에 보이지 않는다. */
+    productId: text('product_id').notNull(),
+    /**
+     * 유료 권한이 끝나는 시각. 자동 갱신 중이면 다음 갱신 시각이고, 해지를 예약했으면 이때
+     * 끝난다. 끝이 없는 권한이면 null이다. RevenueCat이 준 값을 그대로 둔다.
+     */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    /** 자동으로 갱신되는가. 사용자가 해지를 예약했으면 false다. */
+    willRenew: boolean('will_renew').notNull(),
+    /** 결제에 실패한 것을 스토어가 알린 시각. 문제가 없으면 null이다. */
+    billingIssueAt: timestamp('billing_issue_at', { withTimezone: true }),
+    /** 사용자가 구독을 관리(해지, 결제 수단 변경)하는 주소. RevenueCat이 주지 않으면 null이다. */
+    managementUrl: text('management_url'),
+    /**
+     * 이 상태를 RevenueCat이 답한 시각. 늦게 도착한 옛 답이 새 상태를 덮어쓰지 않게 하는 데
+     * 쓴다.
+     */
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('subscriptions_store_check', oneOf(table.store, SUBSCRIPTION_STORES)),
+    // 워커가 "끝난 구독"을 찾는다.
+    index('subscriptions_expires_at_idx').on(table.expiresAt),
+  ],
+)
+
+/**
+ * 처리한 결제 웹훅 (architecture.md §7 "구독 상태"). RevenueCat은 같은 이벤트를 두 번 보낼 수
+ * 있고 재시도는 같은 `id` 를 쓴다 — 처리를 마친 `id` 를 적어 두고 다시 오면 건너뛴다.
+ *
+ * 이벤트의 내용(사용자, 상품, 금액)은 싣지 않는다. 계정에 딸린 테이블이 아니다.
+ * 90일이 지난 행은 워커가 지운다.
+ */
+export const billingWebhookEvents = pgTable(
+  'billing_webhook_events',
+  {
+    /** RevenueCat 이벤트의 `id`. */
+    id: text('id').primaryKey(),
+    /** 이벤트 종류 (`RENEWAL`, `EXPIRATION` …). 운영자가 무엇이 왔는지 보는 데만 쓴다. */
+    type: text('type').notNull(),
+    processedAt: timestamp('processed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('billing_webhook_events_processed_at_idx').on(table.processedAt)],
+)

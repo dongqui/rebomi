@@ -96,6 +96,7 @@ describe('GET /me/plan — 체험', () => {
       plan: 'trial',
       trial: { endsAt: '2026-12-15T09:00:00.000Z', daysLeft: 12 },
       ai: { used: 12, limit: AI_LIMITS.trial, resetsAt: null },
+      subscription: null,
     })
   })
 
@@ -125,6 +126,7 @@ describe('GET /me/plan — 체험', () => {
       plan: 'free',
       trial: null,
       ai: null,
+      subscription: null,
     })
   })
 
@@ -159,6 +161,7 @@ describe('GET /me/plan — 유료', () => {
       plan: 'paid',
       trial: null,
       ai: { used: 250, limit: AI_LIMITS.paid, resetsAt: '2027-01-01T00:00:00.000Z' },
+      subscription: null,
     })
   })
 
