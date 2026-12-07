@@ -10,20 +10,13 @@ import {
   updateAccountNameRequestSchema,
   type Account,
   type DataExport,
-  type PlanStatus,
 } from '@rebomi/api-contract'
-import {
-  AI_LIMITS,
-  aiUsagePeriod,
-  nextAiLimitResetAt,
-  planAt,
-  trialDaysLeft,
-  trialEndsAt,
-} from '@rebomi/core'
+import { planAt } from '@rebomi/core'
 import { and, desc, eq, ne, schema, sql, type Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { clearRefreshCookie } from '../auth/refresh-cookie.js'
 import { errorBody } from '../errors.js'
+import { readPlanStatus } from '../plan-status.js'
 
 type UserRow = typeof schema.users.$inferSelect
 
@@ -77,11 +70,8 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
   })
 
   /**
-   * `GET /me/plan` — 요금제, 체험의 남은 날, AI 처리 수와 한도 (billing.md §6).
-   *
-   * 요금제는 저장된 사실(체험 시작, 유료가 된 시각)과 지금 시각으로 정한다 — 체험이
-   * 끝났다고 행을 고치는 잡이 없다. AI 처리 수는 지금의 집계 기간 것만 본다: 체험은
-   * 기간 전체, 유료는 이번 달(UTC). 달이 바뀌면 기간이 바뀌어 0부터 센다.
+   * `GET /me/plan` — 요금제, 체험의 남은 날, AI 처리 수와 한도, 구독 (billing.md §6).
+   * 값을 만드는 규칙은 `readPlanStatus` 에 있다.
    */
   app.get(
     '/me/plan',
@@ -90,42 +80,8 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       schema: { response: { 200: planStatusJsonSchema } as Record<number, unknown> },
     },
     async (request, reply) => {
-      const [row] = await db.drizzle
-        .select()
-        .from(schema.users)
-        .where(eq(schema.users.id, request.userId))
-      if (!row) return reply.status(401).send(gone())
-
-      const at = now()
-      const plan = planAt(row, at)
-      const period = aiUsagePeriod(plan, at)
-      let used = 0
-      if (period) {
-        const [usage] = await db.drizzle
-          .select({ count: schema.aiUsage.count })
-          .from(schema.aiUsage)
-          .where(and(eq(schema.aiUsage.userId, request.userId), eq(schema.aiUsage.period, period)))
-        used = usage?.count ?? 0
-      }
-
-      const status: PlanStatus = {
-        plan,
-        trial:
-          plan === 'trial'
-            ? {
-                endsAt: trialEndsAt(row.trialStartedAt).toISOString(),
-                daysLeft: trialDaysLeft(row.trialStartedAt, at),
-              }
-            : null,
-        ai:
-          plan === 'free'
-            ? null
-            : {
-                used,
-                limit: AI_LIMITS[plan],
-                resetsAt: plan === 'paid' ? nextAiLimitResetAt(at).toISOString() : null,
-              },
-      }
+      const status = await readPlanStatus(db, request.userId, now())
+      if (!status) return reply.status(401).send(gone())
       return reply.status(200).send(status)
     },
   )
@@ -238,7 +194,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
    *
    * 확인으로 받은 이메일이 계정의 이메일과 같을 때만 지운다. `users` 행을 지우면 그 계정의
    * 콘텐츠(휴지통 포함)·본문·요약·메모, 로그인 신원, 갱신 토큰, 행동 기록, 가져오기 기록,
-   * 재노출 설정·회차, AI 처리 수가 참조 제약(cascade)으로 함께 지워진다. LLM 비용 기록
+   * 재노출 설정·회차, AI 처리 수, 구독 상태가 참조 제약(cascade)으로 함께 지워진다. LLM 비용 기록
    * (`llm_calls`)은 계정·콘텐츠 참조만 비우고 남는다 — 본문도 요약도 없는 비용 숫자다.
    *
    * 지우는 것은 `delete from users` 한 문장이다 — 딸린 행까지 함께 지워지거나 아무것도

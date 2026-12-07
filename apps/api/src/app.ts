@@ -7,6 +7,7 @@ import { registerErrorHandler } from './errors.js'
 import type { JobQueue } from './jobs.js'
 import { registerAccountRoutes } from './routes/account.js'
 import { registerAuthRoutes } from './routes/auth.js'
+import { registerBillingRoutes, type BillingDeps } from './routes/billing.js'
 import { registerContentRoutes } from './routes/contents.js'
 import { registerEventRoutes } from './routes/events.js'
 import { registerImportRoutes } from './routes/imports.js'
@@ -21,7 +22,7 @@ import { registerHealthRoute } from './routes/health.js'
 import { registerSearchRoutes, type SearchDeps } from './routes/search.js'
 import { registerWaitlistRoutes } from './routes/waitlist.js'
 
-export type { SearchDeps }
+export type { BillingDeps, SearchDeps }
 
 export type BuildAppDeps = {
   /** 주입받는다 — 테스트가 더블을 끼울 수 있어야 한다. 실제 createDb 호출은 server.ts 만. */
@@ -55,6 +56,11 @@ export type BuildAppDeps = {
    * 구현은 server.ts 만 만든다.
    */
   search?: SearchDeps
+  /**
+   * 결제 서비스와 공개 설정. 없으면 결제가 꺼진 서버다 — 설정은 `enabled: false` 로 답하고
+   * 동기화와 웹훅은 503이다. 실제 결제 서비스(RevenueCat)는 server.ts 만 만든다.
+   */
+  billing?: BillingDeps | null
 }
 
 export function buildApp(deps: BuildAppDeps): FastifyInstance {
@@ -91,6 +97,7 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
   registerWaitlistRoutes(app, { db: deps.db })
   registerInquiryRoutes(app, { db: deps.db, mail: deps.inquiryMail })
   registerPushRoutes(app, { db: deps.db, now: deps.now })
+  registerBillingRoutes(app, { db: deps.db, billing: deps.billing, now: deps.now })
 
   return app
 }

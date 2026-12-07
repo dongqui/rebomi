@@ -121,6 +121,7 @@ const OWNED: Record<string, 'deleted' | 'detached'> = {
   inquiries: 'deleted',
   push_devices: 'deleted',
   resurfacing_round_pushes: 'deleted',
+  subscriptions: 'deleted',
   llm_calls: 'detached',
 }
 
@@ -201,6 +202,14 @@ async function fill(userId: string): Promise<{ subject: string; refreshTokenHash
   await db.drizzle
     .insert(schema.resurfacingRoundPushes)
     .values({ roundId: round!.id, deviceId: device!.id })
+  await db.drizzle.insert(schema.subscriptions).values({
+    userId,
+    store: 'paddle',
+    productId: 'monthly',
+    expiresAt: new Date(Date.now() + 60_000),
+    willRenew: true,
+    syncedAt: new Date(),
+  })
   const [call] = await db.drizzle
     .insert(schema.llmCalls)
     .values({

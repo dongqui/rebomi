@@ -10,6 +10,7 @@ import {
 // pg-boss 12는 순수 ESM이고 default export가 없다.
 import { PgBoss, type JobWithMetadata } from 'pg-boss'
 import type { AiBacklogHandler } from './jobs/ai-backlog.js'
+import type { BillingReconcileHandler } from './jobs/billing-reconcile.js'
 import type { ContentEmbedHandler } from './jobs/content-embed.js'
 import type { ContentProcessHandler } from './jobs/content-process.js'
 import type { ContentSummarizeHandler } from './jobs/content-summarize.js'
@@ -92,6 +93,12 @@ export {
   type InquiryRetentionHandler,
   type InquiryRetentionResult,
 } from './jobs/inquiry-retention.js'
+export {
+  createBillingReconcileHandler,
+  type BillingReconcileDeps,
+  type BillingReconcileHandler,
+  type BillingReconcileResult,
+} from './jobs/billing-reconcile.js'
 export { throttleByDomain, type DomainThrottleOptions } from './domain-throttle.js'
 
 export type JobLogger = (message: string, context?: unknown) => void
@@ -178,6 +185,17 @@ export type StartWorkerOptions = {
     /** 하루 주기 스케줄 등록 여부. 기본 true. 테스트는 끄고 `sendInquiryRetention` 로 직접 부른다. */
     schedule?: boolean
   }
+  /**
+   * 끝날 시각이 지난 구독을 결제 서비스에서 다시 읽는 주기 실행 (billing.md BILL-4). 넘기지
+   * 않으면 돌지 않는다 — 결제 서비스의 키가 없는 환경이다.
+   */
+  billingReconcile?: {
+    handler: BillingReconcileHandler
+    /** 기본은 `QUEUES.BILLING_RECONCILE`. */
+    queue?: string
+    /** 1시간 주기 스케줄 등록 여부. 기본 true. 테스트는 끄고 `sendBillingReconcile` 로 직접 부른다. */
+    schedule?: boolean
+  }
   log?: JobLogger
 }
 
@@ -205,6 +223,12 @@ const RESURFACING_ROUNDS_CRON = '*/15 * * * *'
  */
 const AI_BACKLOG_CRON = '5 * * * *'
 
+/**
+ * 끝난 구독을 다시 읽는 주기: 매시 50분. 여기서 무료가 된 계정은 15분 뒤(매시 5분)의
+ * AI 대기 실행이 "유료 기능"으로 다시 표시한다. 다른 주기 잡이 도는 분을 피했다.
+ */
+export const BILLING_RECONCILE_CRON = '50 * * * *'
+
 export type Worker = {
   readonly queue: string
   /** 콘텐츠 처리 큐 이름. 소비하지 않으면 null. */
@@ -228,6 +252,8 @@ export type Worker = {
   sendResurfacingRounds(): Promise<string | null>
   /** 1년 지난 문의를 지우는 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
   sendInquiryRetention(): Promise<string | null>
+  /** 끝난 구독을 다시 읽는 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
+  sendBillingReconcile(): Promise<string | null>
   stop(): Promise<void>
   /** 큐까지 지우고 멈춘다. 테스트가 쓴다 — 큐를 남기면 pg-boss 유지보수가 계속 훑는다. */
   destroy(): Promise<void>
@@ -475,6 +501,36 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     }
   }
 
+  const billingReconcileQueue = options.billingReconcile
+    ? (options.billingReconcile.queue ?? QUEUES.BILLING_RECONCILE)
+    : null
+  if (options.billingReconcile && billingReconcileQueue) {
+    const handleBillingReconcile = options.billingReconcile.handler
+
+    await boss.createQueue(billingReconcileQueue)
+    await boss.work(
+      billingReconcileQueue,
+      { pollingIntervalSeconds: 1, batchSize: 1 },
+      async (jobs) => {
+        // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다.
+        if (jobs.length === 0) return
+        try {
+          await handleBillingReconcile()
+        } catch (error) {
+          log('worker: job failed', {
+            queue: billingReconcileQueue,
+            error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+          })
+          throw error
+        }
+      },
+    )
+
+    if (options.billingReconcile.schedule ?? true) {
+      await boss.schedule(billingReconcileQueue, BILLING_RECONCILE_CRON, {})
+    }
+  }
+
   if (options.schedule ?? true) {
     // 데이터를 함께 보낸다. 스케줄된 잡에 data가 없으면 job.data가 undefined로
     // 도착해 핸들러의 payload 타입이 거짓이 된다.
@@ -513,6 +569,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (!inquiryRetentionQueue) throw new Error('문의 정리 큐를 소비하지 않는 워커입니다')
       return boss.send(inquiryRetentionQueue, {})
     },
+    sendBillingReconcile: () => {
+      if (!billingReconcileQueue) throw new Error('구독 확인 큐를 소비하지 않는 워커입니다')
+      return boss.send(billingReconcileQueue, {})
+    },
     stop: () => boss.stop({ graceful: true }),
     destroy: async () => {
       // 큐를 먼저 지운다 — stop() 이후에는 DB 연결이 닫혀 deleteQueue가 실패한다.
@@ -535,6 +595,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (inquiryRetentionQueue) {
         await boss.unschedule(inquiryRetentionQueue).catch(() => {})
         await boss.deleteQueue(inquiryRetentionQueue)
+      }
+      if (billingReconcileQueue) {
+        await boss.unschedule(billingReconcileQueue).catch(() => {})
+        await boss.deleteQueue(billingReconcileQueue)
       }
       await boss.stop({ graceful: true })
     },

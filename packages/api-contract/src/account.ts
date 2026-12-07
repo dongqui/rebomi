@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { subscriptionSchema } from './billing.js'
 import { toResponseJsonSchema } from './json-schema.js'
 
 /** 이름의 최대 길이 (mypage.md §5). 앞뒤 공백을 뗀 뒤의 길이다. */
@@ -103,8 +104,11 @@ export const dataExportJsonSchema = toResponseJsonSchema(dataExportSchema)
  * - `ai`: AI 처리(요약·임베딩) 수와 한도. 무료는 AI 처리를 하지 않으므로 null이다.
  *   체험은 기간 전체의 수이고 `resetsAt` 이 null이다. 유료는 이번 달(UTC)의 수이고
  *   `resetsAt` 은 한도가 돌아오는 다음 달 1일이다.
+ * - `subscription`: 구독을 결제한 적이 있으면 그 구독의 모습이다(끝난 구독도 남는다).
+ *   결제한 적이 없으면 null이다. 이 필드가 없는 응답(이전 서버)은 null로 읽는다.
  *
  * 한도는 서버가 집행한다. 클라이언트는 이 값을 보여 주기만 한다.
+ * `POST /billing/sync` 도 이 모양으로 답한다.
  */
 export const planStatusSchema = z.object({
   plan: planNameSchema,
@@ -121,6 +125,7 @@ export const planStatusSchema = z.object({
       resetsAt: z.iso.datetime().nullable(),
     })
     .nullable(),
+  subscription: subscriptionSchema.nullable().default(null),
 })
 export type PlanStatus = z.infer<typeof planStatusSchema>
 

@@ -3,6 +3,7 @@ import {
   HEALTH_ACCEPTED_STATUSES,
   apiErrorBodySchema,
   accountSchema,
+  billingConfigSchema,
   dataExportSchema,
   planStatusSchema,
   importSchema,
@@ -23,6 +24,7 @@ import {
   type AuthProvider,
   type AuthUser,
   type Account,
+  type BillingConfig,
   type DataExport,
   type Locale,
   type PlanStatus,
@@ -60,6 +62,9 @@ const DEFAULT_TIMEOUT_MS = 10_000
  * 마치므로, 보통 요청의 제한 시간으로는 느린 연결에서 끊긴다.
  */
 const IMPORT_TIMEOUT_MS = 120_000
+
+/** 구독 동기화의 제한 시간. 서버가 요청 안에서 결제 서비스에 묻는다(서버 쪽 제한 10초). */
+const BILLING_SYNC_TIMEOUT_MS = 20_000
 
 /** 클라이언트가 보관하는 토큰. 쿠키 방식(웹)에서는 갱신 토큰이 쿠키에만 있어 null이다. */
 export type AuthTokens = {
@@ -221,6 +226,22 @@ export type ApiClient = {
    * 체험·유료일 때만 있다(무료는 null). 한도는 서버가 집행하고 이 값은 표시용이다.
    */
   getPlanStatus(): Promise<PlanStatus>
+  /**
+   * 결제 화면에 필요한 공개 설정: 결제가 열려 있는지, 가격 표시 글자, 웹 결제(Paddle)와 앱 내
+   * 결제(RevenueCat SDK)에 넣을 공개 값. 로그인 없이 받는다.
+   */
+  getBillingConfig(): Promise<BillingConfig>
+  /**
+   * 결제를 마친 직후에 부른다. 서버가 결제 서비스에서 내 구독을 다시 읽어 요금제를 맞추고
+   * `getPlanStatus()` 와 같은 모양으로 답한다.
+   *
+   * 결제 서비스가 방금 끝난 결제를 아직 모를 수 있다 — `plan` 이 `paid` 가 아니면 몇 초
+   * 간격으로 몇 번 더 부른다. 그래도 아니면 서버가 웹훅으로 곧 맞춘다.
+   *
+   * 서버에 결제가 설정되지 않았으면 `BILLING_NOT_CONFIGURED`, 결제 서비스가 답하지 않으면
+   * `BILLING_PROVIDER_FAILED` 코드의 `ApiError` 를 던진다. 너무 자주 부르면 `RATE_LIMITED` 다.
+   */
+  syncSubscription(): Promise<PlanStatus>
   /**
    * 내 이름을 고친다 (앞뒤 공백을 떼고 1~50자). 바뀐 계정 정보를 돌려준다.
    *
@@ -631,6 +652,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       }),
     getAccount: () => request('/me', accountSchema, { authenticated: true }),
     getPlanStatus: () => request('/me/plan', planStatusSchema, { authenticated: true }),
+    getBillingConfig: () => request('/billing/config', billingConfigSchema),
+    syncSubscription: () =>
+      request('/billing/sync', planStatusSchema, {
+        method: 'POST',
+        authenticated: true,
+        timeoutMs: BILLING_SYNC_TIMEOUT_MS,
+      }),
     exportData: () => request('/me/export', dataExportSchema, { authenticated: true }),
     deleteAccount: async (email) => {
       await request('/me/delete', null, {

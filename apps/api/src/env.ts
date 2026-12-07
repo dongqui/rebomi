@@ -85,6 +85,43 @@ const schema = z.object({
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
     z.coerce.number().min(0).max(1).optional(),
   ),
+  /**
+   * 결제 (billing.md BILL-4, docs/workflow/billing-setup.md). 서버는 RevenueCat만 본다.
+   * RevenueCat의 비밀 API 키(`sk_…`). 없으면 서버는 뜨지만 결제가 꺼진다 — 설정은
+   * `enabled: false` 로 답하고 동기화와 웹훅은 503이다. 워커와 같은 값이어야 한다.
+   */
+  REVENUECAT_SECRET_API_KEY: optionalText,
+  /** 유료를 뜻하는 RevenueCat 권한(entitlement)의 식별자. 없으면 `paid`. 워커와 같은 값. */
+  REVENUECAT_ENTITLEMENT_ID: optionalText,
+  /**
+   * RevenueCat 웹훅 설정의 Authorization 헤더에 넣은 값. 없으면 웹훅을 받지 않는다(503).
+   * 추측할 수 없게 32자 이상의 난수로 한다.
+   */
+  REVENUECAT_WEBHOOK_AUTH: optionalText.pipe(
+    z.string().min(32, 'REVENUECAT_WEBHOOK_AUTH는 32자 이상이어야 합니다').optional(),
+  ),
+  /**
+   * 샌드박스(테스트) 결제로 얻은 권한도 유료로 볼지. 운영에서는 false — 테스트 결제로 유료가
+   * 되지 않는다. 개발·스테이징에서만 true. 워커와 같은 값이어야 한다.
+   */
+  BILLING_ALLOW_SANDBOX: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /** 화면에 보일 월 구독 가격의 글자("월 6,900원"). 가격이 정해지기 전에는 비운다 (D-25). */
+  BILLING_MONTHLY_PRICE_LABEL: optionalText,
+  /**
+   * 웹 결제(Paddle.js)에 내려 줄 공개 값. 셋이 모두 있어야 웹 결제를 연다.
+   * `sandbox` / `production` — Paddle은 둘이 서로 다른 계정이다.
+   */
+  PADDLE_ENVIRONMENT: optionalText.pipe(z.enum(['sandbox', 'production']).optional()),
+  /** Paddle의 client-side token(`test_…` / `live_…`). 공개해도 되는 값이다. */
+  PADDLE_CLIENT_TOKEN: optionalText,
+  /** 월 구독의 Paddle price ID(`pri_…`). */
+  PADDLE_PRICE_ID: optionalText,
+  /** 앱 내 결제(RevenueCat SDK)에 내려 줄 플랫폼별 공개 SDK 키. 공개해도 되는 값이다. */
+  REVENUECAT_IOS_SDK_KEY: optionalText,
+  REVENUECAT_ANDROID_SDK_KEY: optionalText,
 })
 
 export type Env = z.infer<typeof schema>

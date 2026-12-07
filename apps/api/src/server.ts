@@ -1,3 +1,4 @@
+import { DEFAULT_ENTITLEMENT_ID, createRevenueCatProvider } from '@rebomi/billing'
 import { createDb } from '@rebomi/db'
 import { embedderFromEnv } from '@rebomi/embedding'
 import { buildApp } from './app.js'
@@ -37,8 +38,38 @@ const resurfacingUnsubscribe = env.MAIL_UNSUBSCRIBE_SECRET
   ? { secret: env.MAIL_UNSUBSCRIBE_SECRET, webBaseUrl: env.WEB_BASE_URL }
   : null
 
+// RevenueCat 키가 없으면 결제가 꺼진 서버다. 공개 설정은 있는 것만 내려 준다.
+const entitlementId = env.REVENUECAT_ENTITLEMENT_ID ?? DEFAULT_ENTITLEMENT_ID
+const billing = {
+  provider: env.REVENUECAT_SECRET_API_KEY
+    ? createRevenueCatProvider({
+        apiKey: env.REVENUECAT_SECRET_API_KEY,
+        entitlementId,
+        allowSandbox: env.BILLING_ALLOW_SANDBOX,
+      })
+    : null,
+  webhookAuthorization: env.REVENUECAT_WEBHOOK_AUTH ?? null,
+  config: {
+    monthlyPriceLabel: env.BILLING_MONTHLY_PRICE_LABEL ?? null,
+    paddle:
+      env.PADDLE_ENVIRONMENT && env.PADDLE_CLIENT_TOKEN && env.PADDLE_PRICE_ID
+        ? {
+            environment: env.PADDLE_ENVIRONMENT,
+            clientToken: env.PADDLE_CLIENT_TOKEN,
+            priceId: env.PADDLE_PRICE_ID,
+          }
+        : null,
+    revenueCat: {
+      entitlementId,
+      iosApiKey: env.REVENUECAT_IOS_SDK_KEY ?? null,
+      androidApiKey: env.REVENUECAT_ANDROID_SDK_KEY ?? null,
+    },
+  },
+}
+
 const app = buildApp({
   db,
+  billing,
   inquiryMail,
   resurfacingUnsubscribe,
   search: {
@@ -66,6 +97,19 @@ if (!inquiryMail) {
 
 if (!resurfacingUnsubscribe) {
   app.log.warn('MAIL_UNSUBSCRIBE_SECRET이 비어 있어 재노출 메일의 수신 거부 링크를 받지 못합니다')
+}
+
+if (!billing.provider) {
+  app.log.warn('REVENUECAT_SECRET_API_KEY가 비어 있어 결제를 받지 않습니다')
+} else {
+  if (!billing.webhookAuthorization) {
+    app.log.warn(
+      'REVENUECAT_WEBHOOK_AUTH가 비어 있어 결제 웹훅을 받지 않습니다 — 갱신·해지·만료가 늦게 반영됩니다',
+    )
+  }
+  if (env.BILLING_ALLOW_SANDBOX) {
+    app.log.warn('BILLING_ALLOW_SANDBOX=true — 테스트 결제로도 유료가 됩니다. 운영에서는 끕니다')
+  }
 }
 
 if (embedding.embedder) {

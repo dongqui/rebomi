@@ -41,6 +41,13 @@ export const ERROR_CODES = {
    * 400으로 낸다. 아무것도 지워지지 않았다.
    */
   ACCOUNT_EMAIL_MISMATCH: 'ACCOUNT_EMAIL_MISMATCH',
+  /** 서버에 결제가 설정되지 않음 (billing.md BILL-4). 서버가 503으로 낸다. 결제를 열 수 없다. */
+  BILLING_NOT_CONFIGURED: 'BILLING_NOT_CONFIGURED',
+  /**
+   * 결제 서비스에서 구독 상태를 읽지 못함. 서버가 502로 낸다. 요금제는 바뀌지 않았다 —
+   * 잠시 뒤 다시 동기화하면 된다.
+   */
+  BILLING_PROVIDER_FAILED: 'BILLING_PROVIDER_FAILED',
   /** 짧은 시간에 너무 많이 요청함. 서버가 429로 낸다. 잠시 뒤 다시 보내면 된다. */
   RATE_LIMITED: 'RATE_LIMITED',
   /** 그 밖의 클라이언트 잘못(415 등). 서버가 해당 4xx로 낸다. */
