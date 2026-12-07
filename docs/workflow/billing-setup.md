@@ -4,6 +4,8 @@
 
 결정(2026-12-07): 웹은 Paddle, 앱은 App Store·Google Play 결제, 권한은 RevenueCat 한곳에 모은다. 서버는 RevenueCat만 본다. 구조는 [architecture §7 "구독 상태"](../architecture.md#7-비용-통제와-사용량-집행)에 있다.
 
+모바일 앱의 빌드와 샌드박스 확인은 [§9](#9-모바일-앱--개발-빌드와-샌드박스-확인)에 있다.
+
 외부 서비스의 화면 이름과 동작은 **2026-12-07에 각 공식 문서에서 확인한 것**이다. 문서에서 확인하지 못한 것과 실제 계정에서 해 보지 못한 것은 [§8](#8-확인하지-못한-것)에 모았다. 대시보드의 메뉴 이름은 문서가 부르는 그대로 적었다 — 실제 화면과 다르면 화면을 따른다.
 
 ## 0. 먼저 정할 것
@@ -180,6 +182,101 @@ Railway의 api·워커 서비스에 넣는다. 전체 표와 "없으면" 동작�
 - RevenueCat 공개 SDK 키의 모양, 비밀 키를 만들 때의 정확한 선택지.
 - App Store Connect에서 In-App Purchase Key를 만드는 데 필요한 역할, Google Play에서 내부 테스트 트랙으로도 되는지(문서는 비공개 테스트만 말한다), Play의 결제 프로필 설정.
 - 스토어 심사의 결제가 샌드박스로 잡히는지와 그때 `BILLING_ALLOW_SANDBOX`를 어떻게 둘지(§6).
+
+**모바일 앱 (§9) — 실제로 해 보지 못한 것**
+
+- 네이티브 빌드. `react-native-purchases`를 넣은 뒤 `expo prebuild`와 Android·iOS 빌드를 돌려 보지 않았다(자바스크립트 번들만 만들어 봤다). iOS는 빌드해 본 적이 없다.
+- 기기에서의 구매·복원·구독 관리 화면 열기, SDK가 실제로 돌려주는 값(가격 문자열의 모양, 오류 코드, 취소 표시).
+- **Android 메인 액티비티의 `launchMode`.** RevenueCat의 React Native 문서: 새 프로젝트의 `singleTask`는 "구매를 취소시킬 수 있다" — 결제 수단에 따라 Google Play가 다른 앱에서 확인을 요구하고, 그동안 앱이 뒤로 가면 `launchMode`가 `standard`나 `singleTop`이 아닐 때 구매가 취소된다. 이 앱은 Expo 기본값 `singleTask`다. Expo의 딥링크 scheme 설정이 `singleTask` 액티비티에 붙고, 로그인 딥링크(`rebomi://login`)와 공유 수신이 같은 액티비티로 들어와 **바꾸지 않았다.** RevenueCat의 Expo 문서에는 이 내용이 없다. 은행 앱 확인이 필요한 결제 수단으로 기기에서 해 보고 정한다.
+
+**모바일 앱 (§9) — 공식 문서에서 확인하지 못한 것**
+
+- Apple Developer Program License Agreement Schedule 2의 구독 표시 조항 원문(문서가 길어 그 절까지 읽지 못했다). Apple의 "Auto-renewable subscriptions" 페이지와 심사 지침 3.1.2(c)로 대신 확인했다.
+- 익명이 아닌 사용자에서 `logOut`을 부른 뒤의 SDK 동작의 세부, 이미 익명일 때 `logOut`이 던지는지(SDK에 `LOG_OUT_ANONYMOUS_USER_ERROR` 코드가 있어 던지는 것으로 보고 무시하게 했다).
+- **로그아웃할 때 SDK의 `logOut`을 부르는 것이 맞는지.** RevenueCat의 사용자 식별 문서는 자체 ID만 쓰는 앱이면 `logOut`을 부르지 말고 다음 사용자가 로그인할 때 `logIn`만 부르라고 권한다. 앱은 Issue의 결정대로 로그아웃·계정 삭제 때 `logOut`한다 — 그 뒤 기기의 SDK는 이름 없는 사용자(`$RCAnonymousID:…`)가 되고, 문서에 따르면 그 상태에서 다음 계정이 `logIn`하면 두 사용자의 정보가 합쳐질 수 있다. 같은 기기·같은 스토어 계정에서 Rebomi 계정을 바꿔 가며 쓸 때 앞 계정의 구독이 뒤 계정으로 옮겨 가는지는 §2.2-5의 설정과 함께 샌드박스에서 확인한다(§9.4-7).
+- 구매 취소를 알리는 방식. 문서의 예시는 `e.userCancelled`이고 SDK의 타입은 그것을 쓰지 말고 오류 코드 `PURCHASE_CANCELLED_ERROR`를 보라고 한다 — 앱은 둘 다 본다.
+- RevenueCat이 주는 `managementURL`의 스토어별 값(문서는 "기기와 결제한 스토어에 맞는 주소"라고만 한다). 앱은 https 주소일 때만 열고, 없으면 Apple·Google 문서의 구독 관리 주소를 연다.
+- Paddle의 고객 포털 주소를 iOS 앱 안에서 여는 것이 심사 지침에 맞는지. 앱은 열지 않고 글로만 안내한다.
+- 스토어 상품을 읽지 못할 때 SDK가 던지는지 빈 offering을 주는지(앱은 둘 다 "가격을 불러오지 못했어요"로 다룬다).
+- Expo SDK 58의 iOS 빌드에서 SDK 11이 문제없이 설치되는지 — 문서는 SDK 11이 CocoaPods를 지원한다고만 한다. CocoaPods trunk는 2026-12-02부터 읽기 전용이고 이미 올라간 버전은 그대로 받을 수 있다고 한다(SDK 11의 새 버전이 CocoaPods로 계속 나오는지는 확인하지 못했다).
+- RevenueCat 문서가 Expo 설치의 조건으로 적은 "Expo SDK 58 이상"이 SDK 11에도 해당하는지(문서는 버전을 가르지 않는다. 이 저장소는 58이라 어느 쪽이든 맞는다).
+
+## 9. 모바일 앱 — 개발 빌드와 샌드박스 확인
+
+**이 절의 어느 것도 실제로 해 보지 못했다.** 앱의 코드는 가짜 SDK로만 테스트했다(§8). 아래는 2026-12-07에 RevenueCat·Apple·Google의 공식 문서에서 확인한 순서이고, 기기에서 하는 일은 전부 **사용자**가 한다.
+
+### 9.1 앱이 쓰는 것
+
+- SDK는 `react-native-purchases` **11.x**다(최신은 12). RevenueCat의 Expo 문서: 최신 SDK는 iOS 의존성을 Swift Package Manager(SPM)로 넣고 Expo의 SPM 지원은 실험적이며, "iOS 빌드가 아직 CocoaPods로 RevenueCat을 설치하면 SDK 11을 쓴다". 같은 문서의 SPM 이전 안내는 `expo-router` 같은 흔한 Expo 라이브러리가 아직 SPM을 지원하지 않고, 올리기 전에 프로젝트의 모든 네이티브 의존성이 SPM을 지원해야 한다고 한다 — 이 앱은 `expo-router`를 쓴다. SDK 11은 CocoaPods를 지원하고 React Native 0.80 이상을 요구한다(이 저장소는 Expo SDK 58·React Native 0.88). `expo-router`가 SPM을 지원하면 12로 올린다. 화면은 직접 그리므로 `react-native-purchases-ui`(Paywall)는 넣지 않았다.
+- **앱에 넣을 키가 없다.** 공개 SDK 키와 권한 식별자는 앱이 `GET /billing/config`에서 받는다 — api의 `REVENUECAT_IOS_SDK_KEY`·`REVENUECAT_ANDROID_SDK_KEY`(§5)만 채우면 된다. `EXPO_PUBLIC_*` 환경변수를 더하지 않았다.
+- 플랫폼의 키가 비어 있으면 그 플랫폼의 앱은 구독 버튼 대신 "앱 내 결제를 준비하고 있어요"를 보인다. Android만 먼저 열려면 `REVENUECAT_ANDROID_SDK_KEY`만 넣는다.
+- 설정 플러그인(`app.json`의 `plugins`)은 더할 것이 없다. RevenueCat의 Expo 문서가 말하는 플러그인은 Expo SDK 56 이하에서 Xcode 27로 iOS를 빌드할 때의 것 하나뿐이다.
+
+### 9.2 개발 빌드를 다시 만든다
+
+`react-native-purchases`는 네이티브 코드가 있다. **이 패키지를 넣기 전에 만든 개발 빌드에는 결제 모듈이 없다** — 그 빌드에서는 앱이 죽지 않고 "준비 중"을 보인다. Expo Go에서도 같다(RevenueCat 문서: Expo Go에서는 SDK가 흉내 모드로 돌고 실제 구매는 되지 않는다. 앱은 그 흉내 모드를 쓰지 않는다).
+
+1. `pnpm install` 뒤에 네이티브 프로젝트를 다시 만들고 빌드한다: `apps/mobile`에서 `pnpm prebuild` → `pnpm android`(또는 `pnpm ios` — macOS). RevenueCat 문서는 EAS 빌드(`eas build --platform android --profile development`)를 예로 든다 — 이 저장소에는 EAS 설정(`eas.json`)이 아직 없다.
+2. 문서: "SDK를 설치한 뒤에는 전체 빌드를 해야 한다. 빌드 없이 다시 불러오기만 하면 오류가 난다."
+
+### 9.3 RevenueCat의 offering
+
+앱은 **지금 내놓은 offering(`current`)의 월 구독 패키지 하나**만 읽는다.
+
+1. §2.3-3에서 만든 offering에 패키지를 더할 때 Identifier를 기간에 맞는 것(Monthly)으로 고른다 — 앱은 SDK의 `offerings.current.monthly`를 읽는다. 다른 Identifier로 만들면 앱이 상품을 찾지 못해 "스토어에서 가격을 불러오지 못했어요"가 뜬다.
+2. 그 패키지에 App Store 상품(§3)과 Google Play 상품(§4)을 붙인다.
+3. 그 offering을 프로젝트의 **Default Offering**으로 둔다 — SDK의 `current`는 Default Offering이다(Targeting·Experiments를 쓰지 않을 때).
+4. 스토어 상품의 기간은 **한 달**이어야 한다. 앱은 기간이 한 달(`P1M`)이 아닌 상품을 팔지 않는다(화면이 "월"이라고 적는다).
+5. 스토어 상품에 첫 구매 할인이나 무료 체험(introductory offer)을 걸지 않는다 — 화면이 그것을 알리지 않는다. Apple과 Google 모두 그런 혜택의 기간과 그 뒤의 가격을 결제 전에 밝히라고 한다.
+6. "Transferring purchases seen on multiple App User IDs"(§2.2-5)가 구매 복원의 동작을 정한다: 기본값 **Transfer to new App User ID**면, 다른 Rebomi 계정으로 결제한 스토어 계정에서 "구매 복원"을 누를 때 구독이 지금 계정으로 옮겨 온다.
+
+### 9.4 샌드박스로 확인하는 순서
+
+서버는 `BILLING_ALLOW_SANDBOX=true`여야 샌드박스 결제를 유료로 본다(§6). 운영 서버가 아니라 개발·스테이징 서버를 가리키는 빌드로 한다.
+
+**Android (Google Play)**
+
+1. Play Console의 **Monetization settings → License testing**에 테스트 기기의 Google 계정을 넣는다. 기기에는 그 계정 하나만 로그인해 둔다.
+2. 비공개 테스트(closed testing) 트랙에 **서명한 빌드**를 올리고, 테스터 목록에 그 계정을 넣고, 기기에서 Opt-in 주소를 열어 테스터가 된다(§4-1). 하지 않으면 상품이 불러와지지 않는다.
+3. 패키지 이름이 `app.rebomi`인 빌드로 확인한다. Google은 실제 기기를 권하고, 에뮬레이터를 쓰려면 Google Play 서비스가 있어야 한다. 기기에 화면 잠금(PIN)이 없으면 구독 결제가 "Something went wrong"으로 실패할 수 있다.
+4. 테스트 구독은 빨리 갱신된다: 한 달짜리는 5분마다, 최대 6번.
+
+**iOS (App Store)** — macOS가 있어야 빌드할 수 있다.
+
+1. App Store Connect의 **Users and Access > Sandbox Testers**에서 샌드박스 계정을 만든다.
+2. 기기의 설정에서 그 계정으로 로그인한다: iOS 18 이상은 **Settings > Developer > Sandbox Apple Account**, 그 전은 **Settings > App Store > Sandbox Account**.
+3. 샌드박스의 한 달 구독은 5분마다 갱신된다(하루 최대 12번). TestFlight 빌드의 구매도 샌드박스이고 RevenueCat은 TestFlight 설치를 샌드박스로 본다.
+4. 다시 처음부터 해 보려면 App Store Connect에서 그 테스터의 구매 기록을 지운다.
+
+**앱에서 볼 것** (두 플랫폼 공통)
+
+1. 마이페이지 → "플랜 보기": 지금 요금제와 한도, 그리고 구독 카드에 **스토어의 현지 가격**이 "월 ₩…"로 보인다. 가격 대신 "준비 중"이면 서버의 설정(`GET /billing/config`의 `enabled`, 그 플랫폼의 키)이나 빌드(§9.2)를, "가격을 불러오지 못했어요"면 offering(§9.3)과 스토어의 테스터 설정을 본다.
+2. "구독하기" → 스토어의 결제 창 → 결제. 화면이 "결제를 확인하고 있어요"를 거쳐 요금제 "유료"와 다음 갱신일, 결제한 곳을 보인다. 마이페이지로 돌아가면 구독 카드도 유료다. RevenueCat 대시보드에서 **View Sandbox Data**를 켜고 그 구매가 우리 계정 ID(UUID)의 고객에게 붙었는지 본다 — `$RCAnonymousID:`로 시작하는 고객에게 붙었으면 로그인 연결이 잘못된 것이다.
+3. 결제 창을 닫는다 → 화면이 그대로이고 알림이 없다.
+4. 서버를 끄거나 `BILLING_ALLOW_SANDBOX=false`인 서버로 결제한다 → "결제는 됐어요. 요금제에 반영하는 중이에요"와 "다시 확인"이 보이고, 서버를 고친 뒤 "다시 확인"을 누르면 유료가 된다.
+5. 앱을 지웠다 다시 깔고 같은 계정으로 로그인한다 → 서버가 유료를 기억하므로 복원 없이 유료다. 다른 Rebomi 계정으로 로그인해 "구매 복원"을 누른다 → §9.3-6의 설정대로 구독이 옮겨 오는지 본다.
+6. 유료 화면의 "구독 관리" → 스토어의 구독 관리 화면이 열린다. 거기서 해지하면 웹훅 뒤에(§2.4) 화면이 "…에 끝남"과 해지 안내를 보인다.
+7. 로그아웃하고 다른 계정으로 로그인한 뒤 요금제 화면을 연다 → 앞 계정의 구독이 보이지 않는다(RevenueCat 대시보드에서 두 계정이 따로다).
+8. Paddle sandbox로 웹에서 결제한 계정으로 앱에 로그인한다 → 요금제가 유료이고, "구독 관리" 버튼 대신 웹에서 관리한다는 안내가 보인다.
+
+### 9.5 스토어 심사 전에 볼 것
+
+앱의 구독 화면은 아래를 넣어 두었다. 심사 전에 화면에서 다시 확인한다.
+
+| 요구 | 출처 | 앱에서 |
+| --- | --- | --- |
+| 구독의 이름과 기간, 기간 동안 받는 것 | Apple "Auto-renewable subscriptions"의 "Clearly describing subscriptions", 심사 지침 3.1.2(c) | 요금제 화면의 설명과 비교표, "월 ₩…" |
+| 갱신 가격을 또렷하게, 현지 통화로 | 같은 문서 | 스토어가 준 현지 가격 문자열이 카드에서 가장 큰 글자다 |
+| 구매 복원 | 같은 문서, 심사 지침 3.1.1 | "구매 복원" |
+| 이용약관·개인정보 처리방침 링크(앱과 스토어 등록 정보 모두) | 같은 문서 | 구독 카드의 두 링크. **스토어 등록 정보에도 따로 넣는다** |
+| 구독 비용, 결제 주기, 자동 갱신을 추가 동작 없이 보이게 | Google Play "Subscriptions" 정책 | "월 ₩…", "매달 자동으로 결제돼요" |
+| 구독을 관리·해지하는 방법을 앱에서 알리고 해지할 온라인 수단에 닿게 | Google Play "Subscriptions" 정책, Android "Use deep links to allow users to manage a subscription" | 결제 전의 "해지는 …의 구독 관리에서", 유료일 때의 "구독 관리" 버튼 |
+| 앱 안에서 스토어 밖의 결제로 보내지 않는다 | 심사 지침 3.1.1(a)·3.1.3, Google Play "Payments" 정책 4항 | 웹 결제로 가는 문구·링크가 없다. 웹에서 결제한 구독은 "웹에서 관리"라고 글로만 알린다 |
+
+- **App Store 심사 지침 3.1.3(b)**: 웹에서 산 구독을 앱에서 쓰게 하려면 같은 것을 앱 내 결제로도 살 수 있어야 한다 — 그래서 iOS 앱을 내려면 App Store 상품과 iOS SDK 키가 있어야 한다("준비 중"인 채로 내면 걸릴 수 있다).
+- 약관·개인정보처리방침에 결제·자동 갱신·해지 조건이 있어야 한다(§0). 지금 문서는 초안이다([architecture §8](../architecture.md#8-개인정보)).
+
+출처: [RevenueCat — Expo 설치](https://www.revenuecat.com/docs/getting-started/installation/expo), [CocoaPods에서 SPM으로](https://www.revenuecat.com/docs/sdk-guides/react-native-cocoapods-to-spm-migration), [React Native 설치](https://www.revenuecat.com/docs/getting-started/installation/reactnative), [사용자 식별](https://www.revenuecat.com/docs/customers/identifying-customers), [상품 보이기](https://www.revenuecat.com/docs/getting-started/displaying-products), [구매](https://www.revenuecat.com/docs/getting-started/making-purchases), [구매 복원](https://www.revenuecat.com/docs/getting-started/restoring-purchases), [오류](https://www.revenuecat.com/docs/test-and-launch/errors), [Offerings](https://www.revenuecat.com/docs/offerings/overview), [구독 관리](https://www.revenuecat.com/docs/subscription-guidance/managing-subscriptions), [샌드박스](https://www.revenuecat.com/docs/test-and-launch/sandbox), [Apple 샌드박스](https://www.revenuecat.com/docs/test-and-launch/sandbox/apple-app-store), [Google Play 샌드박스](https://www.revenuecat.com/docs/test-and-launch/sandbox/google-play-store) · [App Store 심사 지침](https://developer.apple.com/app-store/review/guidelines/), [Apple — Auto-renewable subscriptions](https://developer.apple.com/app-store/subscriptions/), [Apple — Handling Subscriptions Billing](https://developer.apple.com/documentation/storekit/handling-subscriptions-billing) · [Google Play — Subscriptions 정책](https://support.google.com/googleplay/android-developer/answer/9900533), [Google Play — Payments 정책](https://support.google.com/googleplay/android-developer/answer/9858738), [Android — Subscriptions](https://developer.android.com/google/play/billing/subscriptions)
 
 ## 참고한 문서 (2026-12-07)
 
