@@ -14,6 +14,11 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useSession } from '../auth/session'
+import {
+  planSummary as planSummaryOf,
+  type PlanSummary,
+  type PlanSummaryStore,
+} from '../billing/plan-view'
 import { useTheme, type Theme } from '../theme'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
@@ -35,8 +40,12 @@ import {
 
 type Props = {
   client: AccountClient
+  /** 구독 카드에 보일 요금제 상태. 화면이 앞에 올 때마다 새로 받는 것은 부른 쪽이 한다. */
+  planSummary: PlanSummaryStore
   /** 앞 화면으로 돌아간다. */
   onBack(): void
+  /** 요금제 화면을 연다. */
+  onPlan(): void
   /** 문의 폼을 연다. */
   onContact(): void
   /** 재노출 설정을 연다. */
@@ -48,17 +57,28 @@ type Props = {
  *
  * 화면을 열 때마다 계정 정보를 새로 받는다 — 웹에서 고친 이름이 이때 들어온다.
  *
- * 디자인에 있지만 아직 없는 것: 구독 관리 버튼(결제), 고객센터의 다른 줄, 버전 표기. 계정 삭제는
+ * 구독 카드의 버튼은 요금제 화면을 연다 — 디자인은 구독 중일 때 결제한 곳의 관리 화면으로 바로
+ * 보내지만, 어디서 결제했는지에 따라 앱에서 관리할 수 없는 구독이 있어 요금제 화면이 안내한다.
+ *
+ * 디자인에 있지만 아직 없는 것: 고객센터의 다른 줄, 버전 표기. 계정 삭제는
  * 로그아웃 아래의 조용한 붉은 글자 버튼이고, 확인 창에 계정 이메일 입력이 더 있다 (account.md ACC-5).
  * "재노출" 묶음의 재노출 설정 줄은 디자인(RebomiAccount)에 없다 — 재노출 설정(RebomiSettings)이
  * 마이페이지에서 들어온다고 적어 둔 것을 따랐다.
  */
-export function AccountScreen({ client, onBack, onContact, onResurfacingSettings }: Props) {
+export function AccountScreen({
+  client,
+  planSummary,
+  onBack,
+  onPlan,
+  onContact,
+  onResurfacingSettings,
+}: Props) {
   const theme = useTheme()
   const strings = useStrings()
   const { signOut } = useSession()
   const [store] = useState(() => createAccountStore({ client }))
   const state = useSyncExternalStore(store.subscribe, store.getState)
+  const planStatus = useSyncExternalStore(planSummary.subscribe, planSummary.getState)
   const [leaving, setLeaving] = useState(false)
 
   useEffect(() => {
@@ -119,13 +139,11 @@ export function AccountScreen({ client, onBack, onContact, onResurfacingSettings
             >
               {strings.account.subTitle}
             </Text>
-            <View
-              style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface }]}
-            >
-              <Text style={[styles.plan, { color: theme.textStrong }]}>
-                {strings.account.plans[state.account.plan]}
-              </Text>
-            </View>
+            <PlanCard
+              summary={planSummaryOf(state.account.plan, planStatus, strings)}
+              onPress={onPlan}
+              theme={theme}
+            />
           </>
         )}
 
@@ -181,6 +199,45 @@ export function AccountScreen({ client, onBack, onContact, onResurfacingSettings
         />
       )}
     </SafeAreaView>
+  )
+}
+
+/** 구독 카드: 요금제 이름, 설명 줄, 요금제 화면을 여는 버튼 (디자인 RebomiAccount의 앱 화면). */
+function PlanCard({
+  summary,
+  onPress,
+  theme,
+}: {
+  summary: PlanSummary
+  onPress(): void
+  theme: Theme
+}) {
+  const foreground = summary.emphasized ? theme.onBrand : theme.textStrong
+  return (
+    <View style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+      <Text style={[styles.plan, { color: theme.textStrong }]}>{summary.name}</Text>
+      {summary.line !== '' && (
+        <Text style={[styles.planLine, { color: theme.textSub }]}>{summary.line}</Text>
+      )}
+      {/* 디자인의 카드에는 없는 줄이다 — 이번 달 사용량을 마이페이지에서 본다 (billing.md §6). */}
+      {summary.usage !== null && (
+        <Text style={[styles.planLine, { color: theme.textSub }]}>{summary.usage}</Text>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={summary.button}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.planButton,
+          { backgroundColor: summary.emphasized ? theme.brand : theme.fillWeak },
+          pressed && { opacity: 0.86 },
+        ]}
+      >
+        <Text numberOfLines={1} style={[styles.planButtonLabel, { color: foreground }]}>
+          {summary.button}
+        </Text>
+      </Pressable>
+    </View>
   )
 }
 
@@ -568,6 +625,16 @@ const styles = StyleSheet.create({
   },
   card: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 18 },
   plan: { fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  planLine: { fontSize: 15, lineHeight: 21.75, marginTop: 2 },
+  planButton: {
+    height: 48,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    marginTop: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planButtonLabel: { fontSize: 17, fontWeight: '600' },
   row: {
     minHeight: 64,
     borderWidth: 1,

@@ -1,7 +1,12 @@
-import type { ExtractionLevel, PlanName, ResurfacingFrequency } from '@rebomi/api-contract'
+import type {
+  ExtractionLevel,
+  PlanName,
+  ResurfacingFrequency,
+  SubscriptionStore,
+} from '@rebomi/api-contract'
 
 /**
- * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈·검색과 탭은 RebomiMobile, 마이페이지는 RebomiAccount, 문의 폼은 RebomiContact, 보관함은 RebomiLibrary의 것이다.
+ * 화면 문구. 로그인 화면은 디자인 RebomiLogin, 홈·검색과 탭은 RebomiMobile, 마이페이지는 RebomiAccount, 요금제는 RebomiPlan, 문의 폼은 RebomiContact, 보관함은 RebomiLibrary의 것이다.
  * 기기 언어가 한국어면 한국어, 아니면 영어.
  *
  * 웹(`apps/web/src/shell/copy.ts`)과 같은 뜻의 문구는 같은 말로 맞춘다. 두 곳이 문구를
@@ -65,6 +70,110 @@ const ko = {
     deleteConfirm: '삭제하기',
     deleteFailed: '계정을 삭제하지 못했어요. 다시 시도해 주세요.',
     deleteMismatch: '계정의 이메일과 달라요. 다시 확인해 주세요.',
+    // 구독 카드의 설명 줄과 버튼 (디자인 RebomiAccount). 버튼은 요금제 화면을 연다. 디자인의
+    // 플랜 이름(Rebomi Plus)이 아니라 위의 요금제 이름을 쓴다 (mypage.md MY-5).
+    planLines: {
+      free: '무료 플랜을 쓰고 있어요.',
+      // 디자인에 없는 줄이다 — 디자인의 마이페이지에는 체험이 없다.
+      trial: (days: number) => `체험이 ${days}일 남았어요.`,
+      paid: '유료 플랜을 쓰고 있어요.',
+      /** `day` 는 `plan.monthDay` 로 만든 날짜다. */
+      renews: (day: string) => `${day}에 갱신돼요.`,
+      ends: (day: string) => `${day}에 끝나요. 더 결제되지 않아요.`,
+    },
+    seePlans: '플랜 보기',
+    manageSubscription: '구독 관리',
+    resumeSubscription: '구독 계속하기',
+  },
+  // 요금제 (디자인 RebomiPlan의 앱 화면, billing.md BILL-4). "디자인에 없는"이라고 적지 않은
+  // 문구는 디자인의 것이다.
+  plan: {
+    title: '요금제',
+    sub: '저장과 다시 보여주기는 누구나 무료예요. 구독하면 AI 요약과 의미 검색, 북마크 가져오기를 쓸 수 있어요.',
+    // 디자인에 없는 문구다.
+    loadFailed: '요금제를 불러오지 못했어요. 다시 시도해 주세요.',
+    nowTitle: '지금 요금제',
+    usage: '이번 달 AI 요약',
+    usageTrial: '체험 기간 AI 요약',
+    /** 날짜의 월과 일. 갱신일·끝나는 날에 쓴다. */
+    monthDay: (date: Date) => `${date.getMonth() + 1}월 ${date.getDate()}일`,
+    daysLeft: (days: number) => `${days}일 남음`,
+    renews: (day: string) => `${day}에 갱신`,
+    ends: (day: string) => `${day}에 끝남`,
+    lines: {
+      free: '새로 저장한 것에는 요약이 붙지 않아요. 이미 만든 요약은 그대로 보여요.',
+      trial: '가입하고 14일 동안 AI 기능을 쓸 수 있어요. 끝나면 무료가 돼요.',
+      paid: 'AI 요약과 의미 검색, 북마크 가져오기를 쓰고 있어요.',
+    } as Record<PlanName, string>,
+    over: '이번 달 한도를 다 썼어요. 새로 저장한 것은 기다렸다가 다음 달 한도가 돌아오면 요약해요.',
+    // 디자인에 없는 문구다 — 체험의 한도는 돌아오지 않는다 (billing.md §5).
+    overTrial: '체험 기간의 한도를 다 썼어요. 새로 저장한 것에는 요약이 붙지 않고 기다려요.',
+    ending: (day: string) =>
+      `해지했어요. ${day}까지는 유료 기능을 쓰고, 그 뒤로 무료가 돼요. 저장한 것은 지워지지 않아요.`,
+    manage: '구독 관리',
+    // 여기부터 `buyTitle` 앞까지는 디자인에 없는 문구다 — 구독 정보는 architecture §7이 정했다.
+    billingIssue: '결제에 문제가 있어요. 결제한 곳에서 결제 수단을 확인해 주세요.',
+    paidAt: {
+      app_store: 'App Store에서 결제한 구독이에요.',
+      play_store: 'Google Play에서 결제한 구독이에요.',
+      paddle: '웹에서 결제한 구독이에요.',
+      other: '',
+    } as Record<SubscriptionStore, string>,
+    // 이 기기의 스토어에서 결제하지 않은 구독은 앱에서 관리할 수 없다 — 어디서 하는지만 알린다.
+    manageElsewhere: {
+      app_store: 'iPhone이나 iPad의 App Store 구독 관리에서 해지하거나 결제 수단을 바꿀 수 있어요.',
+      play_store: 'Google Play의 구독 관리에서 해지하거나 결제 수단을 바꿀 수 있어요.',
+      paddle: '해지와 결제 수단 변경은 Rebomi 웹에서 할 수 있어요. 앱에서는 할 수 없어요.',
+      other: '이 구독은 결제한 곳에서 관리할 수 있어요.',
+    } as Record<SubscriptionStore, string>,
+    buyTitle: '구독하기',
+    /** `price` 는 스토어가 준 현지 가격 문자열이다. 디자인의 자리 표시("가격 미정")를 대신한다. */
+    price: (price: string) => `월 ${price}`,
+    // 디자인은 "매달 결제돼요"다. 자동으로 갱신된다는 것을 밝힌다 (스토어의 구독 표시 규칙).
+    buyDesc: '매달 자동으로 결제돼요. 언제든 해지할 수 있어요.',
+    subscribe: '구독하기',
+    // 디자인은 "스토어 계정으로 결제해요."뿐이다. 어디서 해지하는지를 더했다 (스토어의 구독 표시 규칙).
+    storeNote: {
+      ios: 'Apple 계정으로 결제해요. 해지는 App Store의 구독 관리에서 할 수 있어요.',
+      android: 'Google Play 계정으로 결제해요. 해지는 Google Play의 구독 관리에서 할 수 있어요.',
+    },
+    failed: '결제하지 못했어요. 요금제는 그대로예요.',
+    // 여기부터 `cmpTitle` 앞까지는 디자인에 없는 문구다.
+    restore: '구매 복원',
+    terms: '이용약관',
+    privacy: '개인정보 처리방침',
+    preparing: '앱 내 결제를 준비하고 있어요.',
+    priceUnreadable: '스토어에서 가격을 불러오지 못했어요. 다시 시도해 주세요.',
+    confirming: '결제를 확인하고 있어요.',
+    reflecting: '결제는 됐어요. 요금제에 반영하는 중이에요. 잠시 후 다시 확인해 주세요.',
+    recheck: '다시 확인',
+    purchased: '구독을 시작했어요.',
+    restored: '구독을 복원했어요.',
+    restoreFailed: '구매를 복원하지 못했어요. 다시 시도해 주세요.',
+    nothingToRestore: '이 스토어 계정에 복원할 구독이 없어요.',
+    pending: '결제가 아직 끝나지 않았어요. 스토어의 안내에 따라 마치면 요금제가 바뀌어요.',
+    cmpTitle: '요금제 비교',
+    free: '무료',
+    paid: '유료',
+    rows: {
+      saving: '저장',
+      keyword: '키워드 검색',
+      resurfacing: '다시 보여주기',
+      ai: 'AI 요약 · 의미 검색',
+      import: '북마크 가져오기',
+    },
+    unlimited: '제한 없음',
+    yes: '가능',
+    no: '없음',
+    /**
+     * 유료의 AI 한도. `limit` 은 서버가 준 수(세 자리마다 쉼표)이고, 서버가 알려 주지 않았으면
+     * null이다 — 디자인의 예시 수치("월 3,000개")를 앱에 박아 두지 않는다.
+     */
+    aiPaid: (limit: string | null) => (limit === null ? '월 한도까지' : `월 ${limit}개`),
+    trialNote: (limit: string | null) =>
+      limit === null
+        ? '14일 체험 동안에는 AI 요약을 정해진 한도까지 쓸 수 있어요. 북마크 가져오기는 체험에 들어 있지 않아요.'
+        : `14일 체험 동안에는 AI 요약을 ${limit}개까지 쓸 수 있어요. 북마크 가져오기는 체험에 들어 있지 않아요.`,
   },
   // 재노출 설정 (디자인 RebomiSettings의 앱 화면). 웹(`copy.ts` 의 `settings`)과 같은 말이다.
   settings: {
@@ -383,6 +492,94 @@ const en: Strings = {
     deleteConfirm: 'Delete account',
     deleteFailed: 'We couldn’t delete your account. Please try again.',
     deleteMismatch: 'That doesn’t match your account email. Please check it.',
+    planLines: {
+      free: 'You’re on the free plan.',
+      trial: (days) => (days === 1 ? '1 day left in your trial.' : `${days} days left in your trial.`),
+      paid: 'You’re on the paid plan.',
+      renews: (day) => `Renews on ${day}.`,
+      ends: (day) => `Ends on ${day}. You won’t be charged again.`,
+    },
+    seePlans: 'See plans',
+    manageSubscription: 'Manage subscription',
+    resumeSubscription: 'Resume subscription',
+  },
+  plan: {
+    title: 'Plan',
+    sub: 'Saving and bringing things back are free for everyone. A subscription adds AI summaries, search by meaning and bookmark import.',
+    loadFailed: 'We couldn’t load your plan. Please try again.',
+    nowTitle: 'Your plan',
+    usage: 'AI summaries this month',
+    usageTrial: 'AI summaries during the trial',
+    monthDay: (date) => `${MONTHS[date.getMonth()]} ${date.getDate()}`,
+    daysLeft: (days) => (days === 1 ? '1 day left' : `${days} days left`),
+    renews: (day) => `Renews ${day}`,
+    ends: (day) => `Ends ${day}`,
+    lines: {
+      free: 'New saves don’t get a summary. Summaries you already have stay.',
+      trial: 'You have AI features for 14 days after signing up. After that you’re on Free.',
+      paid: 'AI summaries, search by meaning and bookmark import are on.',
+    },
+    over: 'You’ve reached this month’s limit. New saves wait and are summarized when the limit comes back next month.',
+    overTrial: 'You’ve reached the trial limit. New saves wait without a summary.',
+    ending: (day) =>
+      `You cancelled. You keep the paid features until ${day}, then move to Free. Nothing you saved is removed.`,
+    manage: 'Manage subscription',
+    billingIssue: 'There’s a problem with your payment. Check your payment method where you subscribed.',
+    paidAt: {
+      app_store: 'Subscribed through the App Store.',
+      play_store: 'Subscribed through Google Play.',
+      paddle: 'Subscribed on the web.',
+      other: '',
+    },
+    manageElsewhere: {
+      app_store:
+        'Cancel or change your payment method in App Store subscriptions on your iPhone or iPad.',
+      play_store: 'Cancel or change your payment method in Google Play subscriptions.',
+      paddle:
+        'Cancel or change your payment method on the Rebomi website. You can’t do that in the app.',
+      other: 'Manage this subscription where you bought it.',
+    },
+    buyTitle: 'Subscribe',
+    price: (price) => `${price} / month`,
+    buyDesc: 'Billed automatically every month. Cancel any time.',
+    subscribe: 'Subscribe',
+    storeNote: {
+      ios: 'You’ll pay with your Apple Account. Cancel in App Store subscriptions.',
+      android: 'You’ll pay with your Google Play account. Cancel in Google Play subscriptions.',
+    },
+    failed: 'The payment didn’t go through. Your plan hasn’t changed.',
+    restore: 'Restore purchases',
+    terms: 'Terms',
+    privacy: 'Privacy Policy',
+    preparing: 'In-app subscriptions aren’t ready yet.',
+    priceUnreadable: 'We couldn’t load the price from the store. Please try again.',
+    confirming: 'Confirming your payment.',
+    reflecting: 'Your payment went through. We’re updating your plan — check again in a moment.',
+    recheck: 'Check again',
+    purchased: 'Your subscription has started.',
+    restored: 'Your subscription is restored.',
+    restoreFailed: 'We couldn’t restore your purchases. Please try again.',
+    nothingToRestore: 'There’s no subscription to restore on this store account.',
+    pending:
+      'Your payment isn’t finished yet. Follow the store’s instructions and your plan will change once it’s done.',
+    cmpTitle: 'What’s included',
+    free: 'Free',
+    paid: 'Paid',
+    rows: {
+      saving: 'Saving',
+      keyword: 'Keyword search',
+      resurfacing: 'Bringing things back',
+      ai: 'AI summaries · search by meaning',
+      import: 'Bookmark import',
+    },
+    unlimited: 'Unlimited',
+    yes: 'Yes',
+    no: 'No',
+    aiPaid: (limit) => (limit === null ? 'Up to a monthly limit' : `${limit} a month`),
+    trialNote: (limit) =>
+      limit === null
+        ? 'During the 14-day trial you get AI summaries up to a set limit. Bookmark import isn’t part of the trial.'
+        : `During the 14-day trial you get up to ${limit} AI summaries. Bookmark import isn’t part of the trial.`,
   },
   settings: {
     title: 'Resurfacing settings',
