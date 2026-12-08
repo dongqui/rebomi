@@ -1,6 +1,6 @@
 # API·워커 운영 배포 (Issue #61)
 
-**아직 배포하지 않았다.** 이 문서는 준비해 둔 것과, 계정에서 사용자가 직접 해야 하는 순서다. 에이전트는 Railway·Vercel·Supabase·Google Cloud 계정에 들어가지 않고 비밀값을 다루지 않는다 — 아래 절차의 계정 작업은 전부 **사용자**가 한다.
+**API와 워커는 배포했다(2026-12-07). 웹은 아직 옛 주소(`https://rebomi.app/api`)를 쓴다** — [§5](#5-순서-요약--전부-사용자)의 6~9가 남았다. 실제로 겪은 것은 [§10](#10-첫-배포-기록-2026-12-07)에 적었다. 비밀값은 사용자만 넣는다. Railway의 비밀이 아닌 설정은 사용자가 맡긴 범위에서 에이전트가 넣었다.
 
 결정(2026-12-04): API와 워커는 Railway에 올린다(나중에 AWS로 옮길 수 있다). 운영 DB는 지금의 Supabase Postgres를 그대로 쓴다.
 
@@ -87,7 +87,7 @@ Supabase의 연결 방식은 셋이고, **API·워커·마이그레이션은 트
 
 ## 3. Railway — 사용자
 
-1. Railway 프로젝트를 만들고 GitHub 저장소를 연결한다. 같은 저장소로 서비스 둘(`api`, `worker`)을 만든다. 브랜치는 `main`.
+1. Railway에 **빈 프로젝트**를 만들고 **빈 서비스(Empty Service)** 둘(`api`, `worker`)을 만든다. 변수 `RAILWAY_DOCKERFILE_PATH` 를 넣은 뒤에 Settings → Source에서 저장소와 브랜치 `main` 을 연결하고, Build의 Builder를 Dockerfile로 바꾼다. 저장소부터 가져오면 Railway가 워크스페이스 패키지마다 서비스를 만들고(`web`·`mobile`·`extension`·`e2e` 까지) 자체 빌더로 빌드해 전부 실패한다.
 2. 서비스마다 아래를 넣는다. Root Directory는 비워 둔다(저장소 루트 — 워크스페이스 패키지를 함께 빌드한다).
 
    | 설정 | `api` | `worker` |
@@ -259,12 +259,23 @@ Supabase에서 쓰는 것은 Postgres뿐이다(Auth·Storage·Realtime·Edge Fun
 
 계정이 없어 실제로 해 보지 못했다. 배포하면서 확인하고 이 문서와 `architecture.md` §1을 고친다.
 
-- Railway에서의 빌드와 기동 전체. 로컬 Docker에서만 확인했다. Pre-deploy Command가 이미지 안에서 서비스의 환경변수로 도는 것은 문서에 따른 것이다.
-- Railway → Supabase 연결: 직접 연결(IPv6), 세션 풀러, `sslmode` 조합 모두 실제로 붙여 보지 않았다. `pg` 가 `statement_timeout` 을 연결을 열 때 보내는데, 풀러가 이를 받는지도 확인하지 못했다 — 첫 배포의 `/health` 가 이것을 가른다.
-- 실제 Supabase 프로젝트에서의 마이그레이션. 다만 같은 버전의 공개 이미지에서는 확인했다(2026-12-06): `supabase/postgres:17.12.0.006`(Postgres 17.12, PGroonga 3.2.5, pgvector 0.8.2 — 운영 프로젝트가 내놓는 버전과 같다)에 `postgres` 역할(슈퍼유저 아님)로 `pnpm db:migrate:deploy` 를 돌려 마이그레이션 전체와 RLS 켜기가 통과했고, 그 DB에 대고 API 테스트 605개와 워커 테스트 334개가 통과했다. `packages/db` 는 67개 중 하나가 실패했다 — `deploy-migrate.test.ts` 의 "소유자는 읽고 쓴다"가 새 역할로 `SET ROLE` 하는데 슈퍼유저가 아닌 `postgres` 는 그 권한이 없다. 테스트의 준비 단계 문제이고 운영 경로가 아니다. 로컬·CI는 여전히 Postgres 18 + 자체 이미지다.
-- 손으로 만든 테이블의 실제 모양. 지금 스키마와 같다고 보고 준비했다(다르면 복사 단계가 실패하고 무엇이 맞지 않는지 알려 준다).
+- 세션 풀러를 거친 연결. 직접 연결(IPv6)만 확인했다. `pg` 가 `statement_timeout` 을 연결을 열 때 보내는데, 풀러가 이를 받는지는 모른다.
+- 빈 DB가 아닌 운영 프로젝트에서 뒤따르는 마이그레이션. 첫 적용은 확인했다([§10](#10-첫-배포-기록-2026-12-07)). 같은 버전의 공개 이미지에서도 확인했다(2026-12-06): `supabase/postgres:17.12.0.006`(Postgres 17.12, PGroonga 3.2.5, pgvector 0.8.2 — 운영 프로젝트가 내놓는 버전과 같다)에 `postgres` 역할(슈퍼유저 아님)로 `pnpm db:migrate:deploy` 를 돌려 마이그레이션 전체와 RLS 켜기가 통과했고, 그 DB에 대고 API 테스트 605개와 워커 테스트 334개가 통과했다. `packages/db` 는 67개 중 하나가 실패했다 — `deploy-migrate.test.ts` 의 "소유자는 읽고 쓴다"가 새 역할로 `SET ROLE` 하는데 슈퍼유저가 아닌 `postgres` 는 그 권한이 없다. 테스트의 준비 단계 문제이고 운영 경로가 아니다. 로컬·CI는 여전히 Postgres 18 + 자체 이미지다.
 - 세션 풀러의 기본 풀 크기, Railway 플랜별 사용자 도메인 수 제한.
 - 실제 Google 클라이언트 ID로의 로그인, 실제 키로의 요약·임베딩·메일·푸시.
+- Railway 리전. 두 서비스가 기본값(US East)에 있다. Supabase 프로젝트의 리전과 맞는지 보지 않았다.
+
+## 10. 첫 배포 기록 (2026-12-07)
+
+- `api`: 이미지 빌드 약 30초 → Pre-deploy 마이그레이션 → 헬스체크 `/health` 200. Railway가 감지한 포트는 8080이고 도메인의 대상 포트도 그것이다.
+- 마이그레이션 로그: 손으로 만든 설문 테이블을 `waitlist_responses_handmade` 로 옮김, 설문 2건 중 2건 이관, 테이블 22개에 RLS 켬. 운영 DB의 `drizzle.__drizzle_migrations` 는 32행으로 마이그레이션 파일 수와 같다(2026-12-09 확인).
+- `worker`: `worker: started` 와 첫 잡 처리 확인.
+- **Outbound IPv6를 켜야 했다.** 꺼진 채로는 Pre-deploy가 DB 호스트를 찾지 못해 실패한다(직접 연결 주소가 IPv6 전용). 켜는 데 추가 요금은 없었다.
+- `DATABASE_URL` 이 없으면 `api` 는 Pre-deploy에서 멈춰 배포되지 않는다. `worker` 는 기동 오류를 반복하면서도 화면에는 Online으로 보인다 — 로그를 봐야 안다.
+- Pre-deploy에서 `--adopt-handmade-waitlist` 를 뗐다. 대기 중인 변경이라 다음 배포부터 적용된다.
+- `https://api.rebomi.app/health` 가 `{"status":"ok","db":"ok"}` 를 준다. `Origin: https://rebomi.app` 에는 CORS 허용 헤더가 붙고 다른 오리진에는 붙지 않는다(2026-12-09 확인).
+- 넣지 않은 선택 변수: 임베딩(`EMBEDDING_PROVIDER`), 메일, 결제, Apple 로그인. 그 기능은 꺼져 있다([§4](#4-환경변수)).
+- 운영 DB에 사용자와 콘텐츠는 아직 0건이다. 웹이 옛 주소를 쓰고 있어 로그인 → 저장 → 처리 완료는 확인하지 못했다.
 
 ## 참고한 문서 (2026-12-04)
 
