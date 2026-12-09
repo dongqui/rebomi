@@ -483,7 +483,9 @@ describe('공유 텍스트와 함께 저장한 콘텐츠 — 추출 수준 "일�
       summaryStatus: 'pending',
     })
     expect(await bodyOf(id)).toBe(SHARED)
-    // 요약 잡을 넣지 않으면 "생성 중"에 멈춘다 (Issue #185).
+    // 요약 잡을 넣지 않으면 "생성 중"에 멈춘다 (Issue #185). 핸들러는 상태를 쓴 뒤에 잡을
+    // 넣으므로(그 사이에 링크 확인 예약도 쓴다) 상태가 바뀐 순간에는 아직일 수 있다.
+    await waitFor(() => Promise.resolve(summaryRequests.length > 0))
     expect(summaryRequests).toEqual([id])
   })
 })
