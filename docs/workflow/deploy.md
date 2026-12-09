@@ -274,7 +274,11 @@ Supabase에서 쓰는 것은 Postgres뿐이다(Auth·Storage·Realtime·Edge Fun
 - `DATABASE_URL` 이 없으면 `api` 는 Pre-deploy에서 멈춰 배포되지 않는다. `worker` 는 기동 오류를 반복하면서도 화면에는 Online으로 보인다 — 로그를 봐야 안다.
 - Pre-deploy에서 `--adopt-handmade-waitlist` 를 뗐다. 대기 중인 변경이라 다음 배포부터 적용된다.
 - `https://api.rebomi.app/health` 가 `{"status":"ok","db":"ok"}` 를 준다. `Origin: https://rebomi.app` 에는 CORS 허용 헤더가 붙고 다른 오리진에는 붙지 않는다(2026-12-09 확인).
-- 넣지 않은 선택 변수: 임베딩(`EMBEDDING_PROVIDER`), 메일, 결제. 그 기능은 꺼져 있다([§4](#4-환경변수)). Apple 로그인은 2026-12-09에 넣었다.
+- 넣지 않은 선택 변수: 결제. 그 기능은 꺼져 있다([§4](#4-환경변수)). Apple 로그인·임베딩·메일은 2026-12-09에 넣었다.
+- **임베딩 (2026-12-09):** `EMBEDDING_PROVIDER=gemini` 를 두 서비스에 넣자 `pending` 이던 콘텐츠가 `done` 이 됐다(청크 5개). `GEMINI_API_KEY` 는 `worker` 뿐 아니라 `api` 에도 있어야 한다 — 처음에는 `api` 에 빠져 있었다. 의미 검색 결과 자체는 아직 보지 못했다.
+- **메일 (2026-12-09):** Resend에 `rebomi.app` 을 인증하고 메일 변수를 넣었다. 웹에서 보낸 문의 1건이 `inquiries` 에 저장됐고 알림 메일이 도착했다(사용자 확인). 재노출 메일은 회차가 생겨야 나가므로 아직 보지 못했다.
+- **Railway의 staged change:** 변수를 넣어도 "Deploy" 를 누르기 전에는 반영되지 않는다. 배포 확인 창은 새 변수의 값을 그대로 보여 준다 — 화면을 공유하거나 에이전트에게 맡길 때 주의한다.
+- **Pre-deploy (2026-12-09):** `--adopt-handmade-waitlist` 를 뗀 명령으로 여러 번 배포했고 마이그레이션 기록은 32건 그대로다.
 - **웹 전환 (2026-12-09):** Vercel의 `NEXT_PUBLIC_API_BASE_URL` 을 바꾸고 다시 배포했다. 배포된 번들의 API 주소가 `https://api.rebomi.app` 하나다. 값만 바꾸고 다시 배포하지 않으면 옛 값이 남는다 — API 주소와 Apple 클라이언트 ID에서 각각 한 번씩 겪었다. 번들에 박힌 값으로 확인한다.
 - **로그인 → 저장 → 처리 완료 (2026-12-09):** 사용자가 배포된 웹에서 Google로 로그인해 링크 하나를 저장했다. 운영 DB에 사용자 1명, 콘텐츠 1건이 생겼고 그 콘텐츠는 추출 `full`, 메타데이터 `done`, 요약 `done` 이다. 임베딩은 `pending` 이다(제공자를 넣지 않았다). Apple 로그인도 사용자가 확인했다.
 - **설문:** `PUT /waitlist/responses/:id` 가 `https://rebomi.app` 에서 닿고 빈 요청을 400으로 거절한다. 전환 뒤 실제 응답이 저장되는지는 아직 보지 못했다(`waitlist_responses` 2건 그대로).
