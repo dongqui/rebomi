@@ -398,7 +398,12 @@ export type AppCopy = {
     placeholder: string
     clear: string
     results: string
+    /** 입력 전 화면의 설명. 키워드로만 찾는 무료 요금제와, 요금제를 아직 모를 때. */
     idleDesc: string
+    /** 입력 전 화면의 설명. 뜻으로도 찾는 체험·유료 요금제. */
+    idleDescSemantic: string
+    /** 입력 전 화면의 예시 검색어. 체험·유료에서만 보이고, 누르면 그대로 찾는다. */
+    idleExample: string
     searching: string
     found: (count: number) => string
     more: string
@@ -863,9 +868,10 @@ const ko: AppCopy = {
     placeholder: '어떤 내용을 찾고 있나요?',
     clear: '검색어 지우기',
     results: '검색 결과',
-    // 디자인은 "제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요."다.
-    // 어느 문구로 갈지는 제품 결정을 기다린다 — 그때까지 지금 문구를 둔다.
+    // 문장으로 찾으라는 말은 뜻으로 찾을 수 있는 요금제에만 한다 (2026-12-10 결정).
     idleDesc: '제목이나 주소, 본문에 있던 단어로 찾아요.',
+    idleDescSemantic: '제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요.',
+    idleExample: 'Next.js에서 여러 서비스를 독립적으로 배포하는 방법에 관한 글',
     searching: '찾고 있어요',
     found: (count) => `${count}개를 찾았어요`,
     pendingNote: '요약을 준비 중인 콘텐츠는 제목과 주소로 찾았어요.',
@@ -1309,6 +1315,8 @@ const en: AppCopy = {
     clear: 'Clear search',
     results: 'Search results',
     idleDesc: 'Search by words from the title, URL, or text.',
+    idleDescSemantic: 'You don’t need the title. Describe what you remember in a sentence.',
+    idleExample: 'that article about deploying several services independently with Next.js',
     searching: 'Searching',
     found: (count) => `${count} found`,
     pendingNote: 'Items still being summarized were matched by title and URL.',

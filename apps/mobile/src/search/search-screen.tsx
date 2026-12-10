@@ -1,5 +1,5 @@
 import { SEARCH_MAX_TERMS, SEARCH_QUERY_MAX_LENGTH } from '@rebomi/api-contract'
-import type { SearchMatch, SearchResult } from '@rebomi/api-contract'
+import type { PlanName, SearchMatch, SearchResult } from '@rebomi/api-contract'
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react'
 import {
   ActivityIndicator,
@@ -18,10 +18,13 @@ import { useTheme, type Theme } from '../theme'
 import { CloseIcon, SearchIcon } from '../ui/icons'
 import { useStrings } from '../use-strings'
 import { evidenceLabelOf, hasPendingSummary, matchedWords, pickMatch, segmentsOf } from './evidence'
+import { idleGuideOf } from './idle'
 import type { SearchNotice, SearchState, SearchStore } from './search-store'
 
 type Props = {
   store: SearchStore
+  /** 지금 요금제. 아직 받지 못했거나 받지 못했으면 null — 입력 전 안내를 무료의 것으로 보인다. */
+  plan: PlanName | null
   /** 원문을 연다. */
   openUrl(url: string): void
   now?: () => Date
@@ -37,7 +40,7 @@ const NOTICE_MS = 6000
  * 그린다: 글자가 일치한 곳은 강조하고, 뜻이 가까워 찾은 구절(`kind: 'semantic'`)에는
  * "뜻이 비슷한 문장"이라고 적는다.
  */
-export function SearchScreen({ store, openUrl, now: clock = () => new Date() }: Props) {
+export function SearchScreen({ store, plan, openUrl, now: clock = () => new Date() }: Props) {
   const theme = useTheme()
   const strings = useStrings()
   // 탭을 처음 열 때도 상태 표시줄 아래에서 시작하도록 여백을 직접 준다.
@@ -137,7 +140,18 @@ export function SearchScreen({ store, openUrl, now: clock = () => new Date() }: 
           if (search.moreError === null) void store.loadMore()
         }}
         ListHeaderComponent={
-          <Head search={search} onRetry={store.retry} theme={theme} strings={strings} />
+          <Head
+            search={search}
+            plan={plan}
+            onRetry={store.retry}
+            onExample={(query) => {
+              // 입력하고 검색을 누른 것과 같은 길이다.
+              setText(query)
+              store.submit(query)
+            }}
+            theme={theme}
+            strings={strings}
+          />
         }
         ListFooterComponent={
           <Foot search={search} onMore={() => void store.loadMore()} theme={theme} />
@@ -159,24 +173,43 @@ export function SearchScreen({ store, openUrl, now: clock = () => new Date() }: 
 /** 결과 위의 자리: 입력 전 안내, 찾는 중, 결과 없음, 실패, 결과의 제목. */
 function Head({
   search,
+  plan,
   onRetry,
+  onExample,
   theme,
   strings,
 }: {
   search: SearchState
+  plan: PlanName | null
   onRetry(): void
+  /** 예시 검색어를 눌렀다. */
+  onExample(query: string): void
   theme: Theme
   strings: Strings
 }) {
   const { view } = search
 
   if (view.kind === 'idle') {
+    const { desc, example } = idleGuideOf(plan, strings)
     return (
       <View style={styles.message}>
         <Text accessibilityRole="header" style={[styles.idleTitle, { color: theme.textStrong }]}>
           {strings.search.placeholder}
         </Text>
-        <Text style={[styles.body, { color: theme.textSub }]}>{strings.search.idleDesc}</Text>
+        <Text style={[styles.body, { color: theme.textSub }]}>{desc}</Text>
+        {example !== null && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={example}
+            onPress={() => onExample(example)}
+            style={({ pressed }) => [
+              styles.example,
+              { backgroundColor: pressed ? theme.fillPressed : theme.fillWeak },
+            ]}
+          >
+            <Text style={[styles.exampleLabel, { color: theme.text }]}>{example}</Text>
+          </Pressable>
+        )}
       </View>
     )
   }
@@ -528,6 +561,15 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 24, paddingBottom: 96, flexGrow: 1 },
   message: { paddingTop: 8, gap: 4, alignItems: 'flex-start' },
   idleTitle: { fontSize: 22, fontWeight: '700', lineHeight: 29.7 },
+  example: {
+    minHeight: 44,
+    marginTop: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    justifyContent: 'center',
+  },
+  exampleLabel: { fontSize: 15, lineHeight: 22.5, textAlign: 'left' },
   stateTitle: { fontSize: 18, fontWeight: '600', lineHeight: 26 },
   body: { fontSize: 15, lineHeight: 22.5 },
   small: { fontSize: 14, lineHeight: 21 },

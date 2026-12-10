@@ -5,7 +5,7 @@ const valueOf = (raw: string | undefined) => raw?.trim() || null
 
 /**
  * 운영 주체와 연락처는 코드에 적지 않고 환경변수로 받는다 (루트 `.env.example`). 없어도 웹은
- * 뜨고, 문서에는 준비 중이라고 보인다 — 그래서 `PUBLIC_ENV_NAMES` 에 넣지 않았다.
+ * 뜨고, 문서에는 그 줄이 보이지 않는다 — 그래서 `PUBLIC_ENV_NAMES` 에 넣지 않았다.
  *
  * Next는 `process.env.NEXT_PUBLIC_*` 를 이름을 그대로 쓴 곳에서만 빌드 시 값으로 바꾼다.
  */

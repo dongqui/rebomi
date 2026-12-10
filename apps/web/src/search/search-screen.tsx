@@ -72,7 +72,8 @@ function Evidence({ matches }: { matches: SearchMatch[] }) {
 
 /**
  * 결과 하나의 더 보기 메뉴. 삭제 하나다. 디자인(RbActions)은 원문이 사라진 콘텐츠에서 "원문
- * 보기" 대신 삭제를 버튼으로 앞에 둔다 — 검색 결과에 그렇게 할지는 제품 결정을 기다린다.
+ * 보기" 대신 삭제를 버튼으로 앞에 두지만, 검색 결과는 그러지 않는다 — 링크 소멸인 결과에도
+ * "원문 보기"를 두고, 열면 생존을 다시 확인해 달라고 청한다 (2026-12-10 결정, import.md §5).
  */
 function RowMenu({ onDelete }: { onDelete: () => void }) {
   const copy = useCopy()
@@ -179,7 +180,7 @@ function ResultRow({
           href={content.url}
           target="_blank"
           rel="noreferrer"
-          // 새 탭으로 여는 가운데 클릭도 원문을 연 것이다.
+          // 새 탭으로 여는 가운데 클릭도 원문을 연 것이다. 링크 소멸인 콘텐츠에서도 감추지 않는다.
           onClick={onOpen}
           onAuxClick={(event) => {
             if (event.button === 1) onOpen()
@@ -206,7 +207,11 @@ const SKELETON_ROWS = [
  *
  * 뜻으로 찾은 근거는 "뜻이 비슷한 문장"으로 보인다 (`Evidence`). 요약이 아직 준비 중인
  * 결과가 섞여 있으면 제목 옆에 그것은 제목과 주소로 찾았다고 알린다. 디자인의 다른 근거
- * 보기("일치한 단어" 칩, "뜻이 비슷해요" 배지)와 입력 전 화면의 예시 검색어는 없다.
+ * 보기("일치한 단어" 칩, "뜻이 비슷해요" 배지)는 없다.
+ *
+ * 입력 전 화면은 요금제를 따른다 (2026-12-10 결정): 뜻으로도 찾는 체험·유료에는 문장으로
+ * 적어 보라는 설명과 예시 검색어를, 키워드로만 찾는 무료와 요금제를 모를 때는 단어로 찾는다는
+ * 설명만 보인다. 예시를 누르면 그 문장을 검색창에 넣고 찾는다.
  */
 export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Date }) {
   const copy = useCopy()
@@ -227,7 +232,20 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
           <h1 className="mt-3 mb-1 text-2xl leading-[1.35] font-bold text-strong">
             {copy.search.placeholder}
           </h1>
-          <p className="text-sub">{copy.search.idleDesc}</p>
+          {search.semantic ? (
+            <>
+              <p className="text-sub">{copy.search.idleDescSemantic}</p>
+              <button
+                type="button"
+                onClick={() => search.submit(copy.search.idleExample)}
+                className="mt-4 cursor-pointer rounded-xl bg-fill px-3.5 py-2.5 text-left text-body hover:bg-fill-pressed"
+              >
+                {copy.search.idleExample}
+              </button>
+            </>
+          ) : (
+            <p className="text-sub">{copy.search.idleDesc}</p>
+          )}
         </>
       )}
 

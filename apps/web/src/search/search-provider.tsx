@@ -1,7 +1,8 @@
 'use client'
 
 import { ApiError, type ApiClient } from '@rebomi/api-client'
-import { ERROR_CODES, type Content, type SearchResult } from '@rebomi/api-contract'
+import { ERROR_CODES, type Account, type Content, type SearchResult } from '@rebomi/api-contract'
+import { usePathname } from 'next/navigation'
 import {
   createContext,
   useCallback,
@@ -15,11 +16,16 @@ import { listErrorMessage } from '@/library/labels'
 import { useLibraryContext } from '@/library/library-provider'
 import { useCopy } from '@/shell/locale-context'
 import { useToast } from '@/ui/toast'
-import { useSearchQuery } from './query'
+import { SEARCH_PATH, useSearchQuery } from './query'
 
 export type SearchClient = Pick<
   ApiClient,
-  'searchContents' | 'trashContent' | 'restoreContent' | 'recordEvent'
+  | 'searchContents'
+  | 'trashContent'
+  | 'restoreContent'
+  | 'recordEvent'
+  | 'getAccount'
+  | 'requestLinkCheck'
 >
 
 /** 검색하지 못한 이유. `invalid` 는 서버가 검색어를 받지 않은 것이라 다시 보내도 같다. */
@@ -39,6 +45,11 @@ type SearchContextValue = {
   /** 검색어를 바꾼다. 검색 화면으로 가고 주소에 남는다. */
   submit(query: string): void
   view: SearchView
+  /**
+   * 뜻으로도 찾는 요금제(체험·유료)인가. 요금제를 아직 모르거나 받지 못했으면 false다 —
+   * 확인하지 못한 것을 약속하지 않는다.
+   */
+  semantic: boolean
   hasMore: boolean
   loadingMore: boolean
   /** 다음 쪽을 받지 못한 이유. 받은 결과는 그대로 둔다. */
@@ -47,7 +58,10 @@ type SearchContextValue = {
   retry(): void
   /** 휴지통으로 보낸다. 확인은 부르는 쪽이 받는다. */
   trash(result: SearchResult): void
-  /** 결과에서 원문을 열었다고 알린다. `position` 은 보이는 목록에서의 순위(1부터)다. */
+  /**
+   * 결과에서 원문을 열었다고 알린다. `position` 은 보이는 목록에서의 순위(1부터)다. 링크
+   * 소멸인 콘텐츠면 생존을 다시 확인해 달라고도 청한다 (import.md §5).
+   */
   opened(result: SearchResult, position: number): void
 }
 
@@ -95,6 +109,9 @@ export function SearchProvider({
   const toast = useToast()
   const { library } = useLibraryContext()
   const [query, submit] = useSearchQuery()
+  const pathname = usePathname()
+  /** 요금제를 받은 계정의 것. 받기 전이거나 받지 못했으면 null. */
+  const [plan, setPlan] = useState<Account['plan'] | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [more, setMore] = useState<More | null>(null)
@@ -102,6 +119,27 @@ export function SearchProvider({
   const [trashed, setTrashed] = useState<ReadonlySet<string>>(new Set())
 
   const key = `${attempt}\n${query}`
+
+  // 요금제는 입력 전 화면의 안내를 고르는 데만 쓴다. 그 화면에 들어설 때 한 번 받는다 —
+  // 입력하는 동안에는 묻지 않는다. 받지 못하면 알던 것도 버린다(무료의 안내로 돌아간다).
+  const idle = pathname === SEARCH_PATH && query === ''
+  useEffect(() => {
+    if (!idle) return
+    let cancelled = false
+
+    client.getAccount().then(
+      (account) => {
+        if (!cancelled) setPlan(account.plan)
+      },
+      () => {
+        if (!cancelled) setPlan(null)
+      },
+    )
+
+    return () => {
+      cancelled = true
+    }
+  }, [client, idle])
 
   useEffect(() => {
     if (query === '') return
@@ -213,6 +251,9 @@ export function SearchProvider({
       client
         .recordEvent({ type: 'search_result_opened', contentId: content.id, position })
         .catch(() => {})
+      // 사라졌다고 본 원문을 사용자가 열었다. 살아났는지 다시 확인해 달라고 청한다
+      // (import.md §5). 확인은 서버가 나중에 한다 — 실패해도 알리지 않는다.
+      if (content.linkState === 'dead') client.requestLinkCheck(content.id).catch(() => {})
     },
     [client],
   )
@@ -233,6 +274,7 @@ export function SearchProvider({
       query,
       submit,
       view,
+      semantic: plan === 'trial' || plan === 'paid',
       hasMore: nextCursor !== null,
       loadingMore,
       moreError: currentMore?.error ?? null,
@@ -241,7 +283,19 @@ export function SearchProvider({
       trash,
       opened,
     }),
-    [query, submit, view, nextCursor, loadingMore, currentMore, loadMore, retry, trash, opened],
+    [
+      query,
+      submit,
+      view,
+      plan,
+      nextCursor,
+      loadingMore,
+      currentMore,
+      loadMore,
+      retry,
+      trash,
+      opened,
+    ],
   )
 
   return <SearchContext.Provider value={value}>{children}</SearchContext.Provider>

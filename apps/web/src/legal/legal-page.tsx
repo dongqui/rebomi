@@ -10,8 +10,10 @@ import type { LegalOperator } from './operator'
  *
  * 디자인과 다른 것: 디자인은 한 화면에서 칩으로 문서를 바꾸지만 여기서는 두 문서가 각자의
  * 주소(`/privacy`, `/terms`)를 갖는다 — 로그인 화면, 마이페이지의 고객센터 묶음, 스토어
- * 등록정보가 문서 하나를 가리켜야 해서다. 칩은 링크다. 운영 주체와 연락처는 디자인이 값이
- * 없으면 줄을 감추라고 적었지만, 여기서는 아직 정해지지 않았다는 말을 그 자리에 보인다.
+ * 등록정보가 문서 하나를 가리켜야 해서다. 칩은 링크다.
+ *
+ * 운영 주체와 연락처는 값이 없으면 그 줄을 그리지 않는다 (디자인의 메모, 2026-12-10 결정).
+ * 둘 다 없으면 아래 묶음을 통째로 그리지 않는다 — 빈 줄과 여백만 남지 않게.
  */
 
 const DOCS: LegalDoc[] = ['privacy', 'terms']
@@ -83,23 +85,27 @@ export function LegalPage({
           ))}
         </main>
 
-        <footer className="mt-10 border-t border-line pt-5 text-sm leading-[1.6] text-muted">
-          <p>
-            {c.operator}: {operator.operator ?? c.operatorPending}
-          </p>
-          <p>
-            {c.contact}:{' '}
-            {operator.contact === null ? (
-              c.contactPending
-            ) : isEmail(operator.contact) ? (
-              <a href={`mailto:${operator.contact}`} className="underline underline-offset-2">
-                {operator.contact}
-              </a>
-            ) : (
-              operator.contact
+        {(operator.operator !== null || operator.contact !== null) && (
+          <footer className="mt-10 border-t border-line pt-5 text-sm leading-[1.6] text-muted">
+            {operator.operator !== null && (
+              <p>
+                {c.operator}: {operator.operator}
+              </p>
             )}
-          </p>
-        </footer>
+            {operator.contact !== null && (
+              <p>
+                {c.contact}:{' '}
+                {isEmail(operator.contact) ? (
+                  <a href={`mailto:${operator.contact}`} className="underline underline-offset-2">
+                    {operator.contact}
+                  </a>
+                ) : (
+                  operator.contact
+                )}
+              </p>
+            )}
+          </footer>
+        )}
       </div>
     </>
   )

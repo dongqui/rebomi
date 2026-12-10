@@ -53,7 +53,8 @@ describe('/privacy 와 /terms', () => {
 
     const footer = screen.getByRole('contentinfo')
     expect(footer.textContent).toContain('Operator: Test Operator')
-    expect(footer.textContent).toContain('Contact: (contact details coming soon)')
+    // 값이 없는 연락처는 줄째로 없다.
+    expect(footer.textContent).toBe('Operator: Test Operator')
   })
 
   it('주소의 ?lang= 이 브라우저 언어보다 먼저다', async () => {

@@ -363,6 +363,58 @@ describe('원문 열기 기록', () => {
     })
   })
 
+  it('끊긴 링크의 원문을 열면 링크를 다시 확인해 달라고 한다', async () => {
+    const dead = result({ linkState: 'dead' })
+    const { store, all } = await setup((request) =>
+      request.path === '/search'
+        ? page([dead])
+        : request.path === '/events'
+          ? { status: 204 }
+          : { status: 200, body: dead.content },
+    )
+    store.submit('검색')
+    await settled(store)
+
+    store.opened(dead, 1)
+    const path = `/contents/${dead.content.id}/link-check`
+    await vi.waitFor(() => expect(all.some((request) => request.path === path)).toBe(true))
+
+    expect(all.filter((request) => request.path === path)).toEqual([
+      expect.objectContaining({ method: 'POST', authorization: 'Bearer access-1' }),
+    ])
+    // 열었다는 기록도 그대로 남긴다.
+    expect(all.some((request) => request.path === '/events')).toBe(true)
+  })
+
+  it('살아 있는 링크는 다시 확인하지 않는다', async () => {
+    const a = result()
+    const { store, all } = await setup((request) =>
+      request.path === '/search' ? page([a]) : { status: 204 },
+    )
+    store.submit('검색')
+    await settled(store)
+
+    store.opened(a, 1)
+    await vi.waitFor(() => expect(all.at(-1)?.path).toBe('/events'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(all.some((request) => request.path.endsWith('/link-check'))).toBe(false)
+  })
+
+  it('링크 확인을 요청하지 못해도 조용하다', async () => {
+    const dead = result({ linkState: 'dead' })
+    const { store } = await setup((request) =>
+      request.path === '/search' ? page([dead]) : 'offline',
+    )
+    store.submit('검색')
+    await settled(store)
+    const before = store.getState()
+
+    expect(() => store.opened(dead, 1)).not.toThrow()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(store.getState()).toBe(before)
+  })
+
   it('기록하지 못해도 조용하다', async () => {
     const a = result()
     const { store } = await setup((request) => (request.path === '/search' ? page([a]) : 'offline'))
