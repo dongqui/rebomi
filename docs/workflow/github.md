@@ -10,7 +10,7 @@
 | 권한 | 소유자 계정 `dongqui` — ADMIN |
 | Issue | 사용 가능. 작성 시점에 Issue·PR 0건 |
 | Projects | 저장소에서 켜져 있으나 **사용하지 않는다** — 현재 토큰에 `read:project` 스코프가 없어 조회할 수 없었다. 상태는 라벨로 관리한다 |
-| 브랜치 보호 | 없음. CI(`.github/workflows/ci.yml`)는 push·PR마다 돈다 |
+| 브랜치 보호 | 없음. CI(`.github/workflows/ci.yml`)는 PR마다 한 번, 그리고 `main` 에 병합된 커밋에서 돈다. 병합해도 되는지는 `verify` 검사 하나로 본다 — 린트·타입 검사·빌드(`static`), 테스트(`test`), 운영 이미지 빌드(`images`)가 나란히 돌고 `verify` 가 그 결과를 모은다. `docs/` 아래와 마크다운만 바뀐 PR은 세 작업을 건너뛰고(목록에 `skipping` 으로 보인다) `verify` 만 통과한다. PR을 열지 않은 브랜치의 push에서는 돌지 않는다 |
 | 병합 방식 | merge·squash·rebase 모두 허용. 병합 후 브랜치 자동 삭제 꺼짐 |
 
 ## 2. 도구

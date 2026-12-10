@@ -464,8 +464,11 @@ describe('키보드', () => {
     }
 
     // 이메일: 넘어오면 입력란에 포커스가 있다.
+    // 포커스는 그린 뒤의 이펙트가 옮긴다. 제목이 보인 순간에는 아직일 수 있다.
     await screen.findByRole('heading', { name: EMAIL })
-    expect(document.activeElement).toBe(within(app.dialog()).getByLabelText('Email'))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(app.dialog()).getByLabelText('Email')),
+    )
     await user.keyboard('someone@example.com{Enter}')
 
     await screen.findByRole('heading', { name: 'You’re on the list.' })
