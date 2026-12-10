@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
  */
 export function PageFrame({ head, children }: { head: ReactNode; children: ReactNode }) {
   return (
-    <div className="max-w-[600px] text-[17px] leading-[1.55] desk:grid desk:max-w-none desk:grid-cols-[minmax(0,280px)_minmax(0,640px)] desk:gap-x-14">
+    <div className="mx-auto max-w-[600px] text-[17px] leading-[1.55] wide:mx-0 desk:grid desk:max-w-none desk:grid-cols-[minmax(0,280px)_minmax(0,640px)] desk:gap-x-14">
       <div>{head}</div>
       <div className="min-w-0">{children}</div>
     </div>

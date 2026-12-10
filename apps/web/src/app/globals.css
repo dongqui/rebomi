@@ -86,6 +86,11 @@
 }
 
 @layer base {
+  /* 스크롤바가 생기고 사라질 때 가운데 놓인 축이 좌우로 흔들리지 않게 자리를 늘 잡아 둔다. */
+  html {
+    scrollbar-gutter: stable;
+  }
+
   body {
     background: var(--rb-bg);
     color: var(--rb-text);

@@ -453,7 +453,7 @@ export function ResurfacingSection({ now }: { now: Date }) {
   ).filter(([count]) => count > 0)
 
   return (
-    <section aria-labelledby="resurfacing-heading" className="mt-3 max-w-[600px]">
+    <section aria-labelledby="resurfacing-heading" className="mx-auto mt-3 max-w-[560px] wide:mx-0 wide:max-w-[600px]">
       <div className="mb-5 flex items-baseline gap-3">
         <h1 id="resurfacing-heading" className="text-2xl leading-[1.35] font-bold text-strong">
           {t.today}
