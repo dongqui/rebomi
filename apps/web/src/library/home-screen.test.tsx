@@ -20,9 +20,12 @@ import { ToastProvider } from '@/ui/toast'
 import { HomeScreen } from './home-screen'
 import { LibraryProvider } from './library-provider'
 
+/** 화면이 옮겨 가려 한 곳을 본다 ("구독하기" 알림). */
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }))
+
 vi.mock('next/navigation', () => ({
   usePathname: () => '/app',
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => router,
 }))
 
 /** 화면이 "지금"으로 삼는 시각. 아래 `content()` 의 저장 시각에서 30초 뒤다. */
@@ -55,10 +58,23 @@ function content(overrides: Partial<Content> = {}): Content {
 }
 
 type Routes = {
+  /** `GET /me`. 없으면 404라서 화면은 요금제를 모른다. */
+  me?: () => FakeResponse
   list?: (request: FakeRequest) => FakeResponse
   save?: (request: FakeRequest) => FakeResponse
   one?: (id: string, request: FakeRequest) => FakeResponse
 }
+
+const account = (plan: 'read_only' | 'trial' | 'paid'): FakeResponse => ({
+  status: 200,
+  body: {
+    id: '00000000-0000-4000-8000-00000000aaaa',
+    email: 'me@example.com',
+    name: null,
+    plan,
+    locale: null,
+  },
+})
 
 const page = (items: Content[], nextCursor: string | null = null): FakeResponse => ({
   status: 200,
@@ -82,6 +98,7 @@ async function setup(
     if (request.path === '/resurfacing/feed') {
       return { status: 200, body: { round: null, cards: [] } }
     }
+    if (request.path === '/me' && request.method === 'GET' && routes.me) return routes.me()
     if (request.path === '/contents' && request.method === 'GET') {
       return routes.list ? routes.list(request) : page([])
     }
@@ -155,6 +172,7 @@ afterEach(() => {
   setHidden(false)
   delete document.documentElement.dataset.theme
   window.localStorage.clear()
+  router.push.mockClear()
 })
 
 describe('목록', () => {
@@ -358,7 +376,7 @@ describe('요약 자리 (SUM-3~5)', () => {
     expect(row.getByText('본문을 읽지 못했어요. 제목과 주소만 저장돼 있어요.')).toBeDefined()
   })
 
-  it('무료 사용자의 콘텐츠는 유료 기능이라고 알린다', async () => {
+  it('읽기 전용 계정의 콘텐츠는 요약이 유료 기능이라고 알린다', async () => {
     const row = await summaryOf({ summaryStatus: 'plan_required', description: '설명' })
 
     expect(row.getByText('요약은 유료 기능이에요')).toBeDefined()
@@ -371,7 +389,7 @@ describe('요약 자리 (SUM-3~5)', () => {
     expect(row.getByText('AI 한도를 넘어서 요약을 기다리고 있어요')).toBeDefined()
   })
 
-  it('무료가 되기 전에 만든 요약은 상태가 바뀌어도 그대로 보인다', async () => {
+  it('읽기 전용이 되기 전에 만든 요약은 상태가 바뀌어도 그대로 보인다', async () => {
     const row = await summaryOf({ summaryStatus: 'plan_required', summary: '전에 만든 요약' })
 
     expect(row.getByText('전에 만든 요약')).toBeDefined()
@@ -513,6 +531,182 @@ describe('저장', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('저장하지 못했어요')
     expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('읽기 전용 계정 (billing BILL-7, Issue #221)', () => {
+  const TITLE = '체험이나 구독이 끝났어요'
+  const DESC =
+    '저장해 둔 것은 그대로 보고 찾을 수 있어요. 새로 저장하기와 다시 보여주기는 멈춰 있어요.'
+  const REFUSED = '체험이나 구독이 끝나서 새로 저장할 수 없어요.'
+  const TODAY = '오늘의 재발견'
+  const refused: FakeResponse = { status: 403, body: errorBody('PAID_PLAN_REQUIRED') }
+  const notice = () => screen.findByRole('group', { name: TITLE })
+
+  it('홈에 이유와 "구독하기"를 보이고 "오늘의 재발견"을 통째로 감춘다. 최근 저장과 검색은 그대로다', async () => {
+    await setup({
+      me: () => account('read_only'),
+      list: () => page([content({ title: '저장해 둔 글' })]),
+    })
+
+    const card = within(await notice())
+    expect(card.getByText(DESC)).toBeDefined()
+    expect(card.getByRole('link', { name: '구독하기' }).getAttribute('href')).toBe('/app/plan')
+
+    expect(screen.queryByRole('heading', { name: TODAY })).toBeNull()
+    expect(screen.queryByText('아직 다시 만나볼 콘텐츠가 없어요')).toBeNull()
+    expect(screen.queryByRole('link', { name: '재노출 설정' })).toBeNull()
+
+    expect(screen.getByRole('heading', { name: '최근 저장' })).toBeDefined()
+    expect(await screen.findByText('저장해 둔 글')).toBeDefined()
+    expect(screen.getByRole('link', { name: '전체 보기' })).toBeDefined()
+    expect(screen.getByRole('search')).toBeDefined()
+    // 저장 버튼은 막지 않는다 — 판정은 서버가 한다.
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '링크 저장' }).disabled).toBe(
+      false,
+    )
+    expect(document.body.textContent).not.toContain('무료')
+  })
+
+  it('저장한 것이 없어도 첫 사용 안내 대신 읽기 전용 안내를 보인다', async () => {
+    await setup({ me: () => account('read_only') })
+
+    expect(await notice()).toBeDefined()
+    expect(screen.queryByText(FIRST_USE)).toBeNull()
+    expect(screen.queryByRole('heading', { name: TODAY })).toBeNull()
+    expect(screen.getByRole('heading', { name: '최근 저장' })).toBeDefined()
+  })
+
+  it.each(['trial', 'paid'] as const)(
+    '%s 계정에는 안내가 없고 "오늘의 재발견"이 보인다',
+    async (plan) => {
+      await setup({ me: () => account(plan), list: () => page([content()]) })
+
+      expect(await screen.findByRole('heading', { name: TODAY })).toBeDefined()
+      expect(await screen.findByText('아직 다시 만나볼 콘텐츠가 없어요')).toBeDefined()
+      expect(screen.queryByText(TITLE)).toBeNull()
+    },
+  )
+
+  it('요금제를 받지 못하면 안내 없이 "오늘의 재발견"을 보인다', async () => {
+    await setup({
+      me: () => ({ status: 500, body: errorBody('INTERNAL') }),
+      list: () => page([content()]),
+    })
+
+    expect(await screen.findByText('아직 다시 만나볼 콘텐츠가 없어요')).toBeDefined()
+    expect(screen.queryByText(TITLE)).toBeNull()
+  })
+
+  it('요금제를 받는 동안에는 재발견의 뼈대만 두고 카드도 안내도 보이지 않는다', async () => {
+    const { release } = await setup(
+      { me: () => account('read_only'), list: () => page([content({ title: '글' })]) },
+      { hold: (path) => path === '/me' },
+    )
+
+    await screen.findByText('글')
+    expect(screen.getByRole('heading', { name: TODAY })).toBeDefined()
+    expect(screen.getByTestId('resurfacing-skeleton-card')).toBeDefined()
+    expect(screen.queryByText('아직 다시 만나볼 콘텐츠가 없어요')).toBeNull()
+    expect(screen.queryByText(TITLE)).toBeNull()
+
+    release()
+    expect(await notice()).toBeDefined()
+    expect(screen.queryByRole('heading', { name: TODAY })).toBeNull()
+    expect(screen.queryByTestId('resurfacing-skeleton-card')).toBeNull()
+  })
+
+  it('영어 안내', async () => {
+    await setup({ me: () => account('read_only') }, { locale: 'en' })
+
+    const card = within(
+      await screen.findByRole('group', { name: 'Your trial or subscription has ended' }),
+    )
+    expect(
+      card.getByText(
+        'You can still view and search what you saved. Saving new things and bringing them back are paused.',
+      ),
+    ).toBeDefined()
+    expect(card.getByRole('link', { name: 'Subscribe' }).getAttribute('href')).toBe('/app/plan')
+    expect(document.body.textContent).not.toMatch(/\bfree\b/i)
+  })
+
+  it('서버가 저장을 거부하면(403) 일반 실패 대신 이유와 "구독하기"가 달린 알림을 띄운다', async () => {
+    const { requests } = await setup({
+      me: () => account('read_only'),
+      list: () => page([content({ title: '있던 글' })]),
+      save: () => refused,
+    })
+    await screen.findByText('있던 글')
+
+    await save('https://example.com/a')
+
+    // 화면에서 막지 않고 서버에 보냈다.
+    expect(saves(requests)).toHaveLength(1)
+    const toast = await screen.findByText(REFUSED)
+    expect(toast.getAttribute('role')).toBe('status')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(/저장하지 못했어요/)).toBeNull()
+    expect(rows()).toHaveLength(1)
+
+    await userEvent.click(screen.getByRole('button', { name: '구독하기' }))
+
+    expect(router.push).toHaveBeenCalledWith('/app/plan')
+    expect(screen.queryByText(REFUSED)).toBeNull()
+  })
+
+  it('화면이 체험으로 알고 있어도 서버가 거부하면 같은 알림을 띄우고 홈의 안내도 바뀐다', async () => {
+    await setup({
+      me: () => account('trial'),
+      list: () => page([content({ title: '있던 글' })]),
+      save: () => refused,
+    })
+    await screen.findByText('있던 글')
+    expect(await screen.findByRole('heading', { name: TODAY })).toBeDefined()
+
+    await save('https://example.com/a')
+
+    expect(await screen.findByText(REFUSED)).toBeDefined()
+    expect(screen.getByRole('button', { name: '구독하기' })).toBeDefined()
+    expect(await notice()).toBeDefined()
+    expect(screen.queryByRole('heading', { name: TODAY })).toBeNull()
+  })
+
+  it('읽기 전용이어도 서버가 받으면(집행이 꺼져 있다) 그대로 저장된다', async () => {
+    const { requests } = await setup({
+      me: () => account('read_only'),
+      save: (request) => ({
+        status: 201,
+        body: {
+          status: 'created',
+          content: content({ url: (request.body as { url: string }).url, title: '새 글' }),
+        },
+      }),
+    })
+    await notice()
+
+    await save('https://example.com/new')
+
+    expect(await screen.findByText('새 글')).toBeDefined()
+    expect(saves(requests)).toHaveLength(1)
+    expect(screen.queryByText(REFUSED)).toBeNull()
+  })
+
+  it('영어 알림', async () => {
+    await setup({ me: () => account('read_only'), save: () => refused }, { locale: 'en' })
+    await screen.findByRole('group', { name: 'Your trial or subscription has ended' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save link' }))
+    await userEvent.type(screen.getByLabelText('Link URL'), 'https://example.com/a')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(
+      await screen.findByText(
+        'Your trial or subscription has ended, so you can’t save anything new.',
+      ),
+    ).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Subscribe' })).toBeDefined()
   })
 })
 

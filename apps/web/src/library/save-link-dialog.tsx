@@ -5,29 +5,33 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { useCopy } from '@/shell/locale-context'
 import { Button, IconButton } from '@/ui/buttons'
 import { ContentMeta } from './content-meta'
-import { saveErrorMessage } from './labels'
+import { isReadOnlyRefusal, saveErrorMessage } from './labels'
 
 type Notice =
-  | { kind: 'duplicate' | 'restored'; content: Content }
-  | { kind: 'error'; message: string }
+  { kind: 'duplicate' | 'restored'; content: Content } | { kind: 'error'; message: string }
 
 type Props = {
   onSave: (url: string) => Promise<CreateContentResponse>
   onClose: () => void
   /** 새로 저장됐다. 대화상자를 닫고 알리는 것은 부른 쪽이 한다. */
   onCreated: () => void
+  /**
+   * 서버가 읽기 전용 계정이라 저장을 거부했다 (403 `PAID_PLAN_REQUIRED`). 대화상자를 닫고 이유와
+   * 결제로 가는 길을 알리는 것은 부른 쪽이 한다 — 주소를 고쳐 다시 보낼 일이 아니다.
+   */
+  onRefused: () => void
 }
 
 /**
  * 링크 저장 대화상자 (capture.md CAP-1, CAP-6).
  *
  * 주소가 http(s)인지는 서버가 판정한다 — 여기서는 빈 입력만 막는다. 판정 기준을 두 곳에
- * 두면 어긋난다.
+ * 두면 어긋난다. 읽기 전용 계정인지도 서버가 판정한다 — 요금제를 보고 미리 막지 않는다.
  *
  * 디자인에는 "링크 저장" 버튼만 있고 주소를 넣는 화면이 없다. 모양은 랜딩의 등록
  * 대화상자를 따랐다: 좁은 화면에서는 화면을 채우고, 넓으면 가운데 뜬다.
  */
-export function SaveLinkDialog({ onSave, onClose, onCreated }: Props) {
+export function SaveLinkDialog({ onSave, onClose, onCreated, onRefused }: Props) {
   const copy = useCopy()
   const titleId = useId()
   const noticeId = useId()
@@ -68,6 +72,10 @@ export function SaveLinkDialog({ onSave, onClose, onCreated }: Props) {
       setNotice({ kind: result.status, content: result.content })
       setUrl('')
     } catch (error) {
+      if (isReadOnlyRefusal(error)) {
+        onRefused()
+        return
+      }
       // 고쳐서 다시 보낼 수 있게 입력은 남긴다.
       setNotice({ kind: 'error', message: saveErrorMessage(error, copy) })
     } finally {

@@ -30,13 +30,15 @@ export type AppCopy = {
     plans: Record<PlanName, string>
     /** 구독 카드의 설명 줄과 요금제 화면으로 가는 링크 (디자인 RebomiAccount, billing.md BILL-4). */
     planLines: {
-      free: string
+      readOnly: string
       trial: (daysLeft: number) => string
       renews: (date: Date) => string
       ends: (date: Date) => string
       billingIssue: string
     }
     seePlans: string
+    /** 읽기 전용 계정의 버튼. 요금제 화면으로 간다. */
+    subscribe: string
     manageSub: string
     /** 재노출 묶음과 그 안의 재노출 설정 줄 (resurfacing.md RES-6). */
     resurfacing: string
@@ -151,10 +153,12 @@ export type AppCopy = {
     tidyDesc: string
     libraryDesc: string
     again: string
-    /** 유료 기능 안내 (billing.md BILL-2). */
-    payTitle: string
-    payDesc: string
-    seePlans: string
+    /** 가져온 것의 요약은 시간을 두고 만들어진다 (billing.md BILL-6). 읽는 중인 화면의 안내다. */
+    summaryNote: string
+    /** 읽기 전용 계정은 가져올 수 없다 (billing.md BILL-2). 이유와 요금제 화면으로 가는 버튼. */
+    readOnlyTitle: string
+    readOnlyDesc: string
+    subscribe: string
   }
   /** 요금제 (디자인 RebomiPlan, billing.md BILL-4·§6). */
   plan: {
@@ -163,16 +167,14 @@ export type AppCopy = {
     sub: string
     loadFailed: string
     nowTitle: string
-    /** 쓴 수의 이름. 유료는 이번 달, 체험은 기간 전체다. */
+    /** 쓴 수의 이름. 유료에만 보인다 — 체험에는 한도가 없어 사용량을 보이지 않는다. */
     usage: string
-    usageTrial: string
     usageText: (used: number, limit: number) => string
     trialSide: (daysLeft: number) => string
     renewsSide: (date: Date) => string
     endsSide: (date: Date) => string
     lines: Record<PlanName, string>
     over: string
-    overTrial: string
     ending: (date: Date) => string
     billingIssue: string
     /** 구독을 결제한 곳. `other` 는 결제한 곳을 모르는 구독이다. */
@@ -201,7 +203,7 @@ export type AppCopy = {
     stillPending: string
     started: string
     cmpTitle: string
-    free: string
+    trial: string
     paid: string
     rows: {
       saving: string
@@ -212,10 +214,25 @@ export type AppCopy = {
     }
     unlimited: string
     yes: string
-    no: string
-    /** 유료의 AI 한도. 서버가 알려 준 수가 없으면 수 없이 쓴다. */
-    paidAi: (limit: number | null) => string
-    trialNote: (limit: number | null) => string
+    /** 체험의 AI 요약·의미 검색: 한도가 없다. */
+    noLimit: string
+    /** 유료의 AI 월 한도. */
+    paidAi: (limit: number) => string
+    /** 비교표 아래의 안내: 체험이 끝난 뒤와, 가져온 북마크는 월 한도에 세지 않는다는 것. */
+    afterTrialNote: (limit: number) => string
+  }
+  /**
+   * 읽기 전용 계정의 안내 (디자인 RebomiWeb·rebomi-kit, billing.md BILL-7). 체험이나 구독이 끝나고
+   * 결제하지 않은 계정이다. 홈의 안내 카드와, 서버가 거부한 저장·변경의 이유다.
+   */
+  readOnly: {
+    title: string
+    desc: string
+    subscribe: string
+    /** 저장이 거부됐을 때의 알림. */
+    save: string
+    /** 메모 수정, 재노출 설정, 재노출 카드의 동작이 거부됐을 때. */
+    change: string
   }
   home: {
     recent: string
@@ -398,10 +415,10 @@ export type AppCopy = {
     placeholder: string
     clear: string
     results: string
-    /** 입력 전 화면의 설명. 키워드로만 찾는 무료 요금제와, 요금제를 아직 모를 때. */
+    /** 입력 전 화면의 설명. 뜻으로도 찾는 체험·유료. */
     idleDesc: string
-    /** 입력 전 화면의 설명. 뜻으로도 찾는 체험·유료 요금제. */
-    idleDescSemantic: string
+    /** 입력 전 화면의 설명. 키워드로만 찾는 읽기 전용 계정과, 요금제를 아직 모를 때. */
+    idleDescReadOnly: string
     /** 입력 전 화면의 예시 검색어. 체험·유료에서만 보이고, 누르면 그대로 찾는다. */
     idleExample: string
     searching: string
@@ -464,16 +481,17 @@ const ko: AppCopy = {
     // 디자인에 없는 문구다.
     saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
     subTitle: '구독',
-    // 디자인의 유료 이름은 'Rebomi Plus'다. 여기서는 mypage.md MY-5의 이름(유료)을 쓴다.
-    plans: { read_only: '무료', trial: '체험', paid: '유료' },
+    // mypage.md MY-5의 이름이고 디자인과 같다. 무료 요금제는 없다 (billing.md BILL-1).
+    plans: { read_only: '읽기 전용', trial: '체험', paid: '유료' },
     planLines: {
-      free: '무료 플랜을 쓰고 있어요.',
+      readOnly: '체험이나 구독이 끝났어요. 저장한 것은 그대로 보고 찾을 수 있어요.',
       trial: (daysLeft) => `체험이 ${daysLeft}일 남았어요.`,
       renews: (date) => `${koFullDay(date)}에 갱신돼요.`,
       ends: (date) => `${koFullDay(date)}에 끝나요. 더 결제되지 않아요.`,
       billingIssue: '결제에 문제가 있어요. 결제 수단을 확인해 주세요.',
     },
     seePlans: '플랜 보기',
+    subscribe: '구독하기',
     manageSub: '구독 관리',
     // 재노출 설정(RebomiSettings)으로 들어가는 줄이다.
     resurfacing: '재노출',
@@ -590,7 +608,8 @@ const ko: AppCopy = {
     progressFailed: '진행 상태를 불러오지 못했어요. 곧 다시 확인할게요.',
     openLibrary: '보관함 열기',
     doneTitle: (count) => `${formatCount(count)}개를 모두 읽었어요`,
-    doneDesc: '읽을 수 있는 페이지는 제목과 본문, 요약까지 준비됐어요.',
+    doneDesc:
+      '읽을 수 있는 페이지는 제목과 본문이 준비됐어요. 요약은 시간을 두고 만들어져요. 하루쯤 걸릴 수 있어요.',
     nextTitle: '이어서 할 일',
     folders: '다시 보여줄 폴더 고르기',
     foldersDesc: '가져온 북마크는 폴더를 고르기 전까지 다시 보여드리지 않아요.',
@@ -598,34 +617,36 @@ const ko: AppCopy = {
     tidyDesc: '열리지 않는 링크가 여기 모여요. 확인에 일주일쯤 걸릴 수 있어요.',
     libraryDesc: '가져온 것을 모두 볼 수 있어요.',
     again: '다른 파일 가져오기',
-    payTitle: '북마크 가져오기는 유료 기능이에요',
-    payDesc: '구독하면 Chrome 북마크를 개수 제한 없이 가져올 수 있어요.',
-    seePlans: '플랜 보기',
+    summaryNote: '요약은 시간을 두고 만들어져요. 하루쯤 걸릴 수 있어요.',
+    readOnlyTitle: '지금은 북마크를 가져올 수 없어요',
+    readOnlyDesc:
+      '체험이나 구독이 끝났어요. 구독하면 Chrome 북마크를 개수 제한 없이 가져올 수 있어요.',
+    subscribe: '구독하기',
   },
   plan: {
     title: '요금제',
     back: '마이페이지로',
-    sub: '저장과 다시 보여주기는 누구나 무료예요. 구독하면 AI 요약과 의미 검색, 북마크 가져오기를 쓸 수 있어요.',
+    sub: '가입하면 14일 동안 모든 기능을 써 볼 수 있어요. 그 뒤에는 구독하면 계속 쓸 수 있어요.',
     // 디자인에 없는 문구다.
     loadFailed: '요금제를 불러오지 못했어요. 다시 시도해 주세요.',
     nowTitle: '지금 요금제',
     usage: '이번 달 AI 요약',
-    usageTrial: '체험 기간 AI 요약',
     usageText: (used, limit) => `${formatCount(used)} / ${formatCount(limit)}`,
     trialSide: (daysLeft) => `${daysLeft}일 남음`,
     renewsSide: (date) => `${koDay(date)}에 갱신`,
     endsSide: (date) => `${koDay(date)}에 끝남`,
     lines: {
-      read_only: '새로 저장한 것에는 요약이 붙지 않아요. 이미 만든 요약은 그대로 보여요.',
-      trial: '가입하고 14일 동안 AI 기능을 쓸 수 있어요. 끝나면 무료가 돼요.',
+      read_only:
+        '체험이나 구독이 끝났어요. 저장한 것은 그대로 보고 찾을 수 있지만, 새로 저장할 수는 없어요.',
+      trial:
+        '가입하고 14일 동안 모든 기능을 한도 없이 쓸 수 있어요. 끝나고 구독하지 않으면 읽기 전용이 돼요.',
       paid: 'AI 요약과 의미 검색, 북마크 가져오기를 쓰고 있어요.',
     },
     over: '이번 달 한도를 다 썼어요. 새로 저장한 것은 기다렸다가 다음 달 한도가 돌아오면 요약해요.',
-    // overTrial, billingIssue, paidVia, manageHint, manageStore, manageUnavailable, contact는
-    // 디자인에 없는 문구다.
-    overTrial: '체험 한도를 다 썼어요. 새로 저장한 것은 요약 없이 저장돼요.',
     ending: (date) =>
-      `해지했어요. ${koDay(date)}까지는 유료 기능을 쓰고, 그 뒤로 무료가 돼요. 저장한 것은 지워지지 않아요.`,
+      `해지했어요. ${koDay(date)}까지는 모든 기능을 쓰고, 그 뒤로 읽기 전용이 돼요. 저장한 것은 그대로 보고 찾을 수 있지만, 새로 저장할 수는 없어요.`,
+    // billingIssue, paidVia, manageHint, manageStore, manageUnavailable, contact는 디자인에 없는
+    // 문구다.
     billingIssue: '결제에 문제가 있어요. 결제한 곳에서 결제 수단을 확인해 주세요.',
     paidVia: {
       paddle: '웹에서 결제한 구독이에요.',
@@ -662,7 +683,7 @@ const ko: AppCopy = {
     stillPending: '아직 반영되지 않았어요. 잠시 뒤 다시 확인해 주세요.',
     started: '구독을 시작했어요. AI 요약과 의미 검색, 북마크 가져오기를 쓸 수 있어요.',
     cmpTitle: '요금제 비교',
-    free: '무료',
+    trial: '체험',
     paid: '유료',
     rows: {
       saving: '저장',
@@ -673,13 +694,19 @@ const ko: AppCopy = {
     },
     unlimited: '제한 없음',
     yes: '가능',
-    no: '없음',
-    // 디자인은 수를 적어 두었다(월 3,000개, 300개). 한도는 바뀔 수 있어 서버가 준 수만 보인다.
-    paidAi: (limit) => (limit === null ? '월 한도까지' : `월 ${formatCount(limit)}개`),
-    trialNote: (limit) =>
-      limit === null
-        ? '14일 체험 동안에는 AI 요약을 한도까지 쓸 수 있어요. 북마크 가져오기는 체험에 들어 있지 않아요.'
-        : `14일 체험 동안에는 AI 요약을 ${formatCount(limit)}개까지 쓸 수 있어요. 북마크 가져오기는 체험에 들어 있지 않아요.`,
+    noLimit: '한도 없음',
+    // 디자인은 수를 적어 두었다(월 1,000개). 수는 화면이 넣는다 — 유료면 서버가 준 한도다.
+    paidAi: (limit) => `월 ${formatCount(limit)}개`,
+    afterTrialNote: (limit) =>
+      `14일 체험이 끝나고 구독하지 않으면 읽기 전용이 돼요. 저장한 것은 그대로 보고 찾을 수 있지만, 새 저장과 다시 보여주기는 멈춰요. 가져온 북마크는 월 ${formatCount(limit)}개에 세지 않아요.`,
+  },
+  readOnly: {
+    title: '체험이나 구독이 끝났어요',
+    desc: '저장해 둔 것은 그대로 보고 찾을 수 있어요. 새로 저장하기와 다시 보여주기는 멈춰 있어요.',
+    subscribe: '구독하기',
+    save: '체험이나 구독이 끝나서 새로 저장할 수 없어요.',
+    // 디자인에 없는 문구다. 저장의 알림과 같은 말투로 썼다.
+    change: '체험이나 구독이 끝나서 바꿀 수 없어요.',
   },
   home: {
     recent: '최근 저장',
@@ -869,8 +896,8 @@ const ko: AppCopy = {
     clear: '검색어 지우기',
     results: '검색 결과',
     // 문장으로 찾으라는 말은 뜻으로 찾을 수 있는 요금제에만 한다 (2026-12-10 결정).
-    idleDesc: '제목이나 주소, 본문에 있던 단어로 찾아요.',
-    idleDescSemantic: '제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요.',
+    idleDesc: '제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요.',
+    idleDescReadOnly: '제목이나 주소, 본문에 있던 단어로 찾아요.',
     idleExample: 'Next.js에서 여러 서비스를 독립적으로 배포하는 방법에 관한 글',
     searching: '찾고 있어요',
     found: (count) => `${count}개를 찾았어요`,
@@ -923,9 +950,10 @@ const en: AppCopy = {
     nameEmpty: 'Enter a name.',
     saveFailed: 'We couldn’t save that. Please try again.',
     subTitle: 'Subscription',
-    plans: { read_only: 'Free', trial: 'Trial', paid: 'Paid' },
+    plans: { read_only: 'Read-only', trial: 'Trial', paid: 'Paid' },
     planLines: {
-      free: 'You’re on the free plan.',
+      readOnly:
+        'Your trial or subscription has ended. You can still view and search what you saved.',
       trial: (daysLeft) =>
         daysLeft === 1 ? '1 day left in your trial.' : `${daysLeft} days left in your trial.`,
       renews: (date) => `Renews on ${enFullDay(date)}.`,
@@ -933,6 +961,7 @@ const en: AppCopy = {
       billingIssue: 'There’s a problem with your payment. Please check your payment method.',
     },
     seePlans: 'See plans',
+    subscribe: 'Subscribe',
     manageSub: 'Manage subscription',
     resurfacing: 'Resurfacing',
     resurfacingSettings: 'Resurfacing settings',
@@ -1043,7 +1072,8 @@ const en: AppCopy = {
     openLibrary: 'Open library',
     doneTitle: (count) =>
       count === 1 ? 'Your bookmark is ready' : `All ${formatCount(count)} are ready`,
-    doneDesc: 'Titles, text and summaries are in for the pages we could read.',
+    doneDesc:
+      'Titles and text are in for the pages we could read. Summaries are made over time and can take up to about a day.',
     nextTitle: 'What’s next',
     folders: 'Choose folders to bring back',
     foldersDesc: 'Imported bookmarks stay out of your finds until you pick their folder.',
@@ -1051,31 +1081,33 @@ const en: AppCopy = {
     tidyDesc: 'Links that no longer open gather there. Confirming can take about a week.',
     libraryDesc: 'See everything you imported.',
     again: 'Import another file',
-    payTitle: 'Importing is a paid feature',
-    payDesc: 'Subscribe to bring in your Chrome bookmarks, as many as you have.',
-    seePlans: 'See plans',
+    summaryNote: 'Summaries are made over time. It can take up to about a day.',
+    readOnlyTitle: 'You can’t import bookmarks right now',
+    readOnlyDesc:
+      'Your trial or subscription has ended. Subscribe to bring in your Chrome bookmarks, as many as you have.',
+    subscribe: 'Subscribe',
   },
   plan: {
     title: 'Plan',
     back: 'Back to account',
-    sub: 'Saving and bringing things back are free for everyone. A subscription adds AI summaries, search by meaning and bookmark import.',
+    sub: 'You get every feature for 14 days after signing up. After that, a subscription keeps everything going.',
     loadFailed: 'We couldn’t load your plan. Please try again.',
     nowTitle: 'Your plan',
     usage: 'AI summaries this month',
-    usageTrial: 'AI summaries during the trial',
     usageText: (used, limit) => `${formatCount(used)} / ${formatCount(limit)}`,
     trialSide: (daysLeft) => (daysLeft === 1 ? '1 day left' : `${daysLeft} days left`),
     renewsSide: (date) => `Renews ${enDay(date)}`,
     endsSide: (date) => `Ends ${enDay(date)}`,
     lines: {
-      read_only: 'New saves don’t get a summary. Summaries you already have stay.',
-      trial: 'You have AI features for 14 days after signing up. After that you’re on Free.',
+      read_only:
+        'Your trial or subscription has ended. You can still view and search what you saved, but you can’t save anything new.',
+      trial:
+        'You have every feature, with no limits, for 14 days after signing up. After that, without a subscription, your account becomes read-only.',
       paid: 'AI summaries, search by meaning and bookmark import are on.',
     },
     over: 'You’ve reached this month’s limit. New saves wait and are summarized when the limit comes back next month.',
-    overTrial: 'You’ve reached the trial limit. New saves are kept without a summary.',
     ending: (date) =>
-      `You cancelled. You keep the paid features until ${enDay(date)}, then move to Free. Nothing you saved is removed.`,
+      `You cancelled. You keep every feature until ${enDay(date)}, then your account becomes read-only. You can still view and search what you saved, but you can’t save anything new.`,
     billingIssue:
       'There’s a problem with your payment. Please check your payment method where you subscribed.',
     paidVia: {
@@ -1115,7 +1147,7 @@ const en: AppCopy = {
     started:
       'Your subscription has started. AI summaries, search by meaning and bookmark import are on.',
     cmpTitle: 'What’s included',
-    free: 'Free',
+    trial: 'Trial',
     paid: 'Paid',
     rows: {
       saving: 'Saving',
@@ -1126,12 +1158,17 @@ const en: AppCopy = {
     },
     unlimited: 'Unlimited',
     yes: 'Yes',
-    no: 'No',
-    paidAi: (limit) => (limit === null ? 'Up to a monthly limit' : `${formatCount(limit)} a month`),
-    trialNote: (limit) =>
-      limit === null
-        ? 'During the 14-day trial you get AI summaries up to a limit. Bookmark import isn’t part of the trial.'
-        : `During the 14-day trial you get up to ${formatCount(limit)} AI summaries. Bookmark import isn’t part of the trial.`,
+    noLimit: 'No limit',
+    paidAi: (limit) => `${formatCount(limit)} a month`,
+    afterTrialNote: (limit) =>
+      `When the 14-day trial ends without a subscription, your account becomes read-only: you can still view and search what you saved, but saving and bringing things back are paused. Imported bookmarks don’t count toward the ${formatCount(limit)} a month.`,
+  },
+  readOnly: {
+    title: 'Your trial or subscription has ended',
+    desc: 'You can still view and search what you saved. Saving new things and bringing them back are paused.',
+    subscribe: 'Subscribe',
+    save: 'Your trial or subscription has ended, so you can’t save anything new.',
+    change: 'Your trial or subscription has ended, so you can’t change this.',
   },
   home: {
     recent: 'Recently saved',
@@ -1314,8 +1351,8 @@ const en: AppCopy = {
     placeholder: 'What are you looking for?',
     clear: 'Clear search',
     results: 'Search results',
-    idleDesc: 'Search by words from the title, URL, or text.',
-    idleDescSemantic: 'You don’t need the title. Describe what you remember in a sentence.',
+    idleDesc: 'You don’t need the title. Describe what you remember in a sentence.',
+    idleDescReadOnly: 'Search by words from the title, URL, or text.',
     idleExample: 'that article about deploying several services independently with Next.js',
     searching: 'Searching',
     found: (count) => `${count} found`,

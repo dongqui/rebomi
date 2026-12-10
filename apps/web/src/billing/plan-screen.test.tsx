@@ -27,11 +27,12 @@ function account(plan: Account['plan']): Account {
   return { id: USER_ID, email: 'mina.park@example.com', name: '박민아', plan, locale: 'ko' }
 }
 
-const FREE: PlanStatus = { plan: 'read_only', trial: null, ai: null, subscription: null }
+const READ_ONLY: PlanStatus = { plan: 'read_only', trial: null, ai: null, subscription: null }
+/** 체험에는 한도가 없다 — 서버는 처리 수만 주고 한도는 null이다 (billing.md BILL-3). */
 const TRIAL: PlanStatus = {
   plan: 'trial',
   trial: { endsAt: '2026-12-16T03:00:00.000Z', daysLeft: 9 },
-  ai: { used: 42, limit: 300, resetsAt: null },
+  ai: { used: 42, limit: null, resetsAt: null },
   subscription: null,
 }
 
@@ -94,7 +95,7 @@ type Options = {
 }
 
 function server(options: Options = {}) {
-  const plan = options.plan ?? FREE
+  const plan = options.plan ?? READ_ONLY
   const syncs = [...(options.syncs ?? [paid()])]
   const fake = fakeApi((request) => {
     if (request.path === '/auth/refresh')
@@ -140,27 +141,47 @@ async function startCheckout(opened: CheckoutRequest[]) {
 
 describe('요금제 화면', () => {
   describe('지금 요금제', () => {
-    it('무료: 이름과 설명을 보이고 AI 처리 수는 없다', async () => {
-      server({ plan: FREE }).open()
+    it('읽기 전용: 이름과 이유를 보이고 AI 처리 수는 없으며 구독할 수 있다', async () => {
+      server({ plan: READ_ONLY }).open()
 
-      expect(await planName()).toBe('무료')
-      expect(screen.getByText(/새로 저장한 것에는 요약이 붙지 않아요/)).toBeTruthy()
+      expect(await planName()).toBe('읽기 전용')
+      expect(
+        screen.getByText(
+          '체험이나 구독이 끝났어요. 저장한 것은 그대로 보고 찾을 수 있지만, 새로 저장할 수는 없어요.',
+        ),
+      ).toBeTruthy()
       expect(screen.queryByRole('progressbar')).toBeNull()
+      expect(screen.queryByTestId('plan-usage')).toBeNull()
       expect(screen.queryByTestId('plan-side')).toBeNull()
       expect(screen.queryByTestId('plan-manage')).toBeNull()
+      expect(subscribeButton()).toBeTruthy()
     })
 
-    it('체험: 남은 날과 체험 기간의 AI 처리 수·한도를 보인다', async () => {
+    it('체험: 남은 날을 보이고, 한도가 없어 AI 처리 수와 막대는 보이지 않는다', async () => {
       server({ plan: TRIAL }).open()
 
       expect(await planName()).toBe('체험')
       expect(screen.getByTestId('plan-side').textContent).toBe('9일 남음')
-      expect(screen.getByTestId('plan-usage').textContent).toBe('42 / 300')
-      const bar = screen.getByRole('progressbar', { name: '체험 기간 AI 요약' })
-      expect(bar.getAttribute('aria-valuenow')).toBe('14')
-      // 체험 한도는 서버가 준 수다.
-      expect(screen.getByText(/AI 요약을 300개까지 쓸 수 있어요/)).toBeTruthy()
+      expect(
+        screen.getByText(
+          '가입하고 14일 동안 모든 기능을 한도 없이 쓸 수 있어요. 끝나고 구독하지 않으면 읽기 전용이 돼요.',
+        ),
+      ).toBeTruthy()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+      expect(screen.queryByTestId('plan-usage')).toBeNull()
+      // 쓴 수(42)는 화면 어디에도 없다.
+      expect(screen.getByTestId('plan-current').textContent).not.toMatch(/42/)
       expect(subscribeButton()).toBeTruthy()
+    })
+
+    it('체험: 서버가 한도를 수로 주더라도 사용량은 보이지 않는다', async () => {
+      const ai = { used: 42, limit: 300, resetsAt: null }
+      server({ plan: { ...TRIAL, ai } }).open()
+
+      expect(await planName()).toBe('체험')
+      expect(screen.queryByRole('progressbar')).toBeNull()
+      expect(screen.queryByTestId('plan-usage')).toBeNull()
+      expect(screen.queryByText(/한도를 다 썼어요/)).toBeNull()
     })
 
     it('유료: 다음 갱신일과 이번 달 AI 처리 수·한도를 보이고 결제 버튼은 없다', async () => {
@@ -176,21 +197,55 @@ describe('요금제 화면', () => {
       expect(screen.queryByRole('alert')).toBeNull()
     })
 
-    it('유료가 아니면 비교표의 한도에 수를 지어내지 않는다', async () => {
-      server({ plan: FREE }).open()
+    it.each([
+      ['읽기 전용', READ_ONLY],
+      ['체험', TRIAL],
+    ])('%s: 비교표는 체험과 유료 두 열이고 무료가 없다', async (_name, plan) => {
+      server({ plan }).open()
 
       await planName()
-      expect(screen.getByText('월 한도까지')).toBeTruthy()
-      expect(screen.queryByText(/3,000/)).toBeNull()
-      expect(screen.queryByText(/300개/)).toBeNull()
+      const table = within(screen.getByRole('table'))
+      expect(table.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+        '체험',
+        '유료',
+      ])
+      const row = (name: string) =>
+        within(table.getByRole('rowheader', { name }).closest('tr')!)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent)
+      expect(row('저장')).toEqual(['제한 없음', '제한 없음'])
+      expect(row('키워드 검색')).toEqual(['가능', '가능'])
+      expect(row('다시 보여주기')).toEqual(['가능', '가능'])
+      // 유료가 아니면 서버가 유료의 한도를 주지 않는다. 정해진 수(월 1,000개)를 적는다.
+      expect(row('AI 요약 · 의미 검색')).toEqual(['한도 없음', '월 1,000개'])
+      expect(row('북마크 가져오기')).toEqual(['제한 없음', '제한 없음'])
+      expect(
+        screen.getByText(
+          '14일 체험이 끝나고 구독하지 않으면 읽기 전용이 돼요. 저장한 것은 그대로 보고 찾을 수 있지만, 새 저장과 다시 보여주기는 멈춰요. 가져온 북마크는 월 1,000개에 세지 않아요.',
+        ),
+      ).toBeTruthy()
+      expect(document.body.textContent).not.toMatch(/무료|300/)
     })
 
-    it('해지를 예약했으면 끝나는 날과 그 뒤에 무료가 된다는 것을 알린다', async () => {
+    it('유료면 비교표와 그 아래 안내의 한도는 서버가 준 수다', async () => {
+      server({ plan: paid() }).open()
+
+      await planName()
+      expect(screen.getByText('월 3,000개')).toBeTruthy()
+      expect(screen.getByText(/가져온 북마크는 월 3,000개에 세지 않아요/)).toBeTruthy()
+      expect(screen.queryByText(/1,000/)).toBeNull()
+    })
+
+    it('해지를 예약했으면 끝나는 날과 그 뒤에 읽기 전용이 된다는 것을 알린다', async () => {
       server({ plan: paid({ willRenew: false }) }).open()
 
       expect(await planName()).toBe('유료')
       expect(screen.getByTestId('plan-side').textContent).toBe('1월 4일에 끝남')
-      expect(screen.getByText(/해지했어요. 1월 4일까지는 유료 기능을 쓰고/)).toBeTruthy()
+      expect(
+        screen.getByText(
+          '해지했어요. 1월 4일까지는 모든 기능을 쓰고, 그 뒤로 읽기 전용이 돼요. 저장한 것은 그대로 보고 찾을 수 있지만, 새로 저장할 수는 없어요.',
+        ),
+      ).toBeTruthy()
     })
 
     it('결제에 문제가 있으면 알린다', async () => {
@@ -212,6 +267,46 @@ describe('요금제 화면', () => {
       expect(await planName()).toBe('Paid')
       expect(screen.getByTestId('plan-side').textContent).toBe('Renews Jan 4')
       expect(screen.getByRole('link', { name: 'Manage subscription' })).toBeTruthy()
+    })
+
+    it('영어: 읽기 전용의 이름과 이유, 체험·유료 비교표를 보이고 Free가 없다', async () => {
+      server({ plan: READ_ONLY, locale: 'en' }).open()
+
+      expect(await planName()).toBe('Read-only')
+      expect(
+        screen.getByText(
+          'Your trial or subscription has ended. You can still view and search what you saved, but you can’t save anything new.',
+        ),
+      ).toBeTruthy()
+      expect(
+        screen.getByText(
+          'You get every feature for 14 days after signing up. After that, a subscription keeps everything going.',
+        ),
+      ).toBeTruthy()
+      expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+        'Trial',
+        'Paid',
+      ])
+      expect(screen.getByText('No limit')).toBeTruthy()
+      expect(screen.getByText('1,000 a month')).toBeTruthy()
+      expect(
+        screen.getByText(
+          'When the 14-day trial ends without a subscription, your account becomes read-only: you can still view and search what you saved, but saving and bringing things back are paused. Imported bookmarks don’t count toward the 1,000 a month.',
+        ),
+      ).toBeTruthy()
+      expect(document.body.textContent).not.toMatch(/\bfree\b/i)
+    })
+
+    it('영어: 체험의 설명', async () => {
+      server({ plan: TRIAL, locale: 'en' }).open()
+
+      expect(await planName()).toBe('Trial')
+      expect(screen.getByTestId('plan-side').textContent).toBe('9 days left')
+      expect(
+        screen.getByText(
+          'You have every feature, with no limits, for 14 days after signing up. After that, without a subscription, your account becomes read-only.',
+        ),
+      ).toBeTruthy()
     })
 
     it('요금제를 받지 못하면 알리고, 다시 시도할 수 있다', async () => {
@@ -354,7 +449,7 @@ describe('요금제 화면', () => {
     })
 
     it('결제하지 않고 닫으면 요금제도 화면도 그대로다', async () => {
-      const { open, opened, signal, syncsSent } = server({ plan: FREE })
+      const { open, opened, signal, syncsSent } = server({ plan: READ_ONLY })
       open()
       await startCheckout(opened)
       expect(subscribeButton()?.hasAttribute('disabled')).toBe(true)
@@ -362,14 +457,14 @@ describe('요금제 화면', () => {
       signal('closed')
 
       await waitFor(() => expect(subscribeButton()?.hasAttribute('disabled')).toBe(false))
-      expect(await planName()).toBe('무료')
+      expect(await planName()).toBe('읽기 전용')
       expect(syncsSent()).toHaveLength(0)
       expect(screen.queryByRole('alert')).toBeNull()
       expect(window.localStorage.getItem(PENDING_STORAGE_KEY)).toBeNull()
     })
 
     it('결제에 실패하고 닫으면 요금제는 그대로이고 결제하지 못했다고 알린다', async () => {
-      const { open, opened, signal, syncsSent } = server({ plan: FREE })
+      const { open, opened, signal, syncsSent } = server({ plan: READ_ONLY })
       open()
       await startCheckout(opened)
 
@@ -381,7 +476,7 @@ describe('요금제 화면', () => {
       expect((await screen.findByRole('alert')).textContent).toBe(
         '결제하지 못했어요. 요금제는 그대로예요.',
       )
-      expect(await planName()).toBe('무료')
+      expect(await planName()).toBe('읽기 전용')
       expect(syncsSent()).toHaveLength(0)
       expect(subscribeButton()?.hasAttribute('disabled')).toBe(false)
     })
@@ -406,14 +501,14 @@ describe('요금제 화면', () => {
       await userEvent.click(await screen.findByRole('button', { name: '구독하기' }))
 
       expect((await screen.findByRole('alert')).textContent).toMatch(/결제 화면을 열지 못했어요/)
-      expect(await planName()).toBe('무료')
+      expect(await planName()).toBe('읽기 전용')
       expect(syncsSent()).toHaveLength(0)
     })
   })
 
   describe('반영 지연', () => {
     it('바로 유료가 아니면 몇 번 다시 묻고, 유료가 되면 보인다', async () => {
-      const { open, opened, signal, syncsSent } = server({ syncs: [FREE, FREE, paid()] })
+      const { open, opened, signal, syncsSent } = server({ syncs: [READ_ONLY, READ_ONLY, paid()] })
       open()
       await startCheckout(opened)
 
@@ -438,7 +533,7 @@ describe('요금제 화면', () => {
     })
 
     it('끝내 반영되지 않으면 결제는 됐고 반영 중이라고 알리고, 결제 버튼을 감춘다', async () => {
-      const { open, opened, signal, syncsSent } = server({ syncs: [FREE] })
+      const { open, opened, signal, syncsSent } = server({ syncs: [READ_ONLY] })
       open()
       await startCheckout(opened)
 
@@ -450,13 +545,15 @@ describe('요금제 화면', () => {
       )
       // 처음 한 번과 간격 둘: 세 번에서 멈춘다.
       expect(syncsSent()).toHaveLength(3)
-      expect(await planName()).toBe('무료')
+      expect(await planName()).toBe('읽기 전용')
       expect(subscribeButton()).toBeNull()
       expect(pending.getByRole('button', { name: '다시 확인' })).toBeTruthy()
     })
 
     it('"다시 확인"으로 유료가 된 것을 받는다', async () => {
-      const { open, opened, signal, syncsSent } = server({ syncs: [FREE, FREE, FREE, paid()] })
+      const { open, opened, signal, syncsSent } = server({
+        syncs: [READ_ONLY, READ_ONLY, READ_ONLY, paid()],
+      })
       open()
       await startCheckout(opened)
       signal('completed')
@@ -469,7 +566,7 @@ describe('요금제 화면', () => {
     })
 
     it('"다시 확인"해도 그대로면 그렇다고 알리고 반영 중으로 남는다', async () => {
-      const { open, opened, signal, syncsSent } = server({ syncs: [FREE] })
+      const { open, opened, signal, syncsSent } = server({ syncs: [READ_ONLY] })
       open()
       await startCheckout(opened)
       signal('completed')
@@ -483,14 +580,14 @@ describe('요금제 화면', () => {
     })
 
     it('반영되기 전에 떠났다 돌아오면 결제 버튼 대신 반영 중으로 이어지고 한 번 더 묻는다', async () => {
-      const first = server({ syncs: [FREE] })
+      const first = server({ syncs: [READ_ONLY] })
       const view = first.open()
       await startCheckout(first.opened)
       first.signal('completed')
       await screen.findByTestId('plan-pending')
       view.unmount()
 
-      const second = server({ syncs: [FREE] })
+      const second = server({ syncs: [READ_ONLY] })
       second.open()
 
       expect(await screen.findByTestId('plan-pending')).toBeTruthy()
@@ -499,7 +596,7 @@ describe('요금제 화면', () => {
     })
 
     it('결제 화면을 띄운 채 떠난 뒤에 결제가 끝나도 서버에 알리고 적어 둔다', async () => {
-      const { open, opened, signal, syncsSent } = server({ syncs: [FREE] })
+      const { open, opened, signal, syncsSent } = server({ syncs: [READ_ONLY] })
       const view = open()
       await startCheckout(opened)
       view.unmount()
@@ -528,7 +625,7 @@ describe('요금제 화면', () => {
         PENDING_STORAGE_KEY,
         JSON.stringify({ userId: USER_ID, at: Date.now() - 25 * 60 * 60 * 1000 }),
       )
-      const { open, syncsSent } = server({ plan: FREE })
+      const { open, syncsSent } = server({ plan: READ_ONLY })
       open()
 
       expect(await screen.findByRole('button', { name: '구독하기' })).toBeTruthy()

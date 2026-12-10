@@ -114,7 +114,11 @@ export function ResurfacingSettingsScreen({ client }: { client: Client }) {
               role="alert"
               className="mt-5 rounded-[14px] border border-danger px-3.5 py-3 text-[15px] text-danger"
             >
-              {failure === 'unreachable' ? copy.errors.unreachable : t.saveFailed}
+              {failure === 'unreachable'
+                ? copy.errors.unreachable
+                : failure === 'readOnly'
+                  ? copy.readOnly.change
+                  : t.saveFailed}
             </p>
           )}
 

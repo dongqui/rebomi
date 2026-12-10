@@ -304,7 +304,7 @@ describe('화면의 상태', () => {
       },
     )
 
-    it('무료: 단어로 찾는다는 안내만 있고 예시 검색어가 없다', async () => {
+    it('읽기 전용: 단어로 찾는다는 안내만 있고 예시 검색어가 없다', async () => {
       const { requests } = await setup({ me: () => account('read_only') })
 
       await waitFor(() => expect(mes(requests)).toHaveLength(1))
@@ -315,7 +315,7 @@ describe('화면의 상태', () => {
       expect(section().queryByRole('button')).toBeNull()
     })
 
-    it('요금제를 받기 전에는 무료의 안내를 보인다', async () => {
+    it('요금제를 받기 전에는 단어로 찾는다는 안내를 보인다', async () => {
       await setup({ me: () => account('paid') })
 
       // 아직 응답이 오지 않은 첫 화면.
@@ -324,7 +324,7 @@ describe('화면의 상태', () => {
       expect(await screen.findByText(SEMANTIC)).toBeDefined()
     })
 
-    it('요금제를 받지 못하면 무료의 안내를 보인다', async () => {
+    it('요금제를 받지 못하면 단어로 찾는다는 안내를 보인다', async () => {
       const { requests } = await setup({
         me: () => ({ status: 500, body: errorBody('INTERNAL') }),
       })
@@ -365,6 +365,17 @@ describe('화면의 상태', () => {
       expect(searches(requests)[0]!.body).toEqual({ query: example })
     })
 
+    it('영어 화면의 읽기 전용: 단어로 찾는다는 안내만 있다', async () => {
+      await setup({ me: () => account('read_only') }, { locale: 'en' })
+
+      await act(async () => {})
+      expect(await screen.findByText('Search by words from the title, URL, or text.')).toBeDefined()
+      await act(async () => {})
+      expect(
+        screen.queryByText('You don’t need the title. Describe what you remember in a sentence.'),
+      ).toBeNull()
+    })
+
     it('요금제는 화면에 들어설 때 한 번 묻고, 입력하는 동안에는 묻지 않는다', async () => {
       const { requests } = await setup({ me: () => account('trial') })
       await screen.findByText(SEMANTIC)
@@ -374,8 +385,9 @@ describe('화면의 상태', () => {
       expect(mes(requests)).toHaveLength(1)
     })
 
-    it('검색 화면이 아닌 곳에서는 요금제를 묻지 않는다', async () => {
-      const { requests } = await setup({ me: () => account('trial') }, { at: '/app' })
+    it('검색 화면도 홈도 아닌 곳에서는 요금제를 묻지 않는다', async () => {
+      // 홈(`/app`)에서는 읽기 전용 안내를 정하려고 `LibraryProvider` 가 한 번 묻는다.
+      const { requests } = await setup({ me: () => account('trial') }, { at: '/app/library' })
 
       await act(async () => {})
       expect(mes(requests)).toHaveLength(0)

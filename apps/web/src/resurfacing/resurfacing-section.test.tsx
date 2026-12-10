@@ -659,3 +659,21 @@ describe('불러오는 동안 (Issue #197)', () => {
     expect(screen.queryByTestId('resurfacing-skeleton-card')).toBeNull()
   })
 })
+
+describe('읽기 전용 계정 (billing BILL-7, Issue #221)', () => {
+  const two = () => feedOf([content({ title: '쉬는 법' }), content({ title: '걷는 법' })])
+
+  it('읽기 전용 계정이라 거부되면(403) 카드가 제자리로 돌아오고 그 이유를 알린다 (BILL-7)', async () => {
+    await setup({
+      feed: () => ({ status: 200, body: two() }),
+      act: () => ({ status: 403, body: errorBody('PAID_PLAN_REQUIRED') }),
+    })
+    await card()
+
+    await userEvent.click(button('나중에 다시 보기'))
+
+    expect(await screen.findByText('체험이나 구독이 끝나서 바꿀 수 없어요.')).toBeDefined()
+    expect(screen.queryByText('처리하지 못했어요. 다시 시도해 주세요.')).toBeNull()
+    expect(within(cardNow()).getByRole('heading', { name: '쉬는 법' })).toBeDefined()
+  })
+})

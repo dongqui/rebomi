@@ -106,8 +106,8 @@ const cardClass = 'overflow-hidden rounded-[20px] border border-line bg-surface'
  * 구독 카드는 지금 요금제의 이름과 한 줄 설명, 요금제 화면(`/app/plan`)으로 가는 링크다
  * (billing.md BILL-4). 디자인의 버튼은 결제한 곳의 관리 화면으로 바로 보내지만, 여기서는 어느
  * 요금제든 요금제 화면으로 간다 — 결제와 구독 관리가 그 화면에 있다. 디자인의 "구독 계속하기"
- * (해지 예약을 되돌리기)는 없다. 요금제 이름은 디자인의 "Rebomi Plus"가 아니라 mypage.md의
- * 이름(무료·체험·유료)이다.
+ * (해지 예약을 되돌리기)는 없다. 요금제 이름은 mypage.md MY-5의 이름(체험·유료·읽기 전용)이고
+ * 디자인과 같다. 체험은 남은 날만 보이고 사용량은 보이지 않는다.
  *
  * 묶음은 디자인과 같은 순서다: 구독, 재노출(재노출 설정으로 가는 줄), 화면(테마), 내 데이터
  * (북마크 가져오기, 데이터 내보내기 — account.md ACC-4), 고객센터(문의하기 — MY-6, 이용약관,
@@ -268,11 +268,14 @@ export function AccountScreen({ client }: { client: Client }) {
   )
 }
 
-/** 구독 카드의 설명 줄. 알 수 없으면(요금제 상태를 받지 못했다) null이다. */
-function planLine(status: PlanStatus | null, copy: AppCopy): string | null {
-  if (status === null) return null
+/**
+ * 구독 카드의 설명 줄. 알 수 없으면(요금제 상태를 받지 못했다) null이다. 읽기 전용의 줄은
+ * 요금제 상태가 없어도 계정 정보만으로 정해진다.
+ */
+function planLine(plan: Account['plan'], status: PlanStatus | null, copy: AppCopy): string | null {
   const lines = copy.account.planLines
-  if (status.plan === 'read_only') return lines.free
+  if ((status?.plan ?? plan) === 'read_only') return lines.readOnly
+  if (status === null) return null
   if (status.plan === 'trial') return status.trial ? lines.trial(status.trial.daysLeft) : null
   const subscription = status.subscription
   if (subscription === null) return null
@@ -284,7 +287,8 @@ function planLine(status: PlanStatus | null, copy: AppCopy): string | null {
 
 /**
  * 구독 카드 (디자인 RebomiAccount): 요금제 이름, 한 줄 설명, 요금제 화면으로 가는 링크.
- * 유료가 아니면 링크를 채워서 강조하고, 유료면 조용한 모양으로 둔다.
+ * 유료가 아니면 링크를 채워서 강조하고, 유료면 조용한 모양으로 둔다. 링크의 이름은 읽기 전용이면
+ * "구독하기", 체험이면 "플랜 보기", 유료면 "구독 관리"다.
  */
 function PlanCard({
   plan,
@@ -297,8 +301,13 @@ function PlanCard({
   pending?: boolean
 }) {
   const copy = useCopy()
-  const line = planLine(status, copy)
+  const line = planLine(plan, status, copy)
   const paid = plan === 'paid'
+  const linkLabel = paid
+    ? copy.account.manageSub
+    : plan === 'read_only'
+      ? copy.account.subscribe
+      : copy.account.seePlans
 
   return (
     <div className={cardClass}>
@@ -329,7 +338,7 @@ function PlanCard({
               : 'bg-brand text-on-brand hover:opacity-90'
           }`}
         >
-          {paid ? copy.account.manageSub : copy.account.seePlans}
+          {linkLabel}
         </Link>
       </div>
     </div>

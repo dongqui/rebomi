@@ -6,6 +6,9 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 
 export const LIBRARY_PATH = '/app/library'
 
+/** 홈의 주소: 오늘의 재발견과 최근 저장. */
+export const HOME_PATH = '/app'
+
 /** 보관함 화면이 보이는 것: 보관함 전체, 정리(원문이 사라진 콘텐츠), 휴지통. */
 export type LibraryView = 'all' | 'tidy' | 'trash'
 

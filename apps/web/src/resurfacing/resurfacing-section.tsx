@@ -486,6 +486,25 @@ export function ResurfacingHeading({ position }: { position?: { index: number; t
 }
 
 /**
+ * 요금제를 아직 모르는 동안의 "오늘의 재발견" 자리 (`home-screen.tsx`). 읽기 전용 계정에는 이
+ * 구역이 없으므로(billing.md BILL-7), 요금제를 알기 전에는 카드를 보이지 않고 뼈대만 둔다 —
+ * 그동안에는 메일 수신도 권하지 않는다.
+ */
+export function ResurfacingPending() {
+  const copy = useCopy()
+  const [shape] = useState(rememberedShape)
+
+  return (
+    <section aria-labelledby="resurfacing-heading" className={RESURFACING_SECTION_CLASS}>
+      <ResurfacingHeading />
+      <Loading label={copy.home.loading}>
+        {shape === 'deck' ? <DeckSkeleton /> : <CardSkeleton />}
+      </Loading>
+    </section>
+  )
+}
+
+/**
  * 홈의 "오늘의 재발견" (resurfacing.md RES-4~5, 디자인 RebomiWeb의 홈).
  *
  * - 회차가 없으면 안내와 "가져온 폴더 고르기"(재노출 설정으로 간다)를, 모두 처리했거나 끝까지

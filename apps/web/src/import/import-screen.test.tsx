@@ -168,6 +168,8 @@ describe('북마크 가져오기 화면', () => {
       expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('32')
       expect(screen.getByText('페이지를 읽는 중이에요')).toBeTruthy()
       expect(screen.getByText(/이 화면을 떠나도 계속돼요/)).toBeTruthy()
+      // 가져온 것의 요약은 시간을 두고 만들어진다 (BILL-6).
+      expect(screen.getByText('요약은 시간을 두고 만들어져요. 하루쯤 걸릴 수 있어요.')).toBeTruthy()
       expect(screen.getByRole('link', { name: '보관함 열기' }).getAttribute('href')).toBe(
         '/app/library',
       )
@@ -182,6 +184,12 @@ describe('북마크 가져오기 화면', () => {
       await choose()
 
       expect(await screen.findByText('1,284개를 모두 읽었어요')).toBeTruthy()
+      // 요약까지 준비됐다고 하지 않는다 — 요약은 시간을 두고 만들어진다 (BILL-6).
+      expect(
+        screen.getByText(
+          '읽을 수 있는 페이지는 제목과 본문이 준비됐어요. 요약은 시간을 두고 만들어져요. 하루쯤 걸릴 수 있어요.',
+        ),
+      ).toBeTruthy()
       expect(screen.getByText('이미 저장한 36개는 건너뛰었어요.')).toBeTruthy()
       expect(screen.getByText('웹 주소가 아닌 3개는 가져오지 않았어요.')).toBeTruthy()
       expect(screen.queryByRole('progressbar')).toBeNull()
@@ -404,25 +412,42 @@ describe('북마크 가져오기 화면', () => {
     })
   })
 
-  describe('유료 안내 (billing BILL-2, #97)', () => {
-    for (const plan of ['read_only', 'trial'] as const) {
-      it(`${plan} 사용자에게는 파일을 받지 않고 유료 기능이라고 안내한다`, async () => {
-        const { open, uploadsSent } = server({ plan })
-        open()
+  describe('읽기 전용 안내 (billing BILL-2·BILL-7, #97 → #221)', () => {
+    it('읽기 전용 사용자에게는 파일을 받지 않고 이유와 "구독하기"를 보인다', async () => {
+      const { open, uploadsSent } = server({ plan: 'read_only' })
+      open()
 
-        const notice = await screen.findByTestId('import-paid-notice')
-        expect(within(notice).getByText('북마크 가져오기는 유료 기능이에요')).toBeTruthy()
-        expect(screen.queryByRole('button', { name: '파일 고르기' })).toBeNull()
-        expect(screen.queryByLabelText('파일 고르기')).toBeNull()
-        // 요금제 화면으로 이끈다 (#99).
-        expect(within(notice).getByRole('link', { name: '플랜 보기' }).getAttribute('href')).toBe(
-          '/app/plan',
-        )
-        expect(uploadsSent()).toHaveLength(0)
-      })
-    }
+      const notice = await screen.findByTestId('import-read-only-notice')
+      expect(within(notice).getByText('지금은 북마크를 가져올 수 없어요')).toBeTruthy()
+      expect(
+        within(notice).getByText(
+          '체험이나 구독이 끝났어요. 구독하면 Chrome 북마크를 개수 제한 없이 가져올 수 있어요.',
+        ),
+      ).toBeTruthy()
+      expect(screen.queryByRole('button', { name: '파일 고르기' })).toBeNull()
+      expect(screen.queryByLabelText('파일 고르기')).toBeNull()
+      // 요금제 화면으로 이끈다.
+      expect(within(notice).getByRole('link', { name: '구독하기' }).getAttribute('href')).toBe(
+        '/app/plan',
+      )
+      expect(uploadsSent()).toHaveLength(0)
+      expect(document.body.textContent).not.toMatch(/무료|유료 기능/)
+    })
 
-    it('화면이 유료로 알고 있어도 서버가 거부하면 유료 기능이라고 안내한다', async () => {
+    it('체험 사용자는 파일을 올릴 수 있다', async () => {
+      const { open, uploadsSent } = server({ plan: 'trial' })
+      open()
+
+      expect(await screen.findByRole('button', { name: '파일 고르기' })).toBeTruthy()
+      expect(screen.queryByTestId('import-read-only-notice')).toBeNull()
+
+      await choose()
+
+      expect(await screen.findByText('북마크 1,284개를 가져왔어요')).toBeTruthy()
+      expect(uploadsSent()).toHaveLength(1)
+    })
+
+    it('화면이 유료로 알고 있어도 서버가 거부하면 읽기 전용이라고 안내한다', async () => {
       const { open, uploadsSent } = server({
         plan: 'paid',
         uploads: [{ status: 403, body: errorBody('PAID_PLAN_REQUIRED') }],
@@ -430,7 +455,7 @@ describe('북마크 가져오기 화면', () => {
       open()
       await choose()
 
-      expect(await screen.findByTestId('import-paid-notice')).toBeTruthy()
+      expect(await screen.findByTestId('import-read-only-notice')).toBeTruthy()
       expect(uploadsSent()).toHaveLength(1)
       expect(screen.queryByRole('button', { name: '파일 고르기' })).toBeNull()
     })
@@ -443,14 +468,19 @@ describe('북마크 가져오기 화면', () => {
       open()
       await choose()
 
-      expect(await screen.findByTestId('import-paid-notice')).toBeTruthy()
+      expect(await screen.findByTestId('import-read-only-notice')).toBeTruthy()
     })
 
     it('영어 안내', async () => {
       server({ plan: 'read_only', locale: 'en' }).open()
 
-      expect(await screen.findByText('Importing is a paid feature')).toBeTruthy()
-      expect(screen.getByRole('link', { name: 'See plans' }).getAttribute('href')).toBe('/app/plan')
+      expect(await screen.findByText('You can’t import bookmarks right now')).toBeTruthy()
+      expect(
+        screen.getByText(
+          'Your trial or subscription has ended. Subscribe to bring in your Chrome bookmarks, as many as you have.',
+        ),
+      ).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'Subscribe' }).getAttribute('href')).toBe('/app/plan')
     })
   })
 })

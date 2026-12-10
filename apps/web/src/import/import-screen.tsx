@@ -34,8 +34,8 @@ type Problem = 'bad' | 'empty' | 'tooLarge' | 'unreachable' | 'failed'
 
 type Phase =
   | { step: 'loading' }
-  /** 유료 기능 안내. 화면이 아는 요금제로도, 서버의 거부로도 여기에 온다. */
-  | { step: 'paywall' }
+  /** 읽기 전용 계정의 안내. 화면이 아는 요금제로도, 서버의 거부로도 여기에 온다. */
+  | { step: 'readOnly' }
   | { step: 'pick'; uploading: boolean; problem: Problem | null }
   /** 등록이 끝난 뒤. `stale` 은 마지막으로 물은 진행 상태를 받지 못한 것이다. */
   | { step: 'progress'; result: Import; stale: boolean }
@@ -68,7 +68,7 @@ function codeOf(error: unknown): string | null {
   return error instanceof ApiError ? error.code : null
 }
 
-/** 서버가 올린 것을 받지 않은 이유. 유료 기능이라는 거부는 따로 다룬다. */
+/** 서버가 올린 것을 받지 않은 이유. 읽기 전용이라는 거부는 따로 다룬다. */
 function uploadProblem(error: unknown): Problem {
   if (!(error instanceof ApiError)) return 'failed'
   if (error.code === ERROR_CODES.NETWORK) return 'unreachable'
@@ -114,13 +114,17 @@ const fillLinkClass =
  * 등록은 올리는 요청 안에서 끝나고, 그 뒤 페이지를 읽는 진행 상태를 `pollMs` 마다 묻는다.
  * 다 읽었거나 화면을 떠나면 묻기를 멈춘다. 읽는 중에 떠났다 돌아오면 이어서 보인다.
  *
- * 유료 기능이다. 화면이 아는 요금제가 유료가 아니면 파일을 받지 않고 안내만 보인다. 그것은
- * 편의일 뿐이고 판정은 서버가 한다 — 요금제를 모르거나 잘못 알아도 서버가 403
+ * 체험과 유료 사용자가 개수 제한 없이 올린다. 막는 것은 읽기 전용 계정(체험이나 구독이 끝남)
+ * 뿐이다 — 화면이 아는 요금제가 읽기 전용이면 파일을 받지 않고 이유와 "구독하기"만 보인다.
+ * 그것은 편의일 뿐이고 판정은 서버가 한다 — 요금제를 모르거나 잘못 알아도 서버가 403
  * `PAID_PLAN_REQUIRED` 로 거부하면 같은 안내로 간다.
+ *
+ * 가져온 것의 요약은 바로 만들지 않고 시간을 두고 만든다 (billing.md BILL-6). 읽는 중과 다 읽은
+ * 화면에 그렇게 적는다.
  *
  * 디자인과 다른 것: 디자인의 화면은 워드마크와 "마이페이지로"만 있는 상단 바를 따로 갖지만
  * 여기서는 `/app` 의 다른 화면처럼 앱 틀 안에 놓고 돌아가는 링크를 제목 위에 둔다. 안내의
- * "플랜 보기"는 요금제 화면(`/app/plan`)으로 간다 — 결제하고 돌아오면 이 화면이 요금제를
+ * "구독하기"는 요금제 화면(`/app/plan`)으로 간다 — 결제하고 돌아오면 이 화면이 요금제를
  * 다시 받아 파일을 받는다.
  */
 export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pollMs?: number }) {
@@ -149,7 +153,7 @@ export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pol
             }),
       ])
       if (resumed) return { step: 'progress', result: resumed, stale: false }
-      if (account && account.plan !== 'paid') return { step: 'paywall' }
+      if (account?.plan === 'read_only') return { step: 'readOnly' }
       return PICK
     }
 
@@ -232,7 +236,7 @@ export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pol
     } catch (error) {
       if (codeOf(error) === ERROR_CODES.PAID_PLAN_REQUIRED) {
         lastFile.current = null
-        setPhase({ step: 'paywall' })
+        setPhase({ step: 'readOnly' })
       } else {
         setPhase({ step: 'pick', uploading: false, problem: uploadProblem(error) })
       }
@@ -261,14 +265,14 @@ export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pol
         </Loading>
       )}
 
-      {phase.step === 'paywall' && (
+      {phase.step === 'readOnly' && (
         <section className="mt-7">
-          <div data-testid="import-paid-notice" className={cardClass}>
-            <h2 className={bigClass}>{copy.imports.payTitle}</h2>
-            <p className={lineClass}>{copy.imports.payDesc}</p>
+          <div data-testid="import-read-only-notice" className={cardClass}>
+            <h2 className={bigClass}>{copy.imports.readOnlyTitle}</h2>
+            <p className={lineClass}>{copy.imports.readOnlyDesc}</p>
             <div className="mt-[18px] flex flex-wrap gap-2">
               <Link href={PLAN_PATH} className={fillLinkClass}>
-                {copy.imports.seePlans}
+                {copy.imports.subscribe}
               </Link>
             </div>
           </div>
@@ -297,8 +301,9 @@ export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pol
 }
 
 /**
- * 불러오는 동안의 화면. 뒤에 올 수 있는 것(유료 안내, 파일 올리기, 진행 상태) 가운데 가장 흔한
- * 파일 올리기(`Pick`)와 같은 상자를 쓴다 — 유료 사용자가 읽는 중인 가져오기 없이 들어온 때다.
+ * 불러오는 동안의 화면. 뒤에 올 수 있는 것(읽기 전용 안내, 파일 올리기, 진행 상태) 가운데 가장
+ * 흔한 파일 올리기(`Pick`)와 같은 상자를 쓴다 — 체험·유료 사용자가 읽는 중인 가져오기 없이
+ * 들어온 때다.
  */
 function PickSkeleton() {
   const copy = useCopy()
@@ -486,6 +491,7 @@ function Running({ result, stale }: { result: Import; stale: boolean }) {
           <p className="mt-2 text-sm leading-normal text-danger">{copy.imports.progressFailed}</p>
         )}
         <p className="mt-3.5 text-sm leading-normal text-muted">{copy.imports.leave}</p>
+        <p className="mt-3.5 text-sm leading-normal text-muted">{copy.imports.summaryNote}</p>
         <div className="mt-[18px] flex flex-wrap gap-2">
           <Link href={libraryHref()} className={weakLinkClass}>
             {copy.imports.openLibrary}

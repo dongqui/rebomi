@@ -121,7 +121,7 @@ export function SearchProvider({
   const key = `${attempt}\n${query}`
 
   // 요금제는 입력 전 화면의 안내를 고르는 데만 쓴다. 그 화면에 들어설 때 한 번 받는다 —
-  // 입력하는 동안에는 묻지 않는다. 받지 못하면 알던 것도 버린다(무료의 안내로 돌아간다).
+  // 입력하는 동안에는 묻지 않는다. 받지 못하면 알던 것도 버린다(키워드로 찾는다는 안내로 돌아간다).
   const idle = pathname === SEARCH_PATH && query === ''
   useEffect(() => {
     if (!idle) return

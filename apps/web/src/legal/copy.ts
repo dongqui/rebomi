@@ -4,9 +4,11 @@ import type { Locale } from '@/lib/locale'
  * 개인정보처리방침과 이용약관의 문구 (Issue #62, 디자인 RebomiLegal).
  *
  * **초안이다.** 법률 검토를 받지 않았다. 문서(docs)에 정해진 사실만 적었고, 정해지지 않은
- * 것(시행일, 나이, 책임 범위, 준거법, 가격과 결제 조건, 호스팅 업체)은 지어내지 않고 "준비 중"
- * 이라고 적었다. 운영 주체와 연락처는 여기 없다 — 환경변수에서 온다 (`operator.ts`). 값이
- * 없으면 그 줄을 그리지 않아서 "준비 중" 문구도 두지 않는다 (2026-12-10 결정).
+ * 것(시행일, 나이, 책임 범위, 준거법, 호스팅 업체)은 지어내지 않고 "준비 중"이라고 적었다.
+ * 요금제 문단은 디자인의 문구 그대로다 (billing.md BILL-1·BILL-7, 2026-12-10 — 체험·유료와 읽기
+ * 전용). 결제·환불 조건은 정해지지 않아(D-29) "준비 중"이라고 적는다. 운영 주체와 연락처는 여기 없다 —
+ * 환경변수에서 온다 (`operator.ts`). 값이 없으면 그 줄을 그리지 않아서 "준비 중" 문구도 두지
+ * 않는다 (2026-12-10 결정).
  *
  * 각 문단의 근거:
  * - 본문 수집: capture.md §5 "본문 저장 고지", architecture.md §8
@@ -150,8 +152,8 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
         {
           heading: '요금제',
           paragraphs: [
-            '무료와 유료(월 구독)가 있어요. 가입하면 14일 동안 체험으로 AI 기능을 쓸 수 있어요. 체험이나 구독이 끝나면 무료가 되고 저장한 것은 그대로 남아요.',
-            '가격과 결제·환불 조건은 준비 중이에요.',
+            '가입하면 14일 동안 모든 기능을 체험할 수 있어요. 그 뒤에는 유료(월 $5.99 구독)로 쓸 수 있어요. 체험이나 구독이 끝나고 결제하지 않으면 계정이 읽기 전용이 돼요. 저장한 것을 보고 찾고 내보낼 수는 있지만 새로 저장할 수는 없어요. 저장한 것은 그대로 남아요.',
+            '결제·환불 조건은 준비 중이에요.',
           ],
         },
         {
@@ -256,8 +258,8 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
         {
           heading: 'Plans',
           paragraphs: [
-            'There is a free plan and a paid plan (a monthly subscription). When you sign up, you can use the AI features on a 14-day trial. When a trial or subscription ends, you return to the free plan and keep what you saved.',
-            'Pricing, payment and refund terms are coming soon.',
+            'When you sign up you get a 14-day trial with every feature. After that, Rebomi is a paid monthly subscription at $5.99 a month. If a trial or subscription ends without payment, your account becomes read-only: you can still view, search and export what you saved, but you can’t save anything new. What you saved is kept.',
+            'Payment and refund terms are coming soon.',
           ],
         },
         {

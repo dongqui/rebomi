@@ -12,11 +12,16 @@ export type SettingsClient = Pick<
   'getResurfacingSettings' | 'updateResurfacingSettings' | 'listImportedFolders'
 >
 
-/** 서버에 닿지 못했는지, 서버가 거부했는지. */
-export type FailReason = 'unreachable' | 'failed'
+/**
+ * 서버에 닿지 못했는지, 서버가 거부했는지. `readOnly` 는 읽기 전용 계정이라 거부한 것이다
+ * (403 `PAID_PLAN_REQUIRED`, billing.md BILL-7) — 설정을 바꿀 때만 생긴다.
+ */
+export type FailReason = 'unreachable' | 'readOnly' | 'failed'
 
 function failReasonOf(error: unknown): FailReason {
-  return error instanceof ApiError && error.code === ERROR_CODES.NETWORK ? 'unreachable' : 'failed'
+  if (!(error instanceof ApiError)) return 'failed'
+  if (error.code === ERROR_CODES.NETWORK) return 'unreachable'
+  return error.code === ERROR_CODES.PAID_PLAN_REQUIRED ? 'readOnly' : 'failed'
 }
 
 /** 화면이 바꾸는 값. 시간대는 여기서 바꾸지 않는다. */

@@ -175,7 +175,7 @@ describe('마이페이지', () => {
   })
 
   it.each([
-    ['read_only', '무료'],
+    ['read_only', '읽기 전용'],
     ['trial', '체험'],
     ['paid', '유료'],
   ] as const)('요금제 %s 는 %s 로 보인다', async (plan, label) => {
@@ -205,28 +205,48 @@ describe('마이페이지', () => {
     const planLink = (name: string) => screen.findByRole('link', { name })
     const line = async () => (await screen.findByTestId('account-plan-line')).textContent
 
-    it('무료: 무료 플랜이라고 알리고 "플랜 보기"가 요금제 화면으로 간다', async () => {
+    it('읽기 전용: 체험이나 구독이 끝났다고 알리고 "구독하기"가 요금제 화면으로 간다', async () => {
       server(account({ plan: 'read_only' }), {
         planStatus: { plan: 'read_only', trial: null, ai: null, subscription: null },
       }).open()
 
-      expect(await line()).toBe('무료 플랜을 쓰고 있어요.')
-      expect(screen.getByTestId('account-plan').textContent).toBe('무료')
-      expect((await planLink('플랜 보기')).getAttribute('href')).toBe('/app/plan')
+      expect(await line()).toBe('체험이나 구독이 끝났어요. 저장한 것은 그대로 보고 찾을 수 있어요.')
+      expect(screen.getByTestId('account-plan').textContent).toBe('읽기 전용')
+      expect((await planLink('구독하기')).getAttribute('href')).toBe('/app/plan')
+      expect(screen.queryByRole('link', { name: '플랜 보기' })).toBeNull()
+      expect(document.body.textContent).not.toContain('무료')
     })
 
-    it('체험: 남은 날을 보인다', async () => {
+    it('읽기 전용: 요금제 상태를 받지 못해도 이유와 "구독하기"가 보인다', async () => {
+      server(account({ plan: 'read_only' })).open()
+
+      expect(await line()).toBe('체험이나 구독이 끝났어요. 저장한 것은 그대로 보고 찾을 수 있어요.')
+      expect((await planLink('구독하기')).getAttribute('href')).toBe('/app/plan')
+    })
+
+    it('영어: 읽기 전용의 이름과 이유, Subscribe', async () => {
+      server(account({ plan: 'read_only' }), { locale: 'en' }).open()
+
+      expect(await line()).toBe(
+        'Your trial or subscription has ended. You can still view and search what you saved.',
+      )
+      expect(screen.getByTestId('account-plan').textContent).toBe('Read-only')
+      expect((await planLink('Subscribe')).getAttribute('href')).toBe('/app/plan')
+    })
+
+    it('체험: 남은 날만 보이고 사용량은 보이지 않는다', async () => {
       server(account({ plan: 'trial' }), {
         planStatus: {
           plan: 'trial',
           trial: { endsAt: '2026-12-16T03:00:00.000Z', daysLeft: 9 },
-          ai: { used: 1, limit: 300, resetsAt: null },
+          ai: { used: 37, limit: null, resetsAt: null },
           subscription: null,
         },
       }).open()
 
       expect(await line()).toBe('체험이 9일 남았어요.')
       expect((await planLink('플랜 보기')).getAttribute('href')).toBe('/app/plan')
+      expect(document.body.textContent).not.toContain('37')
     })
 
     it('유료: 갱신일을 보이고 "구독 관리"가 요금제 화면으로 간다', async () => {
@@ -518,7 +538,8 @@ describe('마이페이지', () => {
     server(account({ plan: 'read_only' }), { locale: 'en' }).open()
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Account' })).toBeDefined()
-    expect(await screen.findByText('Free')).toBeDefined()
+    expect(await screen.findByText('Read-only')).toBeDefined()
+    expect(document.body.textContent).not.toMatch(/\bfree\b/i)
     expect(screen.getByRole('heading', { level: 2, name: 'Subscription' })).toBeDefined()
     expect(screen.getByRole('radiogroup', { name: 'Appearance' })).toBeDefined()
     expect(screen.getByRole('radio', { name: 'System' })).toBeDefined()
@@ -923,8 +944,14 @@ describe('마이페이지 — 불러오는 동안 (Issue #197)', () => {
   })
 
   it('요금제 상태를 받는 동안 설명 줄의 자리를 잡아 두고, 받으면 그 자리에 설명이 온다', async () => {
-    const app = server(account({ plan: 'read_only' }), {
-      planStatus: { plan: 'read_only', trial: null, ai: null, subscription: null },
+    // 읽기 전용의 설명은 요금제 상태 없이도 정해진다. 기다리는 것은 체험의 남은 날이다.
+    const app = server(account({ plan: 'trial' }), {
+      planStatus: {
+        plan: 'trial',
+        trial: { endsAt: '2026-12-16T03:00:00.000Z', daysLeft: 9 },
+        ai: { used: 1, limit: null, resetsAt: null },
+        subscription: null,
+      },
     })
     const release = holdRequests((path) => path === '/me/plan')
     app.open()

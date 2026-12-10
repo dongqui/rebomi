@@ -53,7 +53,10 @@ export const IMPORT_PATH = '/app/import'
 /** 재노출 설정의 주소. 마이페이지와 홈에서 들어온다 (resurfacing.md RES-6). */
 export const RESURFACING_SETTINGS_PATH = '/app/resurfacing'
 
-/** 요금제와 웹 결제의 주소. 마이페이지와 가져오기의 유료 안내에서 들어온다 (billing.md BILL-4). */
+/**
+ * 요금제와 웹 결제의 주소. 마이페이지와 읽기 전용 안내(홈·저장·가져오기)에서 들어온다
+ * (billing.md BILL-4).
+ */
 export const PLAN_PATH = '/app/plan'
 
 const NavIcon = ({ d }: { d: string }) => (
