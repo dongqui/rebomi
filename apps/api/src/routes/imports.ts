@@ -13,7 +13,6 @@ import {
   domainOf,
   normalizeUrl,
   parseBookmarksHtml,
-  planAt,
   type ParsedBookmark,
 } from '@rebomi/core'
 import { and, eq, ne, schema, type Db } from '@rebomi/db'
@@ -21,8 +20,9 @@ import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 import { recordEvents } from '../events.js'
 import type { JobQueue } from '../jobs.js'
+import { blockReadOnly } from '../plan-gate.js'
 
-const { contents, imports, resurfacingFolders, users } = schema
+const { contents, imports, resurfacingFolders } = schema
 
 type ImportRow = typeof imports.$inferSelect
 
@@ -135,8 +135,9 @@ export function registerImportRoutes(app: FastifyInstance, deps: ImportRouteDeps
    * 메타데이터 수집은 워커가 최근 북마크부터 차례로 하고(IMP-6) `GET /imports/:id` 의
    * `processed` 로 본다.
    *
-   * - 유료 사용자만 한다 (billing.md BILL-2). 무료·체험은 403 `PAID_PLAN_REQUIRED` 이고 파일을
-   *   읽지 않는다. 횟수와 개수의 제한은 없다. 이미 가져온 콘텐츠는 무료가 돼도 그대로다.
+   * - 체험과 유료 사용자가 한다 (billing.md BILL-2). 읽기 전용 계정은 403 `PAID_PLAN_REQUIRED`
+   *   이고 파일을 읽지 않는다 — 서버 설정 `ENFORCE_READ_ONLY` 가 꺼져 있어도 거부한다. 횟수와 개수의 제한은 없다. 이미 가져온 콘텐츠는 읽기 전용이
+   *   돼도 그대로다.
    * - 형식이 아닌 파일은 400 `NOT_BOOKMARKS_FILE`, 가져올 http(s) 주소가 하나도 없으면 400
    *   `NO_BOOKMARKS_FOUND`. 둘 다 아무것도 만들지 않는다.
    * - 파일 안에서 겹치거나 이미 저장한 URL(휴지통 포함)은 등록하지 않고 `duplicates` 로 센다.
@@ -147,29 +148,29 @@ export function registerImportRoutes(app: FastifyInstance, deps: ImportRouteDeps
     '/imports',
     { preHandler: app.requireAuth, bodyLimit: IMPORT_BODY_LIMIT_BYTES, ...response(201) },
     async (request, reply) => {
-      const [user] = await db.drizzle
-        .select({ trialStartedAt: users.trialStartedAt, paidSince: users.paidSince })
-        .from(users)
-        .where(eq(users.id, request.userId))
-      if (!user) {
-        return reply.status(401).send(errorBody(ERROR_CODES.UNAUTHORIZED, '인증이 필요합니다'))
-      }
-      const plan = planAt(user, now())
-      if (plan !== 'paid') {
-        // 계측: 유료가 아닌 사용자의 가져오기 시도 (billing.md §6).
-        await recordEvents(
-          db,
-          [{ userId: request.userId, type: EVENT_TYPES.IMPORT_BLOCKED, properties: { plan } }],
-          request.log,
-        )
-        return reply
-          .status(403)
-          .send(
-            errorBody(
-              ERROR_CODES.PAID_PLAN_REQUIRED,
-              '북마크 가져오기는 유료 요금제에서 쓸 수 있습니다',
-            ),
+      // 가져오기는 `ENFORCE_READ_ONLY` 와 무관하게 늘 집행한다 — 결제하지 않는 계정의 가져오기는
+      // 그 설정이 생기기 전부터 거부했다.
+      const blocked = await blockReadOnly(db, request.userId, now(), {
+        enforce: true,
+        message:
+          '체험이나 구독이 끝난 계정은 북마크를 가져올 수 없습니다. 결제하면 다시 가져올 수 있습니다',
+      })
+      if (blocked) {
+        // 계측: 읽기 전용 계정의 가져오기 시도 (billing.md §6).
+        if (blocked.plan !== null) {
+          await recordEvents(
+            db,
+            [
+              {
+                userId: request.userId,
+                type: EVENT_TYPES.IMPORT_BLOCKED,
+                properties: { plan: blocked.plan },
+              },
+            ],
+            request.log,
           )
+        }
+        return reply.status(blocked.status).send(blocked.body)
       }
 
       const { html } = createImportRequestSchema.parse(request.body)

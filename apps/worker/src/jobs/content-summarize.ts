@@ -28,8 +28,8 @@ export type ContentSummarizeDeps = {
   summarizer: Summarizer
   /** 지금 시각. 요금제와 집계 기간을 정한다. 테스트가 갈아끼운다. */
   now?: () => Date
-  /** AI 처리 한도. 기본은 `AI_LIMITS` — 수치가 잠정이라 갈아끼울 수 있게 둔다. */
-  limits?: { trial: number; paid: number }
+  /** 유료의 AI 처리 한도. 기본은 `AI_LIMITS`. 체험은 한도가 없어 갈아끼울 것이 없다. */
+  limits?: { paid: number }
   log: (message: string, context?: unknown) => void
 }
 
@@ -48,7 +48,7 @@ export type ContentSummarizeHandler = (
  * | 이미 끝남(`pending` 이 아님) · 지워짐 | 없음 | 그대로 |
  * | 링크 소멸 | 없음 | no_content |
  * | 글이 없음 (YouTube 영상이 아님) | 없음 | no_content |
- * | 무료 요금제 | 없음 | plan_required |
+ * | 읽기 전용 계정 | 없음 | plan_required |
  * | 체험·유료인데 한도를 다 씀 | 없음 | limit_waiting |
  * | 같은 주소·언어·본문의 요약이 이미 있음 (서버가 가져온 본문만) | 없음 | done |
  * | 요약됨 | 1회 | done |
@@ -63,7 +63,7 @@ export type ContentSummarizeHandler = (
  * `VIDEO_SUMMARY_MAX_SECONDS`(3시간)까지는 통째로 읽고 그보다 길면 거기서 자른다. 모델이 영상을 읽지 못하면 실패가 아니라
  * "본문 없음"이다 — 콘텐츠는 제목·설명으로 남고 AI 처리 한도도 쓰지 않는다.
  *
- * **요금제 집행 (billing.md BILL-3):** 호출 직전에 요금제를 정한다. 무료는 부르지 않는다.
+ * **요금제 집행 (billing.md BILL-3):** 호출 직전에 요금제를 정한다. 읽기 전용 계정은 부르지 않는다.
  * 체험·유료는 그 집계 기간의 AI 처리 수를 먼저 하나 올리고(한도 미만일 때만 — 한 문장이라
  * 동시에 돌아도 한도를 넘지 않는다) 부른다. 호출이 실패하면 올린 수를 되돌린다.
  * 기다리게 된 콘텐츠는 `ai-backlog` 잡이 한도가 돌아왔을 때 다시 요약 큐로 보낸다.
@@ -72,7 +72,7 @@ export type ContentSummarizeHandler = (
  * 같은 주소·같은 언어·같은 제목과 본문으로 만든 요약이 있는지 본다(`shared_summaries`). 있으면
  * 부르지 않고 그것을 쓴다 — 비용 기록(`llm_calls`)도 없다. 없으면 부르고 결과를 넣어 둔다.
  * 저장한 쪽이 보낸 본문과 YouTube 영상은 보지도 넣지도 않는다. 요금제와 한도는 재사용보다
- * 앞선다: 무료는 재사용도 받지 않고, 재사용한 요약도 AI 처리 수에 1건으로 센다(세는 방식을
+ * 앞선다: 읽기 전용 계정은 재사용도 받지 않고, 재사용한 요약도 AI 처리 수에 1건으로 센다(세는 방식을
  * 바꾸지 않았다 — 재사용을 세지 않을지는 정해지지 않았다).
  */
 export function createContentSummarizeHandler(deps: ContentSummarizeDeps): ContentSummarizeHandler {
@@ -92,16 +92,17 @@ export function createContentSummarizeHandler(deps: ContentSummarizeDeps): Conte
   /**
    * 그 기간의 AI 처리 수를 하나 올린다. 한도에 닿아 있으면 올리지 않고 false다.
    * 확인과 증가가 한 문장이다 — 잡 여럿이 동시에 돌아도 한도를 넘지 않는다.
+   * 한도가 없으면(`limit` 이 null — 체험) 언제나 올린다: 막지 않지만 수는 센다.
    */
-  async function reserve(userId: string, period: string, limit: number): Promise<boolean> {
-    if (limit <= 0) return false
+  async function reserve(userId: string, period: string, limit: number | null): Promise<boolean> {
+    if (limit !== null && limit <= 0) return false
     const rows = await db.drizzle
       .insert(aiUsage)
       .values({ userId, period, count: 1 })
       .onConflictDoUpdate({
         target: [aiUsage.userId, aiUsage.period],
         set: { count: sql`${aiUsage.count} + 1` },
-        setWhere: lt(aiUsage.count, limit),
+        ...(limit === null ? {} : { setWhere: lt(aiUsage.count, limit) }),
       })
       .returning({ count: aiUsage.count })
     return rows.length > 0
@@ -172,12 +173,13 @@ export function createContentSummarizeHandler(deps: ContentSummarizeDeps): Conte
     const at = now()
     const plan = planAt(content, at)
     const period = aiUsagePeriod(plan, at)
-    if (plan === 'free' || period === null) {
+    if (plan === 'read_only' || period === null) {
       await mark(contentId, 'plan_required')
       log('worker: content-summarize skipped', { contentId, reason: 'plan_required' })
       return
     }
-    if (!(await reserve(content.userId, period, limits[plan]))) {
+    // 체험은 한도가 없다 (BILL-3). 유료만 월 한도까지다.
+    if (!(await reserve(content.userId, period, plan === 'paid' ? limits.paid : null))) {
       await mark(contentId, 'limit_waiting')
       log('worker: content-summarize skipped', { contentId, reason: 'limit_reached', plan })
       return

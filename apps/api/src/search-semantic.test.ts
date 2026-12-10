@@ -466,7 +466,7 @@ describe('POST /search — 키워드로만 답하는 경우', () => {
     return { keyword, semantic }
   }
 
-  it('무료 사용자는 키워드 결과만 받고 오류가 나지 않는다 — 검색어를 임베딩하지 않는다', async () => {
+  it('읽기 전용 계정는 키워드 결과만 받고 오류가 나지 않는다 — 검색어를 임베딩하지 않는다', async () => {
     const user = await newUser()
     const { keyword, semantic } = await seed(user.id)
     const embedder = testEmbedder()

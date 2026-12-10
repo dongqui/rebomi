@@ -37,6 +37,12 @@ export type BuildAppDeps = {
   /** 지금 시각. 테스트가 시간을 넘길 수 있게 주입받는다. 없으면 실제 시각. */
   now?: () => Date
   /**
+   * 읽기 전용 계정(체험이나 구독이 끝나고 결제하지 않음)의 저장·메모 수정·재노출 설정 변경을
+   * 거부한다 (billing.md BILL-7). 없으면 거부하지 않는다 — 운영에서 결제가 열릴 때 켠다. 북마크
+   * 가져오기는 이 값과 무관하게 늘 거부한다. 환경변수(`ENFORCE_READ_ONLY`)는 server.ts 만 읽는다.
+   */
+  enforceReadOnly?: boolean
+  /**
    * 프록시가 넘겨 준 `X-Forwarded-For` 를 요청자의 주소로 믿는다. 프록시 뒤에 배포할 때만
    * 켠다 — 직접 노출된 서버에서 켜면 요청자가 주소를 속여 요청 제한을 피할 수 있다.
    */
@@ -85,11 +91,20 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
     now: deps.now,
     secureCookies: deps.auth.secureCookies,
   })
-  registerContentRoutes(app, { db: deps.db, jobs: deps.jobs })
+  registerContentRoutes(app, {
+    db: deps.db,
+    jobs: deps.jobs,
+    now: deps.now,
+    enforceReadOnly: deps.enforceReadOnly,
+  })
   registerSearchRoutes(app, { db: deps.db, search: deps.search, now: deps.now })
   registerEventRoutes(app, { db: deps.db })
   registerImportRoutes(app, { db: deps.db, jobs: deps.jobs, now: deps.now })
-  registerResurfacingRoutes(app, { db: deps.db, now: deps.now })
+  registerResurfacingRoutes(app, {
+    db: deps.db,
+    now: deps.now,
+    enforceReadOnly: deps.enforceReadOnly,
+  })
   registerResurfacingUnsubscribeRoutes(app, {
     db: deps.db,
     unsubscribe: deps.resurfacingUnsubscribe,

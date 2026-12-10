@@ -32,8 +32,9 @@ export const ERROR_CODES = {
   /** 북마크 파일은 맞는데 가져올 수 있는 http(s) 주소가 하나도 없음. 서버가 400으로 낸다. */
   NO_BOOKMARKS_FOUND: 'NO_BOOKMARKS_FOUND',
   /**
-   * 유료 요금제에서만 되는 기능을 무료·체험 사용자가 요청함 (billing.md BILL-2). 서버가
-   * 403으로 낸다. 클라이언트는 유료 기능이라고 안내한다.
+   * 읽기 전용 계정(체험이나 구독이 끝나고 결제하지 않음)이 할 수 없는 일을 요청함: 새 저장,
+   * 북마크 가져오기, 메모 수정, 재노출 설정 변경 (billing.md BILL-2, BILL-7). 서버가 403으로
+   * 내고 아무것도 바꾸지 않는다. 클라이언트는 이유와 결제로 가는 길을 안내한다.
    */
   PAID_PLAN_REQUIRED: 'PAID_PLAN_REQUIRED',
   /**

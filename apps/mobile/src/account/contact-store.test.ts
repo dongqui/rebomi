@@ -328,7 +328,7 @@ describe('답을 받을 계정 이메일', () => {
       id: '7b0c9f0e-3c0f-4d4f-8a57-2f5a1b1f8a23',
       email: 'mina.park@example.com',
       name: '박민아',
-      plan: 'free',
+      plan: 'read_only',
       locale: 'ko',
     },
   }

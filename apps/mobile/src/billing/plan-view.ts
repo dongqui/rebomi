@@ -44,12 +44,14 @@ export type Usage = {
 /** AI 처리 수와 한도. 무료는 한도가 없어 null이다. */
 export function usageOf(status: PlanStatus, strings: Strings): Usage | null {
   const ai = status.ai
-  if (ai === null) return null
+  // 한도가 없으면(체험, `limit` 이 null) 처리 수를 보이지 않는다. 화면은 #223에서 고친다.
+  if (ai === null || ai.limit === null) return null
+  const { limit } = ai
   return {
     label: status.plan === 'trial' ? strings.plan.usageTrial : strings.plan.usage,
-    text: `${group(ai.used)} / ${group(ai.limit)}`,
-    percent: Math.min(100, Math.round((ai.used / ai.limit) * 100)),
-    over: ai.used >= ai.limit,
+    text: `${group(ai.used)} / ${group(limit)}`,
+    percent: Math.min(100, Math.round((ai.used / limit) * 100)),
+    over: ai.used >= limit,
   }
 }
 
@@ -156,7 +158,10 @@ export function comparisonRows(
 ): { key: string; label: string; free: string; paid: string }[] {
   const t = strings.plan
   // 유료의 한도는 유료일 때만 서버가 알려 준다.
-  const paidLimit = status?.plan === 'paid' && status.ai !== null ? group(status.ai.limit) : null
+  const paidLimit =
+    status?.plan === 'paid' && status.ai !== null && status.ai.limit !== null
+      ? group(status.ai.limit)
+      : null
   return [
     { key: 'saving', label: t.rows.saving, free: t.unlimited, paid: t.unlimited },
     { key: 'keyword', label: t.rows.keyword, free: t.yes, paid: t.yes },
@@ -168,7 +173,10 @@ export function comparisonRows(
 
 /** 비교표 아래의 체험 안내. 체험의 한도는 체험 중일 때만 서버가 알려 준다. */
 export function trialNote(status: PlanStatus | null, strings: Strings): string {
-  const limit = status?.plan === 'trial' && status.ai !== null ? group(status.ai.limit) : null
+  const limit =
+    status?.plan === 'trial' && status.ai !== null && status.ai.limit !== null
+      ? group(status.ai.limit)
+      : null
   return strings.plan.trialNote(limit)
 }
 
@@ -197,7 +205,7 @@ export function planSummary(
   const name = t.plans[current]
   const used = status === null ? null : usageOf(status, strings)
   const usage = used === null ? null : `${used.label} ${used.text}`
-  if (current === 'free') {
+  if (current === 'read_only') {
     return { name, line: t.planLines.free, usage, button: t.seePlans, emphasized: true }
   }
   if (current === 'trial') {

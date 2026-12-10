@@ -63,7 +63,7 @@ const ko = {
     resurfacingTitle: '재노출',
     resurfacingSettings: '재노출 설정',
     // 디자인의 '무료'·'체험'과 같다. 디자인의 유료 이름은 Rebomi Plus지만 mypage.md MY-5의 이름을 쓴다.
-    plans: { free: '무료', trial: '체험', paid: '유료' } as Record<PlanName, string>,
+    plans: { read_only: '무료', trial: '체험', paid: '유료' } as Record<PlanName, string>,
     // 계정 삭제와 그 확인 (디자인 RebomiAccount, account.md ACC-5).
     deleteAccount: '계정 삭제',
     deleteTitle: '계정을 삭제할까요?',
@@ -107,7 +107,7 @@ const ko = {
     renews: (day: string) => `${day}에 갱신`,
     ends: (day: string) => `${day}에 끝남`,
     lines: {
-      free: '새로 저장한 것에는 요약이 붙지 않아요. 이미 만든 요약은 그대로 보여요.',
+      read_only: '새로 저장한 것에는 요약이 붙지 않아요. 이미 만든 요약은 그대로 보여요.',
       trial: '가입하고 14일 동안 AI 기능을 쓸 수 있어요. 끝나면 무료가 돼요.',
       paid: 'AI 요약과 의미 검색, 북마크 가져오기를 쓰고 있어요.',
     } as Record<PlanName, string>,
@@ -514,7 +514,7 @@ const en: Strings = {
     privacy: 'Privacy Policy',
     resurfacingTitle: 'Resurfacing',
     resurfacingSettings: 'Resurfacing settings',
-    plans: { free: 'Free', trial: 'Trial', paid: 'Paid' },
+    plans: { read_only: 'Free', trial: 'Trial', paid: 'Paid' },
     deleteAccount: 'Delete account',
     deleteTitle: 'Delete your account?',
     deleteDesc:
@@ -548,7 +548,7 @@ const en: Strings = {
     renews: (day) => `Renews ${day}`,
     ends: (day) => `Ends ${day}`,
     lines: {
-      free: 'New saves don’t get a summary. Summaries you already have stay.',
+      read_only: 'New saves don’t get a summary. Summaries you already have stay.',
       trial: 'You have AI features for 14 days after signing up. After that you’re on Free.',
       paid: 'AI summaries, search by meaning and bookmark import are on.',
     },

@@ -91,7 +91,7 @@ export function registerSearchRoutes(app: FastifyInstance, deps: SearchRouteDeps
     ? createQueryEmbedder({ db, embedder: search.embedder, timeoutMs: search.embedTimeoutMs })
     : null
 
-  /** 무료 사용자에게는 의미 검색이 꺼져 있다 (billing.md §5). 서버가 집행한다. */
+  /** 읽기 전용 계정에게는 의미 검색이 꺼져 있다 (billing.md §5). 서버가 집행한다. */
   async function semanticAllowedFor(userId: string): Promise<boolean> {
     const [user] = await db.drizzle
       .select({
@@ -100,7 +100,7 @@ export function registerSearchRoutes(app: FastifyInstance, deps: SearchRouteDeps
       })
       .from(schema.users)
       .where(eq(schema.users.id, userId))
-    return user !== undefined && planAt(user, now()) !== 'free'
+    return user !== undefined && planAt(user, now()) !== 'read_only'
   }
 
   /**
@@ -112,7 +112,7 @@ export function registerSearchRoutes(app: FastifyInstance, deps: SearchRouteDeps
    * 제목, 주소·도메인, 설명, 메모, 요약, 추출된 본문이고 휴지통은 빠진다.
    *
    * 의미: 체험·유료 사용자에게는 검색어와 뜻이 가까운 콘텐츠도 찾아 키워드 결과와 합친다
-   * (`search/hybrid.ts`). 응답의 `mode` 가 `hybrid` 다. 무료 요금제, 임베딩 설정이 없는 서버,
+   * (`search/hybrid.ts`). 응답의 `mode` 가 `hybrid` 다. 읽기 전용 계정, 임베딩 설정이 없는 서버,
    * 한 글자 검색어, 검색어 임베딩의 실패·지연은 키워드 결과만 준다(`mode: keyword`) — 검색은
    * 임베딩 때문에 실패하지 않는다.
    *

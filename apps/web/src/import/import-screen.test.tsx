@@ -405,7 +405,7 @@ describe('북마크 가져오기 화면', () => {
   })
 
   describe('유료 안내 (billing BILL-2, #97)', () => {
-    for (const plan of ['free', 'trial'] as const) {
+    for (const plan of ['read_only', 'trial'] as const) {
       it(`${plan} 사용자에게는 파일을 받지 않고 유료 기능이라고 안내한다`, async () => {
         const { open, uploadsSent } = server({ plan })
         open()
@@ -447,7 +447,7 @@ describe('북마크 가져오기 화면', () => {
     })
 
     it('영어 안내', async () => {
-      server({ plan: 'free', locale: 'en' }).open()
+      server({ plan: 'read_only', locale: 'en' }).open()
 
       expect(await screen.findByText('Importing is a paid feature')).toBeTruthy()
       expect(screen.getByRole('link', { name: 'See plans' }).getAttribute('href')).toBe('/app/plan')

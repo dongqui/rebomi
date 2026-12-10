@@ -51,6 +51,7 @@ export {
   TRIAL_DAYS,
   TRIAL_USAGE_PERIOD,
   aiUsagePeriod,
+  canWrite,
   nextAiLimitResetAt,
   planAt,
   trialDaysLeft,

@@ -83,7 +83,7 @@ type Routes = {
   linkCheck?: (id: string) => FakeResponse
 }
 
-const account = (plan: 'free' | 'trial' | 'paid'): FakeResponse => ({
+const account = (plan: 'read_only' | 'trial' | 'paid'): FakeResponse => ({
   status: 200,
   body: {
     id: '00000000-0000-4000-8000-00000000aaaa',
@@ -305,7 +305,7 @@ describe('화면의 상태', () => {
     )
 
     it('무료: 단어로 찾는다는 안내만 있고 예시 검색어가 없다', async () => {
-      const { requests } = await setup({ me: () => account('free') })
+      const { requests } = await setup({ me: () => account('read_only') })
 
       await waitFor(() => expect(mes(requests)).toHaveLength(1))
       // 응답이 화면에 닿을 틈을 준다.

@@ -32,6 +32,7 @@ import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 import { recordEvents } from '../events.js'
 import type { JobQueue } from '../jobs.js'
+import { blockReadOnly } from '../plan-gate.js'
 
 const { contents, contentBodies } = schema
 const CONTENT_SOURCES = schema.CONTENT_SOURCES
@@ -134,10 +135,19 @@ function afterPosition(sort: ContentListSort, after: Position): SQL {
 export type ContentRouteDeps = {
   db: Db
   jobs: JobQueue
+  /** 지금 시각. 요금제를 정한다. 테스트가 갈아끼운다. */
+  now?: () => Date
+  /**
+   * 읽기 전용 계정의 요청을 거부할지 (`ENFORCE_READ_ONLY`). 없으면 거부하지 않는다 — 운영에서
+   * 결제가 열릴 때 켠다.
+   */
+  enforceReadOnly?: boolean
 }
 
 export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDeps): void {
   const { db, jobs } = deps
+  const now = deps.now ?? (() => new Date())
+  const enforce = deps.enforceReadOnly ?? false
 
   /**
    * `POST /contents` — URL을 저장한다 (capture.md CAP-1, CAP-2, CAP-6).
@@ -148,6 +158,11 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
    * 저장하는 쪽이 제목·설명·본문·대표 이미지를 함께 보내면 그 값을 넣는다. 본문은
    * `content_bodies` 에 저장하고 응답에는 싣지 않는다. 본문 대신 공유 텍스트가 오면 같은
    * 자리에 저장하고 추출 수준을 `partial` 로 둔다 (CAP-3, CAP-4).
+   *
+   * 저장은 체험과 유료에서 된다 (billing.md §5, BILL-7). 읽기 전용 계정의 요청은 403
+   * `PAID_PLAN_REQUIRED` 이고 아무것도 바꾸지 않는다 — 이미 저장한 URL이어도 저장일을 올리지
+   * 않고 휴지통에서 되살리지 않는다. 거부는 본문 검증보다 먼저다. 서버 설정
+   * `ENFORCE_READ_ONLY` 가 켜져 있을 때만 거부한다 — 꺼져 있으면(기본) 읽기 전용 계정도 저장한다.
    */
   app.post(
     '/contents',
@@ -175,6 +190,29 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
         ],
         request.log,
       )
+
+      const blocked = await blockReadOnly(db, request.userId, now(), {
+        enforce,
+        message:
+          '체험이나 구독이 끝난 계정은 새로 저장할 수 없습니다. 결제하면 다시 저장할 수 있습니다',
+      })
+      if (blocked) {
+        // 계측: 읽기 전용 계정의 저장 시도 (billing.md §6). `import_blocked` 와 같은 모양이다.
+        if (blocked.plan !== null) {
+          await recordEvents(
+            db,
+            [
+              {
+                userId: request.userId,
+                type: EVENT_TYPES.SAVE_BLOCKED,
+                properties: { plan: blocked.plan },
+              },
+            ],
+            request.log,
+          )
+        }
+        return reply.status(blocked.status).send(blocked.body)
+      }
 
       const body = createContentRequestSchema.parse(request.body)
       const url = body.url.trim()
@@ -592,6 +630,9 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
    *
    * 메모는 `contents.note` 에 있고 키워드 검색 대상이다. 휴지통의 콘텐츠는 단건 조회와
    * 같게 없는 것으로 본다. 남의 콘텐츠와 없는 콘텐츠는 구분하지 않고 404다.
+   *
+   * 읽기 전용 계정은 메모를 달거나 고치거나 지우지 못한다 — 403 `PAID_PLAN_REQUIRED`
+   * (billing.md §5). 이미 단 메모는 그대로 보이고 검색된다.
    */
   async function setNote(id: string, userId: string, note: string | null) {
     if (!UUID.test(id)) return undefined
@@ -611,6 +652,9 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
   }
 
   app.put<{ Params: { id: string } }>('/contents/:id/note', noteRoute, async (request, reply) => {
+    const blocked = await blockReadOnly(db, request.userId, now(), { enforce })
+    if (blocked) return reply.status(blocked.status).send(blocked.body)
+
     const { note } = saveNoteRequestSchema.parse(request.body)
     const row = await setNote(request.params.id, request.userId, note)
     if (!row) {
@@ -623,6 +667,9 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentRouteDe
     '/contents/:id/note',
     noteRoute,
     async (request, reply) => {
+      const blocked = await blockReadOnly(db, request.userId, now(), { enforce })
+      if (blocked) return reply.status(blocked.status).send(blocked.body)
+
       const row = await setNote(request.params.id, request.userId, null)
       if (!row) {
         return reply.status(404).send(errorBody(ERROR_CODES.NOT_FOUND, '콘텐츠를 찾을 수 없습니다'))

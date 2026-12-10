@@ -21,7 +21,15 @@ export const EVENT_TYPES = {
   TIDY_VIEWED: 'tidy_viewed',
   /** 북마크 가져오기를 실행했다. 파일의 북마크 수와 등록한 수가 함께 남는다. */
   IMPORT_EXECUTED: 'import_executed',
-  /** 무료·체험 사용자가 북마크 가져오기를 시도해 거부됐다. 그때의 요금제가 함께 남는다. */
+  /**
+   * 읽기 전용 계정이 저장을 시도해 거부됐다 (billing.md §6). 그때의 요금제(`plan`)가 함께 남는다.
+   * `import_blocked` 와 같은 모양이다.
+   */
+  SAVE_BLOCKED: 'save_blocked',
+  /**
+   * 읽기 전용 계정이 북마크 가져오기를 시도해 거부됐다. 그때의 요금제(`plan`)가 함께 남는다.
+   * 2026-12-10 전에는 가져오기가 유료 전용이라 `free`·`trial` 이 남았다. 지금은 `read_only` 뿐이다.
+   */
   IMPORT_BLOCKED: 'import_blocked',
   /** 재노출 카드에서 원문을 열었다. 기록은 재노출 피드 작업이 한다. */
   RESURFACING_ORIGINAL_OPENED: 'resurfacing_original_opened',
@@ -40,8 +48,9 @@ export const EVENT_TYPES = {
    */
   RESURFACING_EMAIL_DISABLED: 'resurfacing_email_disabled',
   /**
-   * 유료가 됐다 (billing.md §6 "체험 → 유료 전환, 무료 → 유료 전환"). 직전의 요금제(`from`:
-   * `trial` / `free`), 결제한 곳(`store`), 이 계정의 첫 구독인지(`first`)가 함께 남는다.
+   * 유료가 됐다 (billing.md §6 "체험 → 유료 전환, 읽기 전용 → 유료 전환"). 직전의 요금제(`from`:
+   * `trial` / `read_only` — 2026-12-10 전의 기록에는 `free`), 결제한 곳(`store`), 이 계정의 첫
+   * 구독인지(`first`)가 함께 남는다.
    * 같은 구독의 갱신에는 남기지 않는다 — 유료가 아니던 계정이 유료가 될 때만이다.
    */
   SUBSCRIPTION_STARTED: 'subscription_started',

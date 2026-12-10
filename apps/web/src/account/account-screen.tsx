@@ -272,7 +272,7 @@ export function AccountScreen({ client }: { client: Client }) {
 function planLine(status: PlanStatus | null, copy: AppCopy): string | null {
   if (status === null) return null
   const lines = copy.account.planLines
-  if (status.plan === 'free') return lines.free
+  if (status.plan === 'read_only') return lines.free
   if (status.plan === 'trial') return status.trial ? lines.trial(status.trial.daysLeft) : null
   const subscription = status.subscription
   if (subscription === null) return null

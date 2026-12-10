@@ -20,17 +20,17 @@ describe('검색의 입력 전 안내', () => {
   })
 
   it('무료에는 글자로 찾는다고 알리고 예시는 없다', () => {
-    expect(idleGuideOf('free', ko)).toEqual({
+    expect(idleGuideOf('read_only', ko)).toEqual({
       desc: '제목이나 주소, 본문에 있던 단어로 찾아요.',
       example: null,
     })
-    expect(idleGuideOf('free', en)).toEqual({
+    expect(idleGuideOf('read_only', en)).toEqual({
       desc: 'Search by words from the title, URL, or text.',
       example: null,
     })
   })
 
   it('요금제를 아직 모르면 무료의 것을 보인다', () => {
-    expect(idleGuideOf(null, ko)).toEqual(idleGuideOf('free', ko))
+    expect(idleGuideOf(null, ko)).toEqual(idleGuideOf('read_only', ko))
   })
 })

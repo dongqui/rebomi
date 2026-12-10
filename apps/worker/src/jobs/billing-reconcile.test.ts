@@ -142,7 +142,7 @@ async function contentOf(id: string) {
 }
 
 describe('끝난 구독의 확인', () => {
-  it('웹훅 없이도 끝난 구독은 무료가 된다', async () => {
+  it('웹훅 없이도 끝난 구독은 읽기 전용이 된다', async () => {
     const provider = createFakeBillingProvider()
     const userId = await newSubscriber(provider)
     // 해지를 예약했고 그대로 끝났다. 만료 웹훅은 오지 않았다.
@@ -168,7 +168,7 @@ describe('끝난 구독의 확인', () => {
     expect(await expiresAtOf(userId)).toEqual(renewed)
   })
 
-  it('아직 끝나지 않은 구독과 이미 무료인 계정은 결제 서비스에 묻지 않는다', async () => {
+  it('아직 끝나지 않은 구독과 이미 읽기 전용인 계정은 결제 서비스에 묻지 않는다', async () => {
     const provider = createFakeBillingProvider()
     const active = await newSubscriber(provider)
     const ended = await newSubscriber(provider)
@@ -252,7 +252,7 @@ describe('요금제가 바뀐 뒤의 AI 처리', () => {
     const waiting = await addContent(userId, { summaryStatus: 'plan_required' })
     const queued: string[] = []
 
-    // 무료인 동안에는 보내지 않는다.
+    // 읽기 전용인 동안에는 보내지 않는다.
     await backlog(userId, PAID_AT, queued)
     expect(queued).toEqual([])
 
@@ -338,7 +338,7 @@ describe('주기 실행', () => {
     expect(BILLING_RECONCILE_CRON).toMatch(/^\d{1,2} \* \* \* \*$/)
   })
 
-  it('워커를 띄우면 스케줄이 등록되고, 큐에 잡이 오면 끝난 구독을 무료로 바꾼다', async () => {
+  it('워커를 띄우면 스케줄이 등록되고, 큐에 잡이 오면 끝난 구독을 읽기 전용으로 바꾼다', async () => {
     const provider = createFakeBillingProvider()
     const userId = await newSubscriber(provider)
     provider.set(userId, monthly({ willRenew: false }), AFTER_EXPIRY)

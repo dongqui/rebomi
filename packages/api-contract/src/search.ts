@@ -98,7 +98,7 @@ export type SearchResult = z.infer<typeof searchResultSchema>
 
 /**
  * 어떻게 찾았는가. `keyword` 는 키워드 결과만이고, `hybrid` 는 키워드 결과와 의미 결과를 합친
- * 것이다. 무료 요금제, 임베딩 설정이 없는 서버, 검색어 임베딩의 실패·지연, 너무 짧은 검색어는
+ * 것이다. 읽기 전용 계정, 임베딩 설정이 없는 서버, 검색어 임베딩의 실패·지연, 너무 짧은 검색어는
  * `keyword` 다.
  */
 export const searchModeSchema = z.enum(['keyword', 'hybrid'])

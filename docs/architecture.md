@@ -232,8 +232,8 @@ billing ─→ db, core          (api와 worker가 쓴다. 결제 서비스(Reve
 | **보관 상태** | `archive_state` | 보관함 `saved` / 휴지통 `trashed`, 기본 `saved`(library §2, 2026-11-30 결정 — Inbox와 "보관하기"를 없앴다. 예전의 `inbox`·`archived`는 `saved`로 옮겼다) | [원문 4.5]. 시간이 지나도 저절로 바뀌지 않는다 — 원문의 30일 자동 보관과 30일 뒤 영구 삭제는 하지 않기로 했다(library §2, 2026-11-25) |
 | **링크 상태** | `link_state` | 정상 `ok` / 링크 소멸 `dead`. 기본 `ok` | [원문 4.5] 링크 소멸은 "어느 상태에나 겹쳐 붙는 플래그". 판정 규칙은 import §5(2026-11-30 결정): 404·410·도메인 없음이 세 번(하루·3일·7일 간격) 이어져야 소멸이고, 그 밖의 실패는 소멸이 아니다. 값은 둘뿐이다 — 확인 중인 것은 `ok`이고, 확인의 진행은 따로 `link_gone_since`·`link_gone_checks`·`link_next_check_at`·`link_checked_at`에 둔다(계약에는 싣지 않는다 — §5 "링크 생존 확인") |
 | **추출 수준** | `extraction_level` | 본문 `full` / 일부 `partial` / 메타데이터만 `metadata_only`. 기본 `metadata_only` (본문을 확보하면 올린다) | [원문 4.1] 콘텐츠마다 저장하고 화면에 표시 |
-| **AI 처리 상태** | `summary_status` | 요약: 생성 중 `pending` / 완료 `done` / 실패 `failed` / 본문 없음 `no_content` / 유료 기능 `plan_required`(무료라 만들지 않음) / 한도 초과로 대기 `limit_waiting`. 기본 `pending` | [원문 4.2] 요약만 담는다. 임베딩은 아래의 다른 축이다 |
-| **임베딩 처리 상태** | `embedding_status` | 큐에 있음 `pending` / 완료 `done` / 실패 `failed` / 임베딩할 글 없음 `no_content`(본문·제목·설명이 모두 없음) / 대기 `waiting`(지금은 만들지 않는다 — 무료 요금제, 한도 초과, 휴지통, 링크 소멸, 본문이 바뀌어 다시 만들어야 함, 이 컬럼 전에 저장됨. 큐에 잡이 없고 `ai-backlog` 잡이 다시 본다). 기본 `pending` | 원문에 없는 축(Issue #75에서 추가). 사용자에게 보이지 않는 내부 상태라 **계약에 싣지 않는다.** 요약 상태와 값을 맞추지 않았다 — "유료 기능"과 "한도 초과로 대기"의 구분은 화면 안내를 위한 것이라 여기서는 `waiting` 하나다 |
+| **AI 처리 상태** | `summary_status` | 요약: 생성 중 `pending` / 완료 `done` / 실패 `failed` / 본문 없음 `no_content` / 유료 기능 `plan_required`(읽기 전용 계정이라 만들지 않음) / 한도 초과로 대기 `limit_waiting`. 기본 `pending` | [원문 4.2] 요약만 담는다. 임베딩은 아래의 다른 축이다 |
+| **임베딩 처리 상태** | `embedding_status` | 큐에 있음 `pending` / 완료 `done` / 실패 `failed` / 임베딩할 글 없음 `no_content`(본문·제목·설명이 모두 없음) / 대기 `waiting`(지금은 만들지 않는다 — 읽기 전용 계정, 한도 초과, 휴지통, 링크 소멸, 본문이 바뀌어 다시 만들어야 함, 이 컬럼 전에 저장됨. 큐에 잡이 없고 `ai-backlog` 잡이 다시 본다). 기본 `pending` | 원문에 없는 축(Issue #75에서 추가). 사용자에게 보이지 않는 내부 상태라 **계약에 싣지 않는다.** 요약 상태와 값을 맞추지 않았다 — "유료 기능"과 "한도 초과로 대기"의 구분은 화면 안내를 위한 것이라 여기서는 `waiting` 하나다 |
 | **재노출 포함 여부** | `resurfacing_included` | 포함 `true` / 제외 `false`. DB 기본값 없음 — 넣는 쪽이 정한다. 콘텐츠별로 직접 정한 것(`resurfacing_choice`: `included`/`stopped`/null)과 폴더 포함 설정을 반영한 결과이고, 그 둘을 바꾸는 API가 함께 맞춘다(§6) | [원문 4.4] "보관 상태와 별도로 관리". 기본값은 출처에 따라 다르다 → [resurfacing](features/resurfacing.md) |
 | **메타데이터 처리 상태** | `metadata_status` | 처리 중 `pending` / 완료 `done` / 실패 `failed`. 기본 `pending` | 원문에 없는 축 — 서버 측 메타데이터 수집·보조 추출 잡의 진행을 담는다(Issue #1에서 추가). 추출 수준(결과)과 다르다: 처리가 `done`이어도 추출 수준은 `metadata_only`일 수 있다 |
 
@@ -280,7 +280,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - **저장은 동기, 처리는 비동기.** 저장 요청은 콘텐츠 행을 만들고 바로 응답한다. 요약·임베딩이 끝나지 않아도 목록과 키워드 검색에 나타나야 한다. **[원문 4.1, 4.3]**
 - **본문 추출 우선순위:** 클라이언트 캡처 → 공유 텍스트 → 서버 fetch → 메타데이터만. 클라이언트가 본문을 보냈으면 서버 fetch는 하지 않는다(보조). **[원문 4.1]**
 - **잡의 위치:** 메타데이터 수집, 서버 보조 추출, 링크 생존 확인, 요약, 임베딩, 재노출 선정은 모두 `apps/worker`의 pg-boss 잡이다. 큐 이름과 페이로드 타입은 한 곳(`packages/core`의 `QUEUES`, `ContentProcessPayload`)에 두고 api(보내는 쪽)와 worker(받는 쪽)가 같은 것을 쓴다. 저장된 콘텐츠의 서버 측 처리 큐는 `content-process`이고 페이로드는 `{ contentId }`다. 재시도 정책도 `core`의 `CONTENT_PROCESS_RETRY`에 있고 api가 잡에 실어 보낸다.
-- **저장 API (`POST /contents`, 구현됨):** `core.normalizeUrl`로 정규화하고 `(user_id, normalized_url)` 유일 제약으로 중복을 판정한다. 새로 저장하면 201, 이미 있으면 200이고 본문은 `{ status: 'created' | 'duplicate' | 'restored', content }`다 — 중복은 오류가 아니며 기존 콘텐츠를 준다(두 번째 요청의 URL·출처로 덮어쓰지 않는다). http(s)가 아닌 입력은 400 `VALIDATION_FAILED`. `domain`은 호스트에서 앞의 `www.`만 뗀 값이다.
+- **저장 API (`POST /contents`, 구현됨):** `core.normalizeUrl`로 정규화하고 `(user_id, normalized_url)` 유일 제약으로 중복을 판정한다. 새로 저장하면 201, 이미 있으면 200이고 본문은 `{ status: 'created' | 'duplicate' | 'restored', content }`다 — 중복은 오류가 아니며 기존 콘텐츠를 준다(두 번째 요청의 URL·출처로 덮어쓰지 않는다). http(s)가 아닌 입력은 400 `VALIDATION_FAILED`. `domain`은 호스트에서 앞의 `www.`만 뗀 값이다. **저장은 체험과 유료에서 된다 (Issue #218, billing BILL-7).** 서버 설정 `ENFORCE_READ_ONLY`가 켜져 있을 때 읽기 전용 계정의 요청은 본문을 검증하기 전에 403 `PAID_PLAN_REQUIRED`로 거부하고 아무것도 바꾸지 않는다 — 이미 저장한 URL이어도 저장일을 올리지 않고 휴지통에서 되살리지 않는다. 시도는 `save_blocked`로 남는다(§6, §7 "읽기 전용의 집행").
   - **함께 받는 값:** 저장하는 쪽은 `title`·`description`·`body`·`imageUrl`을 선택으로 보낼 수 있다. 상한은 제목 500자, 설명 2,000자, 본문 20만 자, 이미지 주소 2,048자이고(`api-contract`의 `CONTENT_SAVE_LIMITS`, 워커의 추출 상한과 같다) 이미지는 절대 http(s) 주소만 받는다. 넘거나 모양이 틀리면 자르지 않고 400 `VALIDATION_FAILED`로 거부한다 — 보내는 쪽이 잘라 보낸다. 이 경로의 요청 크기 제한은 2MB다. 앞뒤 공백은 떼고, 공백뿐인 값은 보내지 않은 것으로 본다.
   - **본문이 오면** `content_bodies`에 넣고 추출 수준을 `full`로 시작한다. 콘텐츠 행·본문·잡이 한 트랜잭션이다. 처리 상태는 본문이 있어도 `pending`으로 시작하고 잡도 넣는다 — 가져올지 말지는 워커가 정한다.
   - **다시 저장 (capture §5, 2026-11-30 결정):** 이미 저장한 URL이면 새로 만들지 않고 저장일 `saved_at`을 지금으로 바꾼다 — 최근순 목록의 맨 위로 온다. 보관함에 있었으면 `duplicate`, 휴지통에 있었으면 보관함으로 되살리고(`trashed_at`을 비운다) `restored`로 답한다. 처음 저장한 날 `first_saved_at`과 요약·링크 상태·재노출 포함 여부 같은 다른 축은 그대로다. 되살렸는지는 바꾸기 전의 보관 상태로 정하므로 행을 잠그고(`for update`) 한 트랜잭션에서 한다. 잡은 더 넣지 않는다.
@@ -314,7 +314,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - 응답(`importSchema`)은 `{ id, createdAt, total, registered, duplicates, skipped, processed }`. `total = registered + duplicates + skipped`이고 `imports` 테이블에 남는다. `processed`는 저장하지 않고 조회할 때 센다(그 가져오기의 콘텐츠 가운데 `metadata_status`가 `pending`이 아닌 수) — 진행 상태는 `processed / registered`다.
   - 거부: 형식 표시(`<!DOCTYPE NETSCAPE-Bookmark-file-1>`)가 없으면 400 `NOT_BOOKMARKS_FILE`, 형식은 맞는데 가져올 주소가 없으면 400 `NO_BOOKMARKS_FOUND`. 둘 다 아무것도 만들지 않는다. 남의 가져오기 조회는 404.
   - **가져온 폴더 목록과 필터 (구현됨, library LIB-6):** `GET /contents/folders`는 `{ folders: [{ path, count }] }`를 준다 — 보관함(`saved`)에 콘텐츠가 하나라도 있는 폴더만, 경로의 글자순으로. 휴지통의 콘텐츠는 세지 않으므로 다 지운 폴더는 목록에서 빠진다. 페이지를 나누지 않는다. `GET /contents`의 `folder`에 그 `path`를 넣으면 그 폴더의 콘텐츠만 온다(정확히 같은 경로만 — 하위 폴더는 포함하지 않는다). 다른 조건·정렬·커서와 함께 쓴다. 폴더 경로는 1,000자까지 저장한다(넘으면 잘라 저장).
-  - **유료 사용자만 한다 (구현됨, Issue #97, billing BILL-2).** 요청을 받자마자 `planAt`으로 요금제를 정하고, 유료가 아니면 파일을 읽지 않고 403 `PAID_PLAN_REQUIRED`를 낸다. 횟수·개수 제한은 없다. 이미 가져온 콘텐츠와 가져오기 기록은 무료가 돼도 그대로이고 `GET /imports/:id`도 요금제를 보지 않는다. 거부하면 `import_blocked`, 실행하면 `import_executed` 이벤트가 남는다(§6).
+  - **체험과 유료 사용자가 한다 (구현됨, Issue #97·#218, billing BILL-2).** 요청을 받자마자 `planAt`으로 요금제를 정하고, 읽기 전용이면 파일을 읽지 않고 403 `PAID_PLAN_REQUIRED`를 낸다(§7 "읽기 전용의 집행") — `ENFORCE_READ_ONLY`와 무관하게 늘 그렇다. 횟수·개수 제한은 없다. 이미 가져온 콘텐츠와 가져오기 기록은 읽기 전용이 돼도 그대로이고 `GET /imports/:id`도 요금제를 보지 않는다. 거부하면 `import_blocked`, 실행하면 `import_executed` 이벤트가 남는다(§6). 2026-12-10 전에는 유료 전용이었다. **웹의 가져오기 화면은 아직 체험 사용자에게 "유료 기능" 안내를 보인다** — 화면은 #221에서 고친다.
   - **웹의 북마크 가져오기 화면 (구현됨, Issue #90·#97, 디자인 RebomiImport):** `/app/import`, `apps/web/src/import/import-screen.tsx`. 마이페이지 "내 데이터" 묶음의 줄에서 들어온다. 고른(또는 끌어다 놓은) 파일을 브라우저에서 글자로 읽어 `createImport(html)`로 올린다 — 형식은 서버가 가리고, 화면은 빈 파일과 상한(`IMPORT_HTML_MAX_LENGTH`)을 넘는 파일만 미리 돌려보낸다. 거부 이유는 코드로 가른다: `NOT_BOOKMARKS_FILE`, `NO_BOOKMARKS_FOUND`, 너무 큰 파일(413 또는 `VALIDATION_FAILED`). 연결 실패와 그 밖의 실패는 화면에 남아 같은 파일로 다시 시도한다. 등록이 끝나면 등록·중복·건너뜀 수를 보이고 `getImport(id)`를 3초마다 불러 `processed / registered`를 갱신한다 — 다 읽었거나 화면을 떠나면 멈춘다. 읽는 중인 가져오기의 id를 브라우저의 `localStorage`(`rebomi.import.id`)에 적어 두어 돌아오면 이어서 보인다(서버에 가져오기 목록이 없어 다른 기기에서는 이어지지 않는다). 마치면 정리 화면(`libraryHref({ view: 'tidy' })`)과 보관함으로 이끈다. **유료 안내:** `GET /me`의 요금제가 유료가 아니면 파일을 받지 않고 안내만 보인다. 이것은 편의이고 판정은 서버가 한다 — 요금제를 모르거나 잘못 알아도 `PAID_PLAN_REQUIRED`를 받으면 같은 안내로 간다. 결제가 없어(#99) 안내에 요금제 화면으로 가는 버튼은 없다. `api-client`의 `createImport()`는 다른 요청(10초)과 달리 제한 시간이 120초다 — 파일이 수 MB이고 등록이 요청 안에서 끝나기 때문이다.
 - **요약 (구현됨, Issue #72·#70, summary SUM-1·2·6·7·8):**
   - **흐름:** 콘텐츠 처리 잡이 끝났을 때 글(본문·공유 텍스트)이 있으면 워커가 `content-summarize` 큐에 `{ contentId }`를 넣는다. 처리는 끝났는데 요약 잡이 빠진 콘텐츠는 처리 잡이 다시 오면 넣는다. 재시도는 `CONTENT_SUMMARIZE_RETRY`(3번, 1분부터 두 배씩).
@@ -347,7 +347,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
     - `createBgeM3Embedder` — 직접 띄운 서버의 OpenAI 호환 경로(`POST /v1/embeddings`)를 부른다(8개씩, 제한 시간 120초). `docker/compose.yml`의 `embeddings` 프로필이 Hugging Face text-embeddings-inference로 `BAAI/bge-m3`를 `http://localhost:8081`에 띄운다 — 프로필이라 기본으로는 뜨지 않는다. 평가(#77)에서 실제 서버로 돌렸다(2026-12-04, 12 vCPU): 청크당 0.27초, 검색어 하나에 0.04초, 메모리는 기본 설정으로 모델을 올린 직후 12GiB 남짓이었다. 운영 호스팅은 정하지 않았다 — 평가의 권고는 Gemini다(§9).
     - `createFakeEmbedder` — 글자에서 벡터를 만드는 가짜. 자동 테스트가 쓴다.
   - **설정:** `EMBEDDING_PROVIDER`(`gemini`/`bge-m3`), `EMBEDDING_MODEL`(없으면 제공자의 기본 모델), `BGE_M3_URL`. 제공자를 정하지 않았거나 필요한 값(`GEMINI_API_KEY`, `BGE_M3_URL`)이 없으면 워커는 뜨지만 임베딩 큐를 소비하지 않는다 — 잡은 쌓여 있다가 설정이 생기면 처리된다.
-  - **대기와 재처리:** 임베딩 잡은 `embedding_status`가 `pending`인 콘텐츠만 처리한다. 만들지 않기로 한 콘텐츠는 `waiting`으로 두고(§4), `ai-backlog` 잡(매시 5분)이 무료가 아닌 사용자의 보관함에 있고 링크가 살아 있는 `waiting` 콘텐츠를 최근에 저장한 것부터 `pending`으로 돌려 큐에 넣는다(한 번에 사용자당 500개). 그래서:
+  - **대기와 재처리:** 임베딩 잡은 `embedding_status`가 `pending`인 콘텐츠만 처리한다. 만들지 않기로 한 콘텐츠는 `waiting`으로 두고(§4), `ai-backlog` 잡(매시 5분)이 읽기 전용이 아닌 사용자의 보관함에 있고 링크가 살아 있는 `waiting` 콘텐츠를 최근에 저장한 것부터 `pending`으로 돌려 큐에 넣는다(한 번에 사용자당 500개). 그래서:
     - **휴지통:** 휴지통에 있는 콘텐츠는 임베딩하지 않는다(`waiting`). 이미 만든 청크는 휴지통에 가도 지우지 않는다 — 복구하면 바로 의미 검색에 쓰인다. 임베딩 전에 휴지통에 갔다가 복구된 콘텐츠는 다음 `ai-backlog` 실행에서 임베딩된다. 완전 삭제하면 청크도 함께 지워진다(cascade). 휴지통의 콘텐츠를 결과에서 빼는 것은 검색(#76)이 한다.
     - **링크 소멸:** 임베딩하지 않는다(`waiting`). 되살아나면 다음 실행에서 임베딩된다. 소멸 전에 만든 청크는 그대로 둔다.
     - **본문이 나중에 채워지면:** 이미 저장한 URL에 본문이 와서 추출 수준이 오르면 api가 `waiting`으로 돌린다. 되살아난 링크를 다시 처리해 본문을 얻으면 처리 잡이 `pending`으로 돌리고 큐에 넣는다. 어느 쪽이든 옛 청크는 새 청크로 바뀐다.
@@ -366,12 +366,12 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **요약 잡:** 요금제와 한도를 본 뒤, 모델을 부르기 전에 찾는다. 있으면 `summary`·`summary_points`를 콘텐츠에 옮기고 `done`이다 — 모델을 부르지 않고 `llm_calls` 행도 없다(로그 `worker: content-summarize reused`). 없으면 부르고, 콘텐츠를 고치는 같은 트랜잭션에서 재사용 테이블에 넣는다.
   - **임베딩 잡:** 같다. 있으면 그 벡터로 이 콘텐츠의 `content_chunks`를 만든다(청크의 글·위치는 자기 본문에서, `user_id`·`content_id`는 자기 것). 저장된 벡터 수가 자기 청크 수와 다르면 쓰지 않는다. 제목·설명 청크(본문 없는 콘텐츠)와 YouTube 영상은 대상이 아니다 — 설명은 저장한 쪽이 보낸 것일 수 있고 한 청크라 아낄 것도 없다.
   - **동시에 도는 잡:** 같은 열쇠의 잡 둘이 함께 돌면 둘 다 모델을 부를 수 있다(잠그지 않는다). 넣을 때 `on conflict do nothing`이라 먼저 넣은 것이 남고, 임베딩은 머리 행을 넣은 쪽만 벡터를 넣어 두 벌이 섞이지 않는다. 각자의 콘텐츠에는 각자 받은 결과가 들어간다.
-  - **요금제가 앞선다:** 무료 사용자는 재사용할 것이 있어도 받지 않는다(`plan_required`·`waiting`). 한도를 다 쓴 사용자도 기다린다. **재사용한 요약도 AI 처리 수에 1건으로 센다** — 세는 방식을 바꾸지 않았다(§7).
+  - **요금제가 앞선다:** 읽기 전용 계정은 재사용할 것이 있어도 받지 않는다(`plan_required`·`waiting`). 한도를 다 쓴 사용자도 기다린다. **재사용한 요약도 AI 처리 수에 1건으로 센다** — 세는 방식을 바꾸지 않았다(§7).
   - **YouTube 영상의 요약은 재사용하지 않는다.** summary §5는 "서버가 가져온 본문으로 만든 것"만 정했고, 영상은 본문이 아니라 영상 주소로 요약한다. 정해지면 넣는다.
   - **이 기능 전에 저장된 본문**은 출처를 알 수 없어 재사용에 들어가지 않는다. 채우는 작업은 없다.
   - **보관:** 재사용 행을 지우는 잡은 없다. 낡은 행은 입력 해시가 맞지 않아 쓰이지 않을 뿐 남는다. 계정 삭제와의 관계는 §8.
 - **내 계정 API (`GET /me` · `PUT /me/name` · `PUT /me/locale`, 구현됨, mypage MY-2~5):** 응답은 `{ id, email, name, plan, locale }`이다. `locale`은 클라이언트가 알린 화면 언어이고 알린 적이 없으면 null이다. 대상은 늘 액세스 토큰의 사용자이고 경로에 사용자 ID가 없다. `name`은 `users.name`이며 정한 적이 없으면 null이다 — 대신 무엇을 보여줄지는 화면이 정한다. 이름 수정은 본문 `{ name }` — 앞뒤 공백을 뗀 뒤 1~50자(`ACCOUNT_NAME_MAX_LENGTH`)이고, 어기면 400 `VALIDATION_FAILED`이며 `details[0].code`가 빈 이름은 `too_small`, 긴 이름은 `too_big`이다. `plan`은 `free`/`trial`/`paid`이고 §7의 규칙으로 정한다(가입 직후는 `trial`). 가입할 때 제공자의 이름을 저장하는 것은 아직 없다(Issue #53).
-- **메모 API (`PUT` · `DELETE /contents/:id/note`, 구현됨, library LIB-5):** 한 줄 메모를 `contents.note`에 둔다(없으면 null). 계약의 콘텐츠에 `note`로 실린다. 저장은 본문 `{ note }` — 앞뒤 공백을 뗀 뒤 1~200자(`CONTENT_NOTE_MAX_LENGTH`)이고 줄바꿈을 받지 않는다. 어기면 400 `VALIDATION_FAILED`. 둘 다 바뀐 콘텐츠를 준다. 없는 메모를 지워도 오류가 아니다. 휴지통의 콘텐츠는 단건 조회와 같게 404다. 메모는 삭제·복구·다시 저장을 거쳐도 그대로이고, 콘텐츠를 완전히 지우면 함께 지워진다.
+- **메모 API (`PUT` · `DELETE /contents/:id/note`, 구현됨, library LIB-5):** 한 줄 메모를 `contents.note`에 둔다(없으면 null). 계약의 콘텐츠에 `note`로 실린다. 저장은 본문 `{ note }` — 앞뒤 공백을 뗀 뒤 1~200자(`CONTENT_NOTE_MAX_LENGTH`)이고 줄바꿈을 받지 않는다. 어기면 400 `VALIDATION_FAILED`. 둘 다 바뀐 콘텐츠를 준다. 없는 메모를 지워도 오류가 아니다. 휴지통의 콘텐츠는 단건 조회와 같게 404다. 메모는 삭제·복구·다시 저장을 거쳐도 그대로이고, 콘텐츠를 완전히 지우면 함께 지워진다. 서버 설정 `ENFORCE_READ_ONLY`가 켜져 있을 때 읽기 전용 계정은 메모를 달거나 고치거나 지우지 못한다 — 403 `PAID_PLAN_REQUIRED`(§7 "읽기 전용의 집행").
 - **일괄 삭제 API (`POST /contents/bulk-trash`, 구현됨, library LIB-8):** 본문 `{ ids }`로 1~100개(`api-contract`의 `BULK_TRASH_MAX_IDS`, 목록 한 페이지의 상한과 같다)를 받아 한 번에 휴지통으로 보낸다. 응답은 `{ trashed, notFound }`다. 없거나 남의 것인 ID는 바꾸지 않고 `notFound`로 알리며 나머지는 삭제한다 — 일부 때문에 전체를 실패시키지 않는다. 이미 휴지통인 것은 삭제 시각을 그대로 두고 `trashed`에 넣는다. 개수가 넘거나 UUID가 아닌 값이 섞이면 400이고 아무것도 바뀌지 않는다. 복구는 하나씩 한다.
 - **완전 삭제 API (구현됨, library LIB-9):** `DELETE /contents/:id`는 휴지통의 콘텐츠 하나를 지우고 204를 준다. `DELETE /contents/trash`는 요청한 사용자의 휴지통 전부를 지우고 `{ deleted: 개수 }`를 준다. 본문(`content_bodies`)은 참조 제약으로 함께 지워진다 — 요약·메모처럼 콘텐츠에 딸린 것을 새로 만들 때도 같은 제약을 둔다.
   - **휴지통에 있는 것만 지운다.** 보관함의 콘텐츠면 409 `NOT_IN_TRASH`이고 지워지지 않는다 — 먼저 삭제(휴지통)를 거친다. 조건을 DELETE 문에 두어, 그 사이 복구된 콘텐츠를 지우지 않는다. 없거나 남의 콘텐츠는 404이고, 이미 지운 것을 다시 지워도 404다.
@@ -392,7 +392,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **엔진에 묶인 SQL은 `apps/api/src/search/keyword.ts` 한 파일에만 있다.** 경로(`routes/search.ts`)는 그 함수의 입력과 결과만 본다. Phase 2 평가에서 엔진을 바꾸면 그 파일만 바꾼다. 순위(`keywordRank`)와 근거(`keywordEvidence`)가 따로 있고 `keywordSearch`가 둘을 잇는다 — 결합한 검색이 순위만 먼저 쓴다.
 - **의미 검색과 결합 (`POST /search`, 구현됨, Issue #76, search SRCH-2~4):** 같은 요청에 대해, 체험·유료 사용자에게는 검색어와 뜻이 가까운 콘텐츠도 찾아 키워드 결과와 합친다. 요청의 모양은 그대로다.
   - **흐름:** 검색어를 임베딩한다(`kind: 'query'`) → 키워드 순위의 위 100개와 의미 결과(많아야 50개)를 함께 구한다 → RRF로 합친다 → 그 쪽에 실릴 콘텐츠의 근거를 만든다. 코드는 `apps/api/src/search/`의 `query-embedding.ts`(검색어 임베딩), `semantic.ts`(pgvector 질의 — 이 엔진의 SQL은 이 파일에만 있다), `hybrid.ts`(결합과 페이지), 규칙과 수치는 `packages/core`의 `search.ts`다.
-  - **키워드 결과만 주는 경우 (`mode: 'keyword'`):** 무료 요금제(§7), 임베딩 설정이 없는 서버, 공백을 뺀 글자가 2자 미만인 검색어(`SEMANTIC_MIN_QUERY_CHARS`), 검색어 임베딩의 실패·지연, 키워드 순서로 시작한 검색의 다음 쪽. **검색은 임베딩 때문에 실패하지 않는다** — 어느 경우든 200이고 키워드 결과가 지금과 같게 온다.
+  - **키워드 결과만 주는 경우 (`mode: 'keyword'`):** 읽기 전용 계정(§7), 임베딩 설정이 없는 서버, 공백을 뺀 글자가 2자 미만인 검색어(`SEMANTIC_MIN_QUERY_CHARS`), 검색어 임베딩의 실패·지연, 키워드 순서로 시작한 검색의 다음 쪽. **검색은 임베딩 때문에 실패하지 않는다** — 어느 경우든 200이고 키워드 결과가 지금과 같게 온다.
   - **검색어 임베딩:** 2초(`QUERY_EMBED_TIMEOUT_MS`)를 넘으면 호출을 끊고 키워드 결과로 답한다. 같은 검색어의 벡터는 서버 프로세스가 5분 동안(500개까지) 기억해, 다음 쪽을 받을 때 다시 임베딩하지 않는다 — 키는 검색어의 해시이고 원문을 쥐고 있지 않는다. 검색어의 길이는 계약이 이미 200자로 막는다. 성공한 호출마다 `llm_calls`에 `purpose: 'query_embedding'`으로 모델·입력 토큰 수·비용이 남는다(콘텐츠 참조 없음, 검색어와 벡터는 싣지 않는다). 기록에 실패해도 검색은 답한다. 로그에도 검색어를 남기지 않는다(실패의 짧은 이유와 모델 이름만).
   - **의미 질의 (`semanticSearch`):** 그 사용자의, 검색어를 임베딩한 모델과 **같은 `model`**의 청크 가운데 휴지통이 아닌 콘텐츠의 것만 본다(청크의 `user_id`와 콘텐츠의 `user_id`를 둘 다 건다). 코사인 유사도가 그 모델의 기준(`semanticMinSimilarityOf` — `gemini-embedding-2` 0.625, `BAAI/bge-m3` 0.525, 그 밖의 모델 0.65. 설정 `SEARCH_SEMANTIC_MIN_SIMILARITY`가 있으면 모델과 무관하게 그 값) 이상인 것을 가까운 순서로, 콘텐츠마다 가장 가까운 청크 하나만, 50개(`SEMANTIC_MAX_CONTENTS`)까지 준다. 기준이 없으면 어떤 검색어에도 저장한 것이 전부 딸려 나온다.
     - **기준은 모델마다 다르고 평가(#77)로 맞췄다 (2026-12-04, [평가 결과](../eval/search/results/2026-12-04.md)).** 문서 218개·쿼리 100개의 평가 세트에서 콘텐츠마다 가장 가까운 청크의 유사도를 쟀다. `gemini-embedding-2`: 정답 글 0.63~0.87, 관련 글이 없는 쿼리의 가장 가까운 글 0.56~0.61 — 두 범위 사이에 틈이 있어 **0.625**로 잡았다(시작 값 0.65에서는 정답 글 하나가 빠졌다). `BAAI/bge-m3`: 정답 글 0.45~0.77, 관련 글이 없는 쿼리 0.38~0.51 — 겹친다. 없는 것에 결과를 내지 않는 값 가운데 가장 나은 **0.525**로 잡았고 이 값에서 정답 글의 5%가 빠진다(0.65였다면 3분의 2가 빠진다). 기준은 순위가 아니라 딸려 나오는 양을 정한다: Gemini 0.625에서 쿼리당 결과는 평균 4.1개이고 그 가운데 세 개쯤은 무관한 글이다. **작은 묶음에서 잰 값이다** — 보관함이 크면 기준을 넘는 무관한 글이 늘어난다. 표에 없는 모델은 0.65를 쓰는데 맞는다는 근거가 없다.
@@ -471,12 +471,12 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - 후보가 없으면 회차를 만들지 않는다(행이 없다). 같은 날 뒤의 실행에서 다시 본다.
   - 회차·노출 기록·`last_resurfaced_at`이 한 트랜잭션이고, 유일 제약이 같은 회차가 두 번 만들어지는 것을 막는다 — 워커가 여럿이어도 같다.
   - 한 사용자에서 실패해도 다른 사용자는 계속한다. 로그에 무엇을 골랐는지는 남기지 않는다.
-- **설정 API (`GET`·`PUT /resurfacing/settings`):** 응답은 `{ frequency, includedFolders, timezone, emailEnabled }`. `PUT`은 보낸 항목만 바꾸고(하나도 없으면 400) 바뀐 설정 전체를 준다. `includedFolders`는 통째로 바꾼다(500개까지, 경로는 `GET /contents/folders`의 `path`). `timezone`은 IANA 이름만 받는다 — 클라이언트가 앱을 열 때 기기의 시간대를 보낸다. `emailEnabled`는 회차를 이메일로도 받겠다는 동의다(RES-8, Issue #101에서 더했다) — 켠 적이 없으면 false이고, 재노출을 꺼도(`off`) 지우지 않는다. 메일을 보내는 것은 워커다(아래 "재노출 이메일"). 켜져 있던 것을 끄면 `resurfacing_email_disabled`(`via: settings`)가 남는다. 바꾼 것은 다음 회차부터 반영되고, 끄면(`off`) 회차가 더 만들어지지 않는다.
+- **설정 API (`GET`·`PUT /resurfacing/settings`):** 응답은 `{ frequency, includedFolders, timezone, emailEnabled }`. `PUT`은 보낸 항목만 바꾸고(하나도 없으면 400) 바뀐 설정 전체를 준다. `includedFolders`는 통째로 바꾼다(500개까지, 경로는 `GET /contents/folders`의 `path`). `timezone`은 IANA 이름만 받는다 — 클라이언트가 앱을 열 때 기기의 시간대를 보낸다. `emailEnabled`는 회차를 이메일로도 받겠다는 동의다(RES-8, Issue #101에서 더했다) — 켠 적이 없으면 false이고, 재노출을 꺼도(`off`) 지우지 않는다. 메일을 보내는 것은 워커다(아래 "재노출 이메일"). 켜져 있던 것을 끄면 `resurfacing_email_disabled`(`via: settings`)가 남는다. 바꾼 것은 다음 회차부터 반영되고, 끄면(`off`) 회차가 더 만들어지지 않는다. 서버 설정 `ENFORCE_READ_ONLY`가 켜져 있을 때 읽기 전용 계정의 `PUT`은 403 `PAID_PLAN_REQUIRED`다(§7 "읽기 전용의 집행"). 조회는 된다.
 - **설정 화면과 메일 수신 권유 (Issue #101):** 웹과 모바일의 재노출 설정 화면은 `GET /resurfacing/settings`와 `GET /contents/folders`를 함께 받아 빈도·가져온 폴더·메일 수신을 보인다. 저장 버튼이 없다 — 바꾸면 화면에 먼저 반영하고 바뀐 항목만 `PUT`으로 보내며, 실패하면 그 항목을 서버가 아는 값으로 되돌리고 이유를 보인다. 보내는 동안 또 바꾼 것은 앞의 요청이 끝난 뒤에 이어서 보낸다(요청이 겹쳐 순서가 뒤바뀌지 않는다). 재노출을 끄면 메일 스위치가 잠기고 꺼진 것으로 보이지만 서버의 동의 값은 그대로다. 홈은 회차가 있을 때 메일로도 받을지 한 번 권한다: 받겠다고 하면 `emailEnabled`를 켜고, 거절하면 다시 묻지 않는다. **"한 번"은 서버가 아니라 기기에 남긴다**(웹은 `localStorage`, 모바일은 `expo-secure-store`) — 권했다는 기록을 두는 계약을 새로 만들지 않았다. 그래서 다른 기기에서는 한 번 더 물을 수 있고, 이미 수신을 켠 사용자와 재노출을 끈 사용자에게는 묻지 않는다.
-- **콘텐츠별 중단·포함 (`PUT /contents/:id/resurfacing`, 본문 `{ included }`):** `false`가 "재노출 중단"이다. `resurfacing_choice`와 `resurfacing_included`를 함께 바꾸고 바뀐 콘텐츠를 준다. 같은 요청의 반복은 오류가 아니다. 휴지통·남의 것·없는 것은 404. 직접 정한 것을 "정한 적 없음"으로 되돌리는 요청은 없다.
+- **콘텐츠별 중단·포함 (`PUT /contents/:id/resurfacing`, 본문 `{ included }`):** `false`가 "재노출 중단"이다. `resurfacing_choice`와 `resurfacing_included`를 함께 바꾸고 바뀐 콘텐츠를 준다. 같은 요청의 반복은 오류가 아니다. 휴지통·남의 것·없는 것은 404. 직접 정한 것을 "정한 적 없음"으로 되돌리는 요청은 없다. 서버 설정 `ENFORCE_READ_ONLY`가 켜져 있을 때 읽기 전용 계정은 바꾸지 못한다 — 403 `PAID_PLAN_REQUIRED`(§7).
 - **`resurfacing_included`를 맞추는 곳:** ① 콘텐츠별 중단·포함 ② 폴더 설정 변경 — 직접 정한 적 없는(`resurfacing_choice`가 null) 가져온 콘텐츠를 폴더 포함 여부로 맞춘다 ③ 가져오기 — 이미 포함시킨 폴더로 들어오는 콘텐츠는 포함으로 시작한다. 선정의 판정은 이 값이 아니라 `core.isInResurfacingPool`이 원래 사실(직접 정한 것, 폴더, 출처, 링크 상태)로 한다 — 이 값은 클라이언트에 보여 주는 결과다. 링크 소멸은 이 값에 반영하지 않는다.
 - **홈 피드 (`GET /resurfacing/feed`, Issue #93):** 응답은 `{ round, cards }`. `round`는 가장 최근 회차(`{ id, date, createdAt, total }`)이고 만들어진 적이 없으면 null이다. `cards`는 그 회차에서 아직 처리하지 않은 카드(`{ content, openedAt }`)를 회차의 순서대로 준다 — 모두 처리했으면 빈 배열이다. 카드에서 처리하지 않았어도 그 사이 휴지통으로 갔거나 재노출을 중단한 콘텐츠는 주지 않는다.
-- **카드 액션 (`POST /resurfacing/cards/:contentId/:action`):** 본문 없이 부르고 바뀐 콘텐츠를 받는다. 대상은 그 콘텐츠가 들어간 가장 최근 회차의 카드다. 회차에 들어간 적 없는 콘텐츠·남의 것·모르는 액션은 404.
+- **카드 액션 (`POST /resurfacing/cards/:contentId/:action`):** 본문 없이 부르고 바뀐 콘텐츠를 받는다. 대상은 그 콘텐츠가 들어간 가장 최근 회차의 카드다. 회차에 들어간 적 없는 콘텐츠·남의 것·모르는 액션은 404. 서버 설정 `ENFORCE_READ_ONLY`가 켜져 있을 때 읽기 전용 계정은 `trash`만 한다 — 나머지는 403 `PAID_PLAN_REQUIRED`(§7).
 
   | 액션 | 하는 일 | 카드 |
   | --- | --- | --- |
@@ -561,13 +561,14 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 
   | 종류 | 언제 | `content_id` | `properties` |
   | --- | --- | --- | --- |
-  | `save_attempted` | 로그인한 저장 요청이 서버에 닿았을 때. 거부돼도 남는다 | 없음 | `source`(계약에 없는 값이면 null) |
+  | `save_attempted` | 로그인한 저장 요청이 서버에 닿았을 때. 거부돼도(잘못된 주소, 읽기 전용 계정) 남는다 | 없음 | `source`(계약에 없는 값이면 null) |
   | `save_completed` | 저장이 끝났을 때 | 그 콘텐츠 | `status`(`created`/`duplicate`/`restored`), `source`, `extractionLevel`(저장 직후의 값) |
   | `search_executed` | 검색을 실행했을 때(다음 쪽 포함) | 없음 | `resultCount`(그 쪽의 개수), `hasMore`, `offset`(0이면 새 검색), `termCount`, `queryLength`, `mode`(`keyword`/`hybrid` — Issue #76) |
   | `search_result_opened` | 검색 결과에서 원문을 열었을 때 — 클라이언트가 `POST /events`로 알린다 | 그 콘텐츠 | `position`(보이는 목록에서의 순위, 1부터) |
   | `tidy_viewed` | 웹의 정리 보기에 들어왔을 때 — 클라이언트가 `POST /events`로 알린다 | 없음 | 없음 |
   | `import_executed` | 북마크 가져오기를 실행했을 때 | 없음 | `total`, `registered`, `duplicates`, `skipped` |
-  | `import_blocked` | 무료·체험 사용자의 가져오기가 거부됐을 때 | 없음 | `plan`(`free`/`trial`) |
+  | `save_blocked` | 읽기 전용 계정의 저장이 거부됐을 때 (Issue #218. `ENFORCE_READ_ONLY`가 켜져 있을 때만 거부한다) | 없음 | `plan`(`read_only`) |
+  | `import_blocked` | 읽기 전용 계정의 가져오기가 거부됐을 때 | 없음 | `plan`(`read_only`. 2026-12-10 전의 기록에는 `free`·`trial`) |
   | `resurfacing_stopped` | 콘텐츠의 재노출을 중단했을 때(이미 중단한 것이면 남기지 않는다) | 그 콘텐츠 | 없음 |
   | `resurfacing_frequency_changed` | 재노출 빈도가 바뀌었을 때 | 없음 | `from`, `to` |
   | `resurfacing_email_disabled` | 켜져 있던 재노출 메일 수신이 꺼졌을 때(이미 꺼져 있으면 남기지 않는다) | 없음 | `via`(`mail_link` 메일의 링크 / `mail_client` 메일 프로그램의 수신 거부 버튼 / `settings` 재노출 설정) |
@@ -585,9 +586,9 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 
 | 장치 | 집행 위치 |
 | --- | --- |
-| 가져오기는 유료만 | `apps/api` — 가져오기 접수 시점. 저장 개수의 한도는 없다 |
-| AI 요약·임베딩: 무료는 하지 않음, 체험·유료는 한도까지 | `apps/worker` — 잡을 실행하기 직전. 하지 않은 것은 메타데이터만 유지하고, 한도 초과분은 다음 달에 이어서 처리 |
-| 의미 검색: 무료는 키워드 결과만 | `apps/api` — 검색 요청마다 그 시각의 요금제를 본다(`planAt`). 무료면 검색어를 임베딩하지 않는다(§5 "의미 검색과 결합") |
+| 저장·가져오기·메모 수정·재노출 설정 변경: 읽기 전용 계정은 하지 못함 | `apps/api` — 요청을 받은 시점, 본문을 읽기 전(`blockReadOnly`). 가져오기는 늘, 나머지는 서버 설정 `ENFORCE_READ_ONLY`가 켜져 있을 때만 거부한다(기본 꺼짐). 저장 개수의 한도는 없다 |
+| AI 요약·임베딩: 읽기 전용 계정은 하지 않음, 체험은 한도 없이, 유료는 한도까지 | `apps/worker` — 잡을 실행하기 직전. 하지 않은 것은 메타데이터만 유지하고, 유료의 한도 초과분은 다음 달에 이어서 처리 |
+| 의미 검색: 읽기 전용 계정은 키워드 결과만 | `apps/api` — 검색 요청마다 그 시각의 요금제를 본다(`planAt`). 읽기 전용이면 검색어를 임베딩하지 않는다(§5 "의미 검색과 결합") |
 | 검색어 임베딩의 비용 안전선 | `apps/api` — 검색어 200자 상한(계약), 호출 제한 시간 2초, 같은 검색어 5분 기억, 의미 결과 50개 상한. 호출마다 `llm_calls`에 `query_embedding`으로 남는다 |
 | 본문 입력 토큰 상한(예: 4,000) | `apps/worker` — 요약 잡 |
 | 링크 소멸 콘텐츠 AI 생략 | `apps/worker` — 링크 생존 확인이 요약보다 앞선다 |
@@ -601,27 +602,34 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 **AI 처리의 집행 (구현됨, Issue #98, billing BILL-3).**
 
 - **어디서:** 요약 잡이 LLM을 부르기 직전. 글이 없거나 링크가 죽은 콘텐츠는 그 전에 걸러져 한도를 쓰지 않는다.
-- **무료:** 부르지 않고 `summary_status`를 `plan_required`로 둔다.
-- **체험·유료:** 그 집계 기간의 `ai_usage.count`를 한 문장으로 "한도 미만일 때만 +1" 한다. 올리지 못하면 부르지 않고 `limit_waiting`으로 둔다. 잡이 동시에 돌아도 한도를 넘지 않는다. 호출이 실패하면 올린 수를 되돌린다 — 만들어진 요약만 센다.
-- **한도 수치**는 `AI_LIMITS`이고 핸들러에 주입할 수 있다(잠정 수치).
-- **기다리는 콘텐츠의 재처리 (`ai-backlog` 큐, 매시 5분):** 보관함에 있고 `plan_required`·`limit_waiting`인 콘텐츠를 가진 사용자마다 지금의 요금제와 남은 한도를 본다. 한도가 남았으면(유료의 달이 바뀜, 무료에서 유료가 됨) 최근에 저장한 것부터 남은 한도만큼 `pending`으로 되돌려 요약 큐에 넣는다. 무료면 `limit_waiting`을 `plan_required`로, 한도가 없으면 그 반대로 바꿔 화면의 안내가 맞게 한다. 휴지통의 콘텐츠는 보내지 않는다.
+- **읽기 전용:** 부르지 않고 `summary_status`를 `plan_required`로 둔다.
+- **체험 (Issue #218):** 한도가 없다. `ai_usage.count`를 조건 없이 +1 하고 부른다 — `limit_waiting`이 되지 않는다. 수는 그대로 세고(`trial` 기간), 호출이 실패하면 되돌린다.
+- **유료:** 그 집계 기간의 `ai_usage.count`를 한 문장으로 "한도 미만일 때만 +1" 한다. 올리지 못하면 부르지 않고 `limit_waiting`으로 둔다. 잡이 동시에 돌아도 한도를 넘지 않는다. 호출이 실패하면 올린 수를 되돌린다 — 만들어진 요약만 센다.
+- **한도 수치**는 `AI_LIMITS`이고 유료의 수치는 핸들러에 주입할 수 있다(테스트용). 체험은 주입할 한도가 없다.
+- **기다리는 콘텐츠의 재처리 (`ai-backlog` 큐, 매시 5분):** 보관함에 있고 `plan_required`·`limit_waiting`인 콘텐츠를 가진 사용자마다 지금의 요금제와 남은 한도를 본다. 한도가 남았으면(유료의 달이 바뀜, 읽기 전용에서 유료가 됨. 체험은 한도가 없어 늘 남았다 — 예전의 체험 한도로 밀려 있던 것도 여기서 모두 다시 보낸다) 최근에 저장한 것부터 남은 한도만큼 `pending`으로 되돌려 요약 큐에 넣는다. 읽기 전용이면 `limit_waiting`을 `plan_required`로, 유료가 한도를 다 썼으면 그 반대로 바꿔 화면의 안내가 맞게 한다. 휴지통의 콘텐츠는 보내지 않는다.
 - 이미 만든 요약은 요금제가 바뀌어도 건드리지 않는다.
 - **임베딩의 집행 (구현됨, Issue #75).** AI 처리 수는 콘텐츠 단위다 — **요약 잡이 콘텐츠마다 한 번 세고, 임베딩은 수를 올리지 않는다**(같은 콘텐츠를 두 번 세지 않는다). 임베딩 잡은 부르기 직전에 같은 요금제와 같은 집계를 읽기만 한다:
-  - 무료: 만들지 않고 `embedding_status`를 `waiting`으로 둔다.
-  - 체험·유료: 그 콘텐츠의 요약이 요금제·한도로 기다리면(`plan_required`·`limit_waiting`) 임베딩도 함께 기다린다. 한도가 찼으면 기다리되, 요약이 이미 만들어진 콘텐츠(이미 센 콘텐츠)는 임베딩한다. 그 밖에는 임베딩한다.
+  - 읽기 전용: 만들지 않고 `embedding_status`를 `waiting`으로 둔다.
+  - 체험·유료: 그 콘텐츠의 요약이 요금제·한도로 기다리면(`plan_required`·`limit_waiting`) 임베딩도 함께 기다린다. 유료의 한도가 찼으면 기다리되(체험은 한도가 없어 보지 않는다), 요약이 이미 만들어진 콘텐츠(이미 센 콘텐츠)는 임베딩한다. 그 밖에는 임베딩한다.
   - 요약할 글이 없어 세지 않은 콘텐츠(제목·설명만 있는 것)의 임베딩은 한도가 남아 있는 동안 세지 않고 만든다 — 한 청크라 비용이 거의 없다(아래 측정). 요약이 실패한 콘텐츠의 임베딩도 세지 않는다.
   - 임베딩과 요약은 따로 돌므로, 한도의 마지막 몇 건에서는 임베딩만 되고 요약은 기다리는 콘텐츠가 생길 수 있다. 다음 달에 요약이 이어진다.
-  - 기다리는 임베딩은 `ai-backlog` 잡이 다시 보낸다: 무료가 아니고 한도가 남았으면 요약이 기다리지 않는 것 전부를, 한도가 찼으면 요약이 만들어진 것만 보낸다. 요약을 다시 연 콘텐츠의 임베딩도 같은 실행에서 함께 보낸다.
-  - 이미 만든 청크는 요금제가 바뀌어도 지우지 않는다. 무료 사용자에게 의미 검색을 끄는 것은 검색이 한다(Issue #76): 체험이 끝나거나 해지해 무료가 되면 그 사용자의 검색은 검색어를 임베딩하지 않고 키워드 결과만 준다. 다시 유료가 되면 남아 있던 청크가 바로 쓰인다.
-- **재사용과 AI 처리 수 (Issue #74).** 재사용은 요금제와 한도 **뒤에** 온다: 무료는 재사용도 받지 않고, 한도가 찬 사용자는 재사용할 것이 있어도 기다린다. 재사용한 요약은 지금 **AI 처리 수에 1건으로 센다** — AI 처리 수는 콘텐츠 단위이고(billing §2), 재사용을 세지 않는다는 결정이 없어 세는 방식을 그대로 뒀다. 세지 않기로 하면 요약 잡에서 수를 올리는 자리를 재사용 확인 뒤로 옮기면 된다. 비용 기록(`llm_calls`)은 모델을 실제로 부른 것만 남으므로, 재사용한 콘텐츠에는 행이 없다 — 건당 비용을 낼 때 재사용분은 0이 아니라 "없음"이다.
+  - 기다리는 임베딩은 `ai-backlog` 잡이 다시 보낸다: 읽기 전용이 아니고 한도가 남았으면(체험은 늘 남았다) 요약이 기다리지 않는 것 전부를, 한도가 찼으면 요약이 만들어진 것만 보낸다. 요약을 다시 연 콘텐츠의 임베딩도 같은 실행에서 함께 보낸다.
+  - 이미 만든 청크는 요금제가 바뀌어도 지우지 않는다. 읽기 전용 계정에게 의미 검색을 끄는 것은 검색이 한다(Issue #76): 체험이 끝나거나 구독이 끝나 읽기 전용이 되면 그 사용자의 검색은 검색어를 임베딩하지 않고 키워드 결과만 준다. 다시 유료가 되면 남아 있던 청크가 바로 쓰인다.
+- **재사용과 AI 처리 수 (Issue #74).** 재사용은 요금제와 한도 **뒤에** 온다: 읽기 전용 계정은 재사용도 받지 않고, 한도가 찬 사용자는 재사용할 것이 있어도 기다린다. 재사용한 요약은 지금 **AI 처리 수에 1건으로 센다** — AI 처리 수는 콘텐츠 단위이고(billing §2), 재사용을 세지 않는다는 결정이 없어 세는 방식을 그대로 뒀다. 세지 않기로 하면 요약 잡에서 수를 올리는 자리를 재사용 확인 뒤로 옮기면 된다. 비용 기록(`llm_calls`)은 모델을 실제로 부른 것만 남으므로, 재사용한 콘텐츠에는 행이 없다 — 건당 비용을 낼 때 재사용분은 0이 아니라 "없음"이다.
 - **검색어 임베딩은 AI 처리 수에 세지 않는다 (Issue #76).** AI 처리 수는 콘텐츠 단위다(billing §2). 검색어 하나는 수십 토큰이라 `gemini-embedding-2`(100만 토큰당 $0.20)로 1,000번에 약 0.6센트(검색어 30토큰 기준), 상한인 200자여도 약 3센트다. 사용자별 검색 횟수 제한은 없다 — 정책이 정해지지 않았다.
 
-- **요금제는 저장하지 않고 그때그때 정한다.** 저장하는 것은 사실 둘이다: `users.trial_started_at`(가입 시각, 기본 `now()`)과 `users.paid_since`(유료가 된 시각, 아니면 null). `@rebomi/core`의 `planAt(state, now)`가 유료 → 체험(시작에서 14일 미만, `TRIAL_DAYS`) → 무료 순으로 정한다. 체험이 끝났다고 행을 고치는 잡이 없다. `paid_since`는 구독 동기화가 넣고 구독이 끝나면 비운다(아래 "구독 상태").
+- **요금제는 저장하지 않고 그때그때 정한다.** 저장하는 것은 사실 둘이다: `users.trial_started_at`(가입 시각, 기본 `now()`)과 `users.paid_since`(유료가 된 시각, 아니면 null). `@rebomi/core`의 `planAt(state, now)`가 유료 → 체험(시작에서 14일 미만, `TRIAL_DAYS`) → 읽기 전용(`read_only`) 순으로 정한다. 요금제 값은 `trial`·`paid`·`read_only` 셋이고 `free`는 없다(Issue #218 — 계약의 `planNameSchema`, `core`의 `PLAN_NAMES`). DB에는 요금제 값을 저장하지 않으므로 이름을 바꾸는 마이그레이션이 없었다. 체험이 끝났다고 행을 고치는 잡이 없다. `paid_since`는 구독 동기화가 넣고 구독이 끝나면 비운다(아래 "구독 상태").
 - **체험이 생기기 전에 가입한 계정**은 컬럼이 생긴 시각(마이그레이션 적용 시각)부터 14일을 센다(2026-12-03 결정 — 그때 실사용자가 없었다).
-- **AI 처리 수는 `ai_usage` (user_id, period, count)** 에 사용자와 집계 기간마다 한 행으로 센다. 기간은 `aiUsagePeriod(plan, now)`가 정한다: 체험은 기간 전체가 `trial` 하나, 유료는 UTC 기준의 달(`2026-12`), 무료는 세지 않는다(null). 달이 바뀌면 기간 이름이 바뀌어 0부터 세므로 **월 초기화 잡이 없다.** 체험 때 쓴 수는 유료의 월 집계에 들어가지 않는다. 수를 올리는 쪽은 요약 잡이다(아래 "AI 처리의 집행").
-- **한도 수치**는 `AI_LIMITS`(체험 300, 유료 월 1,000 — 2026-12-07 결정, billing §7)에 있다.
-- **결정됐고 아직 구현 전 (2026-12-10, billing BILL-1~8):** 무료 요금제를 없앤다 — 체험이나 구독이 끝나면 읽기 전용이고(저장·가져오기·재노출·AI 없음), 다시 가입한 계정에는 체험을 주지 않는다(지운 계정의 제공자 신원 해시를 남긴다). 체험의 한도를 없애고, 가져오기를 체험에도 열고, 가져온 콘텐츠의 요약·임베딩은 Gemini Batch API(표준 가격의 절반, 목표 24시간)로 묶어 보내며 유료 한도에 세지 않는다. 위와 아래의 설명은 지금 코드다.
-- **`GET /me/plan` (`planStatusSchema`):** `{ plan, trial, ai, subscription }`. `subscription`은 구독을 결제한 적이 있으면 `{ store, status, expiresAt, willRenew, billingIssue, managementUrl }`이고(끝난 구독도 남는다) 없으면 null이다 — 이 필드가 없는 응답도 클라이언트는 null로 읽는다. `trial`은 체험 중일 때만 `{ endsAt, daysLeft }`(남은 날은 올림, 1~14)이고 아니면 null. `ai`는 `{ used, limit, resetsAt }`이고 무료는 null — 체험은 `resetsAt`이 null, 유료는 다음 달 1일 0시(UTC). 대상은 늘 토큰의 사용자다. 클라이언트는 `getPlanStatus()`.
+- **AI 처리 수는 `ai_usage` (user_id, period, count)** 에 사용자와 집계 기간마다 한 행으로 센다. 기간은 `aiUsagePeriod(plan, now)`가 정한다: 체험은 기간 전체가 `trial` 하나, 유료는 UTC 기준의 달(`2026-12`), 읽기 전용은 세지 않는다(null). 체험은 한도가 없지만 수는 센다. 달이 바뀌면 기간 이름이 바뀌어 0부터 세므로 **월 초기화 잡이 없다.** 체험 때 쓴 수는 유료의 월 집계에 들어가지 않는다. 수를 올리는 쪽은 요약 잡이다(아래 "AI 처리의 집행").
+- **한도 수치**는 `AI_LIMITS`(체험은 한도 없음 `null`, 유료 월 1,000 — 2026-12-07 결정, 체험 한도 300은 2026-12-10에 없앴다. billing §2)에 있다.
+- **읽기 전용의 집행 (구현됨, Issue #218, billing BILL-1·2·7).** 체험이나 구독이 끝나고 결제하지 않은 계정은 `read_only`다. `apps/api`의 `blockReadOnly(db, userId, at)`(`plan-gate.ts`)가 요청의 맨 앞에서 — 본문을 검증하기 전에 — 요금제를 정하고, 읽기 전용이면 403 `PAID_PLAN_REQUIRED`로 거부한다. 새 에러 코드는 만들지 않았다.
+  - **서버 설정 `ENFORCE_READ_ONLY` (기본 꺼짐).** `apps/api`의 환경변수이고 `server.ts`가 읽어 `buildApp`의 `enforceReadOnly`로 넘긴다. **꺼져 있으면 `blockReadOnly`는 아무도 막지 않는다** — 읽기 전용 계정도 예전의 무료 계정처럼 저장하고, 메모를 고치고, 재노출 설정을 바꾸고, 카드에서 무엇이든 하며, `save_blocked`도 남지 않는다. 결제가 운영에서 열릴 때 켠다: 그전에는 체험이 끝난 계정이 결제할 길이 없어, 켜면 그 계정들이 저장하지 못하게 된다([deploy §4](workflow/deploy.md)). **북마크 가져오기만은 이 설정과 무관하게 읽기 전용 계정을 거부한다** — 결제하지 않는 계정의 가져오기는 이 설정이 생기기 전부터 거부했다(`import_blocked`도 남는다). 요금제 이름 `read_only`, 체험의 한도 없음, 체험의 가져오기, `ai.limit: null`은 설정과 무관하다. 아래의 "거부하는 것"은 켜져 있을 때의 동작이다.
+  - **거부하는 것:** 새 저장(`POST /contents` — 이미 저장한 URL의 재저장과 공유 텍스트 저장 포함), 북마크 가져오기(`POST /imports`), 메모 수정·삭제(`PUT`·`DELETE /contents/:id/note`), 재노출 설정 변경(`PUT /resurfacing/settings`), 콘텐츠별 재노출 중단·포함(`PUT /contents/:id/resurfacing`), 재노출 카드 액션 가운데 삭제가 아닌 것(`open`·`view`·`snooze`·`stop`).
+  - **되는 것:** 로그인·토큰 갱신, 목록·상세·폴더 조회, 키워드 검색(의미 검색은 꺼진다), 삭제·복구·여러 개 삭제·완전 삭제·휴지통 비우기, 카드의 삭제(`trash`), 링크 다시 확인, 내보내기, 계정 삭제, 이름·화면 언어 수정, 문의, 푸시 기기 등록, 재노출 설정·피드 조회, 메일의 수신 거부 링크, 요금제 조회와 결제(`GET /me/plan`, `/billing/*`). 데이터는 지우지 않고 이미 만든 요약은 그대로 보인다.
+  - **계측:** 저장 시도는 `save_blocked`, 가져오기 시도는 `import_blocked`로 남는다(둘 다 `plan: read_only`). 저장은 `save_attempted`도 그대로 남는다 — 저장 완료율을 볼 때는 `save_blocked`를 빼고 본다.
+  - **워커는 이 Issue에서 체험의 한도만 없앴다.** 읽기 전용 계정에 대한 워커의 동작은 예전의 무료와 같다: 요약·임베딩을 하지 않고(`plan_required`·`waiting`), 재노출 회차는 아직 만든다(#219).
+- **결정됐고 아직 구현 전 (2026-12-10, billing BILL-3·6·7·8):** 읽기 전용 계정에는 재노출 회차·푸시·이메일을 만들지 않고, 읽기 전용이 된 뒤에는 처리 중이던 콘텐츠의 AI 처리도 하지 않는다(#219 — 지금 워커는 읽기 전용 계정에도 회차를 만든다). 다시 가입한 계정에는 체험을 주지 않는다(지운 계정의 제공자 신원 해시를 남긴다, #220). 가져온 콘텐츠의 요약·임베딩은 Gemini Batch API(표준 가격의 절반, 목표 24시간)로 묶어 보내며 유료 한도에 세지 않는다. 화면의 문구와 안내는 아직 무료·체험(300개)·유료 때의 것이다(#221~#223). 이 문단 밖의 설명은 지금 코드다.
+- **`GET /me/plan` (`planStatusSchema`):** `{ plan, trial, ai, subscription }`. `subscription`은 구독을 결제한 적이 있으면 `{ store, status, expiresAt, willRenew, billingIssue, managementUrl }`이고(끝난 구독도 남는다) 없으면 null이다 — 이 필드가 없는 응답도 클라이언트는 null로 읽는다. `trial`은 체험 중일 때만 `{ endsAt, daysLeft }`(남은 날은 올림, 1~14)이고 아니면 null. `plan`은 `trial`·`paid`·`read_only`다. `ai`는 `{ used, limit, resetsAt }`이고 읽기 전용은 null — 체험은 한도가 없어 `limit`과 `resetsAt`이 null이고(처리 수 `used`는 그대로 센다), 유료는 `limit`이 월 한도, `resetsAt`이 다음 달 1일 0시(UTC)다. 대상은 늘 토큰의 사용자다. 클라이언트는 `getPlanStatus()`.
 
 **구독 상태 (구현됨 — 서버, Issue #99, billing BILL-4).** 웹의 요금제 화면과 결제는 아래 "웹의 요금제 화면"에, 모바일의 요금제 화면과 앱 내 결제는 §3 "모바일의 요금제와 앱 내 결제"에 있다.
 
@@ -629,13 +637,13 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - **하는 일은 하나다 — 다시 읽어 맞춘다 (`@rebomi/billing`의 `syncSubscription`).** RevenueCat REST API v1 `GET /v1/subscribers/{계정 ID}`로 그 계정의 지금 권한을 읽어 `subscriptions` 행과 `users.paid_since`를 덮어쓴다. 계기는 셋이고 결과는 같다:
   - **결제 직후 — `POST /billing/sync`(인증).** 클라이언트가 결제를 마치면 부른다. 웹훅을 기다리지 않는다. 본문이 없고 대상은 토큰의 사용자다 — 클라이언트가 "결제했다"고 말해도 믿지 않고, RevenueCat이 그 구매를 알아야 유료가 된다. `GET /me/plan`과 같은 모양으로 답한다. 사용자당 1분에 20번. RevenueCat을 읽지 못하면 502 `BILLING_PROVIDER_FAILED`이고 요금제는 그대로다.
   - **웹훅 — `POST /billing/webhooks/revenuecat`.** 갱신·해지·만료·환불·결제 실패·계정 간 이전을 받는다. RevenueCat 대시보드에 넣은 Authorization 헤더 값(`REVENUECAT_WEBHOOK_AUTH`)과 같아야 한다(아니면 401). 이벤트에서는 **어느 계정인지만** 읽고(`app_user_id`·`original_app_user_id`·`aliases`·`transferred_from`·`transferred_to` 가운데 우리 계정인 것) 상품·만료 시각은 읽지 않는다 — 그 계정을 RevenueCat에서 다시 읽는다. 순서가 뒤바뀐 이벤트, 놓친 이벤트, 위조된 내용에 흔들리지 않는다. 처리를 마친 이벤트의 `id`를 `billing_webhook_events`에 적고 같은 `id`가 다시 오면 건너뛴다(RevenueCat의 재시도는 같은 `id`를 쓴다). 다시 읽지 못하면 500으로 답하고 `id`를 적지 않아 RevenueCat이 다시 보낸다.
-  - **주기 확인 — 워커의 `billing-reconcile` 큐(매시 50분).** 끝날 시각(`expires_at`)이 지났는데 아직 유료인 계정을 다시 읽는다. 만료 웹훅을 놓쳐도 구독이 끝난 계정은 무료가 된다. 끝날 시각이 지났다고 바로 무료로 바꾸지 않는다 — 갱신됐을 수 있어 RevenueCat에 묻는다. 읽지 못하면 유료로 둔 채 다음 실행에서 다시 본다. 처리한 웹훅의 기록 가운데 90일이 지난 것도 여기서 지운다.
+  - **주기 확인 — 워커의 `billing-reconcile` 큐(매시 50분).** 끝날 시각(`expires_at`)이 지났는데 아직 유료인 계정을 다시 읽는다. 만료 웹훅을 놓쳐도 구독이 끝난 계정은 읽기 전용이 된다. 끝날 시각이 지났다고 바로 읽기 전용으로 바꾸지 않는다 — 갱신됐을 수 있어 RevenueCat에 묻는다. 읽지 못하면 유료로 둔 채 다음 실행에서 다시 본다. 처리한 웹훅의 기록 가운데 90일이 지난 것도 여기서 지운다.
 - **요금제와 구독은 다른 축이다.** 요금제는 전과 같이 `planAt`이 `users.paid_since`로 정한다(유료가 체험보다 앞선다). 동기화는 권한이 유효하면(끝나는 시각이 지금보다 뒤) `paid_since`를 채우고 — 이미 채워져 있으면 그대로 둔다 — 끝났으면 비운다. `subscriptions`(사용자마다 한 행: 결제한 곳 `store`, 상품, 끝나거나 갱신되는 시각 `expires_at`, 자동 갱신 여부 `will_renew`, 결제 실패 시각, 관리 주소, RevenueCat이 답한 시각 `synced_at`)는 화면에 보일 것과 주기 확인이 볼 것만 담는다. 구독이 끝나도 행은 남는다. 늦게 도착한 옛 답(`synced_at`보다 앞선 것)은 버린다.
-- **끝나는 시각은 RevenueCat이 준 권한의 `expires_date` 그대로다.** 해지를 예약하면 그때까지 유료다. 환불·결제 실패·유예 기간에 우리가 따로 정한 규칙은 없다 — RevenueCat이 권한을 끝낸 시각에 무료가 된다(유예 기간의 끝 `grace_period_expires_date`를 따로 더하지 않는다). 이 부분의 제품 정책은 정해지지 않았다.
+- **끝나는 시각은 RevenueCat이 준 권한의 `expires_date` 그대로다.** 해지를 예약하면 그때까지 유료다. 환불·결제 실패·유예 기간에 우리가 따로 정한 규칙은 없다 — RevenueCat이 권한을 끝낸 시각에 읽기 전용이 된다(유예 기간의 끝 `grace_period_expires_date`를 따로 더하지 않는다). 이 부분의 제품 정책은 정해지지 않았다.
 - **구독이 끝나면** `paid_since`만 비운다. 콘텐츠·요약·임베딩은 건드리지 않는다. 그 뒤의 일은 위 "AI 처리의 집행"이 한다: 새로 저장한 것은 `plan_required`가 되고, 기다리던 것은 `ai-backlog`가 "유료 기능"으로 바꾼다. **유료가 되면** 밀린 콘텐츠를 `ai-backlog`(매시 5분)가 요약·임베딩 큐로 보낸다 — 결제 쪽은 큐를 건드리지 않는다.
 - **결제가 넣지 않은 유료는 결제가 거두지 않는다.** RevenueCat이 그 계정의 권한을 전혀 모르고 `subscriptions` 행도 없으면 `paid_since`를 건드리지 않는다(운영자가 DB에서 직접 준 유료).
 - **샌드박스 결제**로 얻은 권한은 기본으로 유료로 보지 않는다(`BILLING_ALLOW_SANDBOX`, 개발·스테이징에서만 켠다).
-- **계측:** 유료가 아니던 계정이 유료가 되면 `subscription_started` 이벤트를 남긴다 — 직전의 요금제(`from`: `trial`/`free`), 결제한 곳(`store`), 그 계정의 첫 구독인지(`first`). 같은 구독의 갱신은 `paid_since`가 이미 차 있어 남지 않는다.
+- **계측:** 유료가 아니던 계정이 유료가 되면 `subscription_started` 이벤트를 남긴다 — 직전의 요금제(`from`: `trial`/`read_only` — 2026-12-10 전의 기록에는 `free`), 결제한 곳(`store`), 그 계정의 첫 구독인지(`first`). 같은 구독의 갱신은 `paid_since`가 이미 차 있어 남지 않는다.
 - **공개 설정 — `GET /billing/config`(인증 없음, `billingConfigSchema`):** 결제가 열려 있는지(`enabled`), 가격 표시 글자(`monthlyPriceLabel` — 가격은 설정값이다. 월 $5.99로 정했다 — billing §7), 웹 결제에 넣을 Paddle 환경·client-side token·price ID, 앱 내 결제에 넣을 RevenueCat 공개 SDK 키와 권한 식별자. 비밀값은 없다. 웹은 Paddle 결제 화면을 열 때 custom data에 `rebomi_user_id`(`PADDLE_APP_USER_ID_KEY`)로 계정 ID를 넣는다 — RevenueCat이 그것으로 구매를 계정에 잇는다.
 - **설정이 없으면 꺼진다.** `REVENUECAT_SECRET_API_KEY`가 없으면 api와 워커는 뜨고, 설정은 `enabled: false`, 동기화와 웹훅은 503 `BILLING_NOT_CONFIGURED`이고 주기 확인은 돌지 않는다. `REVENUECAT_WEBHOOK_AUTH`가 없으면 웹훅만 503이다 — 확인할 수 없는 요청으로 요금제를 바꾸지 않는다.
 - **외부 호출은 인터페이스 뒤에 있다.** `BillingProvider`(`getEntitlement(userId)`), RevenueCat 구현(`fetch`, SDK 없음, 10초 제한), 테스트용 가짜. 실제 구현은 `server.ts`와 워커의 `main.ts`만 만든다. **실제 RevenueCat·Paddle·스토어 계정으로는 확인하지 못했다** — 계정이 아직 없다. 계정에서 할 일은 [결제 설정 문서](workflow/billing-setup.md)에 있다.

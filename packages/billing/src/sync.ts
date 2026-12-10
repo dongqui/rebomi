@@ -53,7 +53,8 @@ export async function syncSubscription(
   const snapshot = await provider.getEntitlement(userId)
   const at = (deps.now ?? (() => new Date()))()
 
-  let started: { from: 'trial' | 'free'; store: SubscriptionStore; first: boolean } | null = null
+  let started: { from: 'trial' | 'read_only'; store: SubscriptionStore; first: boolean } | null =
+    null
 
   const result = await db.transaction<SyncSubscriptionResult>(async (tx) => {
     // 계정 행을 잠근다 — 같은 계정의 동기화 둘이 겹치면 하나씩 한다.
@@ -101,7 +102,7 @@ export async function syncSubscription(
       const before = planAt(user, at)
       await tx.drizzle.update(users).set({ paidSince: at }).where(eq(users.id, userId))
       started = {
-        from: before === 'trial' ? 'trial' : 'free',
+        from: before === 'trial' ? 'trial' : 'read_only',
         store: entitlement.store,
         first: !current,
       }

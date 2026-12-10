@@ -268,7 +268,7 @@ describe('요금제 비교', () => {
 
 describe('마이페이지의 구독 카드', () => {
   it('무료는 플랜 보기를 강조한다', () => {
-    expect(planSummary('free', freePlan, ko)).toEqual({
+    expect(planSummary('read_only', freePlan, ko)).toEqual({
       name: '무료',
       line: '무료 플랜을 쓰고 있어요.',
       usage: null,
@@ -350,7 +350,10 @@ describe('마이페이지의 구독 카드', () => {
 
   it('요금제 상태를 받으면 계정 정보보다 그것을 따른다', () => {
     // 마이페이지를 연 뒤에 결제했다 — 계정 정보는 아직 무료다.
-    expect(planSummary('free', paid(), ko)).toMatchObject({ name: '유료', button: '구독 관리' })
+    expect(planSummary('read_only', paid(), ko)).toMatchObject({
+      name: '유료',
+      button: '구독 관리',
+    })
   })
 })
 

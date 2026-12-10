@@ -75,7 +75,7 @@ async function newUser(
     .values({
       email: `imports-${randomUUID()}@example.com`,
       trialStartedAt: plan.trialStartedAt,
-      // 가져오기는 유료만 한다 — 따로 말하지 않으면 유료 사용자다.
+      // 따로 말하지 않으면 유료 사용자다. 가져오기는 체험과 유료가 한다.
       paidSince: plan.paidSince === undefined ? new Date('2026-01-01T00:00:00Z') : plan.paidSince,
     })
     .returning()
@@ -717,25 +717,26 @@ describe('가져온 폴더 목록과 폴더 필터 (LIB-6)', () => {
   })
 })
 
-describe('POST /imports — 유료 사용자만 (BILL-2)', () => {
+describe('POST /imports — 체험과 유료 사용자만 (BILL-2)', () => {
   const FILE = file(link('https://example.com/paid-only', 'a'))
   const blockedEvents = async (userId: string) =>
     (await db.drizzle.select().from(events).where(eq(events.userId, userId)))
       .filter((row) => row.type === 'import_blocked')
       .map((row) => row.properties)
 
-  it('체험 사용자의 요청은 403 PAID_PLAN_REQUIRED이고 아무것도 만들지 않는다', async () => {
+  it('체험 사용자는 개수 제한 없이 가져온다', async () => {
+    const app = newApp()
     const user = await newUser({ trialStartedAt: new Date(), paidSince: null })
 
-    const response = await upload(newApp(), user.token, FILE)
-
-    expect(response.statusCode).toBe(403)
-    expect(errorCode(response)).toBe('PAID_PLAN_REQUIRED')
-    expect(await db.drizzle.$count(contents, eq(contents.userId, user.id))).toBe(0)
-    expect(await db.drizzle.$count(imports, eq(imports.userId, user.id))).toBe(0)
+    for (const n of [1, 2]) {
+      const result = await uploadOk(app, user.token, file(link(`https://example.com/t${n}`, 't')))
+      expect(result.registered).toBe(1)
+    }
+    expect(await db.drizzle.$count(contents, eq(contents.userId, user.id))).toBe(2)
+    expect(await db.drizzle.$count(imports, eq(imports.userId, user.id))).toBe(2)
   })
 
-  it('체험이 끝난 무료 사용자의 요청도 거부된다', async () => {
+  it('체험이 끝난 읽기 전용 계정의 요청은 403 PAID_PLAN_REQUIRED이고 아무것도 만들지 않는다', async () => {
     const user = await newUser({
       trialStartedAt: new Date('2026-01-01T00:00:00Z'),
       paidSince: null,
@@ -746,10 +747,14 @@ describe('POST /imports — 유료 사용자만 (BILL-2)', () => {
     expect(response.statusCode).toBe(403)
     expect(errorCode(response)).toBe('PAID_PLAN_REQUIRED')
     expect(await db.drizzle.$count(contents, eq(contents.userId, user.id))).toBe(0)
+    expect(await db.drizzle.$count(imports, eq(imports.userId, user.id))).toBe(0)
   })
 
   it('거부는 파일보다 먼저다 — 형식이 틀린 파일이어도 PAID_PLAN_REQUIRED다', async () => {
-    const user = await newUser({ paidSince: null })
+    const user = await newUser({
+      trialStartedAt: new Date('2026-01-01T00:00:00Z'),
+      paidSince: null,
+    })
 
     const response = await upload(newApp(), user.token, '<html>북마크가 아님</html>')
 
@@ -767,7 +772,7 @@ describe('POST /imports — 유료 사용자만 (BILL-2)', () => {
     expect(await db.drizzle.$count(contents, eq(contents.userId, user.id))).toBe(3)
   })
 
-  it('무료가 된 뒤에도 이미 가져온 콘텐츠와 가져오기 기록은 남는다', async () => {
+  it('읽기 전용이 된 뒤에도 이미 가져온 콘텐츠와 가져오기 기록은 남는다', async () => {
     const app = newApp()
     const user = await newUser()
     const created = await uploadOk(app, user.token, FILE)
@@ -782,9 +787,9 @@ describe('POST /imports — 유료 사용자만 (BILL-2)', () => {
     expect((await getImport(app, user.token, created.id)).statusCode).toBe(200)
   })
 
-  it('무료·체험 사용자의 시도가 그때의 요금제와 함께 기록된다 (계측)', async () => {
+  it('읽기 전용 계정의 시도가 그때의 요금제와 함께 기록된다 (계측)', async () => {
     const trial = await newUser({ trialStartedAt: new Date(), paidSince: null })
-    const free = await newUser({
+    const readOnly = await newUser({
       trialStartedAt: new Date('2026-01-01T00:00:00Z'),
       paidSince: null,
     })
@@ -792,23 +797,25 @@ describe('POST /imports — 유료 사용자만 (BILL-2)', () => {
     const app = newApp()
 
     await upload(app, trial.token, FILE)
-    await upload(app, free.token, FILE)
+    await upload(app, readOnly.token, FILE)
     await upload(app, paid.token, FILE)
 
-    expect(await blockedEvents(trial.id)).toEqual([{ plan: 'trial' }])
-    expect(await blockedEvents(free.id)).toEqual([{ plan: 'free' }])
+    expect(await blockedEvents(trial.id)).toEqual([])
+    expect(await blockedEvents(readOnly.id)).toEqual([{ plan: 'read_only' }])
     expect(await blockedEvents(paid.id)).toEqual([])
   })
 
-  it('요금제는 주입한 시각으로 판정한다 — 체험 마지막 날에도 거부된다', async () => {
+  it('요금제는 주입한 시각으로 판정한다 — 체험 마지막 날에는 되고 끝난 뒤에는 거부된다', async () => {
     const user = await newUser({
       trialStartedAt: new Date('2026-06-01T00:00:00Z'),
       paidSince: null,
     })
-    const app = newApp(noJobs, () => new Date('2026-06-14T23:00:00Z'))
+    const lastDay = newApp(noJobs, () => new Date('2026-06-14T23:00:00Z'))
+    const nextDay = newApp(noJobs, () => new Date('2026-06-15T00:00:00Z'))
 
-    await upload(app, user.token, FILE)
+    expect((await upload(lastDay, user.token, FILE)).statusCode).toBe(201)
+    expect(errorCode(await upload(nextDay, user.token, FILE))).toBe('PAID_PLAN_REQUIRED')
 
-    expect(await blockedEvents(user.id)).toEqual([{ plan: 'trial' }])
+    expect(await blockedEvents(user.id)).toEqual([{ plan: 'read_only' }])
   })
 })

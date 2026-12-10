@@ -383,7 +383,7 @@ describe('GET /me/plan — 구독', () => {
     expect((await planOf(app, user.token)).subscription?.billingIssue).toBe(true)
   })
 
-  it('구독이 끝나면 무료가 되고, 끝난 구독의 모습은 남는다', async () => {
+  it('구독이 끝나면 읽기 전용이 되고, 끝난 구독의 모습은 남는다', async () => {
     const user = await newUser()
     const provider = createFakeBillingProvider()
     provider.set(user.id, monthly({ willRenew: false }), NOW)
@@ -394,7 +394,7 @@ describe('GET /me/plan — 구독', () => {
     const app = appWith(configured(provider), later)
     const status = planStatusSchema.parse((await sync(app, user.token)).json())
 
-    expect(status.plan).toBe('free')
+    expect(status.plan).toBe('read_only')
     expect(status.ai).toBeNull()
     expect(status.subscription).toMatchObject({ status: 'expired', willRenew: false })
   })
@@ -498,7 +498,7 @@ describe('POST /billing/webhooks/revenuecat — 구독의 변화', () => {
     expect(await startedEventsOf(user.id)).toHaveLength(1)
   })
 
-  it('해지 예약 → 만료: 끝나는 시각까지 유료이고, 만료 이벤트에서 무료가 된다', async () => {
+  it('해지 예약 → 만료: 끝나는 시각까지 유료이고, 만료 이벤트에서 읽기 전용이 된다', async () => {
     const user = await newUser()
     const provider = createFakeBillingProvider()
     provider.set(user.id, monthly(), NOW)
@@ -519,7 +519,7 @@ describe('POST /billing/webhooks/revenuecat — 구독의 변화', () => {
     const end = appWith(configured(provider), expiredAt)
     await webhook(end, lifecycleEvent('EXPIRATION', user.id, { expiration_reason: 'UNSUBSCRIBE' }))
     expect(await planOf(end, user.token)).toMatchObject({
-      plan: 'free',
+      plan: 'read_only',
       subscription: { status: 'expired' },
     })
     expect(await paidSinceOf(user.id)).toBeNull()

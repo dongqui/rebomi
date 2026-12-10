@@ -215,7 +215,7 @@ describe('회차를 푸시로 알리기', () => {
     expect(sender.batches).toEqual([])
   })
 
-  it('무료 사용자도 받는다', async () => {
+  it('읽기 전용 계정도 아직 받는다 — 끊는 것은 Issue #219다', async () => {
     // 체험이 끝난 지 오래다.
     const user = await newUser({ trialStartedAt: new Date(MONDAY_9AM.getTime() - 60 * DAY_MS) })
     const token = await newDevice(user.id)

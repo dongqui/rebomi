@@ -195,12 +195,12 @@ async function usageOf(userId: string): Promise<number> {
   return rows.reduce((sum, row) => sum + row.count, 0)
 }
 
-const summarizeWith = (summarizer: Summarizer, limits?: { trial: number; paid: number }) =>
+const summarizeWith = (summarizer: Summarizer, limits?: { paid: number }) =>
   createContentSummarizeHandler({ db, summarizer, limits, log })
 
 const embedWith = (embedder: Embedder) => createContentEmbedHandler({ db, embedder, log })
 
-/** 체험이 끝난 무료 사용자. */
+/** 체험이 끝나고 결제하지 않은 읽기 전용 계정. */
 const FREE_USER = { trialStartedAt: new Date(Date.now() - 30 * DAY_MS) }
 
 describe('요약의 사용자 간 재사용', () => {
@@ -343,7 +343,7 @@ describe('요약의 사용자 간 재사용', () => {
     expect(summarizer.calls).toHaveLength(2)
   })
 
-  it('무료 사용자는 재사용할 요약이 있어도 받지 않는다', async () => {
+  it('읽기 전용 계정은 재사용할 요약이 있어도 받지 않는다', async () => {
     const url = freshUrl()
     const summarizer = fakeSummarizer()
     const summarize = summarizeWith(summarizer)
@@ -365,8 +365,9 @@ describe('요약의 사용자 간 재사용', () => {
 
     const first = await saveContent({ url })
     await summarizeWith(summarizer)({ contentId: first.id }, FIRST)
-    const second = await saveContent({ url })
-    await summarizeWith(summarizer, { trial: 0, paid: 0 })({ contentId: second.id }, FIRST)
+    // 한도는 유료에만 있다 — 체험은 한도가 없다.
+    const second = await saveContent({ url, user: { paidSince: new Date() } })
+    await summarizeWith(summarizer, { paid: 0 })({ contentId: second.id }, FIRST)
 
     const row = await contentOf(second.id)
     expect(row.summaryStatus).toBe('limit_waiting')
@@ -543,7 +544,7 @@ describe('임베딩의 사용자 간 재사용', () => {
     expect(await sharedEmbeddingsOf(url)).toHaveLength(0)
   })
 
-  it('무료 사용자는 재사용할 벡터가 있어도 받지 않는다', async () => {
+  it('읽기 전용 계정은 재사용할 벡터가 있어도 받지 않는다', async () => {
     const url = freshUrl()
     const embedder = createFakeEmbedder()
     const embed = embedWith(embedder)

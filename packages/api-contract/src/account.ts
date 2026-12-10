@@ -5,8 +5,14 @@ import { toResponseJsonSchema } from './json-schema.js'
 /** 이름의 최대 길이 (mypage.md §5). 앞뒤 공백을 뗀 뒤의 길이다. */
 export const ACCOUNT_NAME_MAX_LENGTH = 50
 
-/** 요금제 이름: 무료 / 체험 / 유료 (mypage.md MY-5, billing.md §2). */
-export const planNameSchema = z.enum(['free', 'trial', 'paid'])
+/**
+ * 요금제 이름: 체험 / 유료 / 읽기 전용 (mypage.md MY-5, billing.md §2 BILL-1).
+ *
+ * `read_only` 는 체험이나 구독이 끝나고 결제하지 않은 계정이다 — 무료 요금제는 없다. 읽기 전용
+ * 계정은 보고, 키워드로 찾고, 지우고, 내보내고, 결제할 수 있지만 새로 저장하거나 가져오거나
+ * 메모·재노출 설정을 바꾸지 못한다. 그런 요청은 403 `PAID_PLAN_REQUIRED` 다.
+ */
+export const planNameSchema = z.enum(['read_only', 'trial', 'paid'])
 export type PlanName = z.infer<typeof planNameSchema>
 
 /**
@@ -101,9 +107,9 @@ export const dataExportJsonSchema = toResponseJsonSchema(dataExportSchema)
  * 내 요금제와 AI 처리 수 (`GET /me/plan`, billing.md §6).
  *
  * - `trial`: 체험 중일 때만 있다. `daysLeft` 는 올림한 남은 날(1~14)이다.
- * - `ai`: AI 처리(요약·임베딩) 수와 한도. 무료는 AI 처리를 하지 않으므로 null이다.
- *   체험은 기간 전체의 수이고 `resetsAt` 이 null이다. 유료는 이번 달(UTC)의 수이고
- *   `resetsAt` 은 한도가 돌아오는 다음 달 1일이다.
+ * - `ai`: AI 처리(요약·임베딩) 수와 한도. 읽기 전용 계정에는 AI 처리를 하지 않으므로 null이다.
+ *   체험은 기간 전체의 수이고 한도가 없어 `limit` 과 `resetsAt` 이 null이다. 유료는 이번
+ *   달(UTC)의 수이고 `limit` 은 월 한도, `resetsAt` 은 한도가 돌아오는 다음 달 1일이다.
  * - `subscription`: 구독을 결제한 적이 있으면 그 구독의 모습이다(끝난 구독도 남는다).
  *   결제한 적이 없으면 null이다. 이 필드가 없는 응답(이전 서버)은 null로 읽는다.
  *
@@ -121,7 +127,8 @@ export const planStatusSchema = z.object({
   ai: z
     .object({
       used: z.number().int().nonnegative(),
-      limit: z.number().int().positive(),
+      /** 한도. 한도가 없으면(체험) null이다. */
+      limit: z.number().int().positive().nullable(),
       resetsAt: z.iso.datetime().nullable(),
     })
     .nullable(),
