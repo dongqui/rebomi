@@ -23,21 +23,30 @@ const ARTICLE: Capture = {
 
 function setup(
   handler: (request: FakeRequest) => FakeResponse,
-  options: { capture?: () => Promise<Capture>; strict?: boolean } = {},
+  options: { capture?: () => Promise<Capture>; strict?: boolean; locale?: 'ko' | 'en' } = {},
 ) {
   const fake = fakeApi(handler)
   const openLogin = vi.fn()
+  const openApp = vi.fn()
   const capture = vi.fn(options.capture ?? (() => Promise.resolve(ARTICLE)))
   const popup = (
-    <Popup client={fake.client} tokens={fake.tokens} openLogin={openLogin} capture={capture} />
+    <Popup
+      client={fake.client}
+      tokens={fake.tokens}
+      openLogin={openLogin}
+      openApp={openApp}
+      capture={capture}
+      locale={options.locale ?? 'ko'}
+    />
   )
   render(options.strict ? <StrictMode>{popup}</StrictMode> : popup)
-  return { ...fake, openLogin, capture }
+  return { ...fake, openLogin, openApp, capture }
 }
 
 const refreshes = (requests: FakeRequest[]) =>
   requests.filter((request) => request.path === '/auth/refresh')
-const saves = (requests: FakeRequest[]) => requests.filter((request) => request.path === '/contents')
+const saves = (requests: FakeRequest[]) =>
+  requests.filter((request) => request.path === '/contents')
 
 /** 로그인돼 있고 저장이 `response` 로 끝나는 서버. */
 const signedIn =
@@ -49,7 +58,7 @@ describe('확장 팝업의 로그인 상태', () => {
   it('웹에 로그인돼 있으면 따로 로그인하지 않고 그 계정으로 인증된 요청을 보낸다', async () => {
     const { requests, openLogin } = setup(signedIn(saved('created')))
 
-    expect(await screen.findByText('저장했습니다')).toBeTruthy()
+    expect(await screen.findByText('저장했어요')).toBeTruthy()
 
     // 갱신 토큰은 웹의 쿠키뿐이다. 확장은 쿠키를 실어 보낼 뿐 본문에 토큰을 넣지 않는다.
     const [refresh] = refreshes(requests)
@@ -58,20 +67,20 @@ describe('확장 팝업의 로그인 상태', () => {
 
     expect(saves(requests)[0]?.authorization).toBe('Bearer access-1')
     expect(openLogin).not.toHaveBeenCalled()
-    expect(screen.queryByRole('button', { name: '로그인하기' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '로그인' })).toBeNull()
   })
 
   it('웹에 로그인돼 있지 않으면 저장하지 않고 로그인이 필요하다고 알리며, 버튼이 웹 로그인 페이지를 연다', async () => {
     const { requests, openLogin, capture } = setup(() => refreshRejected)
 
-    expect(await screen.findByText(/로그인이 필요합니다/)).toBeTruthy()
+    expect(await screen.findByText('로그인하면 저장할 수 있어요')).toBeTruthy()
     // 알리기만 한다. 누르기 전에는 탭을 열지 않는다.
     expect(openLogin).not.toHaveBeenCalled()
     // 로그인하지 않았으면 페이지를 읽지도 보내지도 않는다.
     expect(capture).not.toHaveBeenCalled()
     expect(saves(requests)).toHaveLength(0)
 
-    await userEvent.click(screen.getByRole('button', { name: '로그인하기' }))
+    await userEvent.click(screen.getByRole('button', { name: '로그인' }))
 
     expect(openLogin).toHaveBeenCalledTimes(1)
   })
@@ -79,9 +88,9 @@ describe('확장 팝업의 로그인 상태', () => {
   it('확인이 끝나기 전에는 로그인 여부도 저장 결과도 말하지 않는다', () => {
     setup(signedIn(saved('created')))
 
-    expect(screen.getByText('확인 중…')).toBeTruthy()
-    expect(screen.queryByText('저장했습니다')).toBeNull()
-    expect(screen.queryByText(/로그인이 필요합니다/)).toBeNull()
+    expect(screen.getByText('확인하는 중…')).toBeTruthy()
+    expect(screen.queryByText('저장했어요')).toBeNull()
+    expect(screen.queryByText('로그인하면 저장할 수 있어요')).toBeNull()
   })
 
   it('서버에 닿지 못하면 로그인이 필요하다고 하지 않고 오류를 보이며, 다시 시도하면 저장된다', async () => {
@@ -91,13 +100,13 @@ describe('확장 팝업의 로그인 상태', () => {
       return request.path === '/auth/refresh' ? refreshed() : saved('created')
     })
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/서버에 연결할 수 없습니다/)
-    expect(screen.queryByRole('button', { name: '로그인하기' })).toBeNull()
+    expect((await screen.findByRole('alert')).textContent).toMatch(/서버에 연결할 수 없어요/)
+    expect(screen.queryByRole('button', { name: '로그인' })).toBeNull()
 
     online = true
     await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
 
-    expect(await screen.findByText('저장했습니다')).toBeTruthy()
+    expect(await screen.findByText('저장했어요')).toBeTruthy()
   })
 
   it('액세스 토큰이 만료되면 알아서 갱신하고 요청을 다시 보낸다 — 다시 로그인하지 않는다', async () => {
@@ -107,7 +116,7 @@ describe('확장 팝업의 로그인 상태', () => {
       return request.authorization === 'Bearer access-1' ? accessExpired : saved('created')
     })
 
-    expect(await screen.findByText('저장했습니다')).toBeTruthy()
+    expect(await screen.findByText('저장했어요')).toBeTruthy()
 
     expect(refreshes(requests)).toHaveLength(2)
     expect(saves(requests).map((request) => request.authorization)).toEqual([
@@ -126,8 +135,8 @@ describe('확장 팝업의 로그인 상태', () => {
       return accessExpired
     })
 
-    expect(await screen.findByRole('button', { name: '로그인하기' })).toBeTruthy()
-    await waitFor(() => expect(screen.queryByText('저장했습니다')).toBeNull())
+    expect(await screen.findByRole('button', { name: '로그인' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('저장했어요')).toBeNull())
   })
 })
 
@@ -135,9 +144,9 @@ describe('확장 팝업의 저장', () => {
   it('열면 바로 지금 페이지를 본문과 함께 저장하고, 성공과 추출 수준을 보인다', async () => {
     const { requests, capture } = setup(signedIn(saved('created', { extractionLevel: 'full' })))
 
-    expect(await screen.findByText('저장했습니다')).toBeTruthy()
+    expect(await screen.findByText('저장했어요')).toBeTruthy()
     expect(screen.getByText('기사 제목')).toBeTruthy()
-    expect(screen.getByText('추출 수준: 본문')).toBeTruthy()
+    expect(screen.getByText('example.com · 본문까지 저장')).toBeTruthy()
 
     // 캡처 전에 안내로 막지 않는다 — 누를 것 없이 한 번에 끝난다.
     expect(capture).toHaveBeenCalledTimes(1)
@@ -157,18 +166,18 @@ describe('확장 팝업의 저장', () => {
   it('이미 저장한 페이지면 중복이라고 알린다', async () => {
     setup(signedIn(saved('duplicate', { extractionLevel: 'full' })))
 
-    expect(await screen.findByText('이미 저장한 페이지예요. 맨 위로 올렸어요.')).toBeTruthy()
-    expect(screen.queryByText('저장했습니다')).toBeNull()
-    expect(screen.getByText('추출 수준: 본문')).toBeTruthy()
+    expect(await screen.findByText('이미 저장한 페이지예요')).toBeTruthy()
+    expect(screen.queryByText('저장했어요')).toBeNull()
+    expect(screen.getByText('example.com · 본문까지 저장')).toBeTruthy()
   })
 
   it('휴지통에 있던 페이지면 되살렸다고 알린다', async () => {
     setup(signedIn(saved('restored', { extractionLevel: 'full' })))
 
-    expect(await screen.findByText('휴지통에 있던 페이지를 되살렸어요.')).toBeTruthy()
-    expect(screen.queryByText('저장했습니다')).toBeNull()
+    expect(await screen.findByText('휴지통에서 되살렸어요')).toBeTruthy()
+    expect(screen.queryByText('저장했어요')).toBeNull()
     expect(screen.queryByText(/이미 저장한/)).toBeNull()
-    expect(screen.getByText('추출 수준: 본문')).toBeTruthy()
+    expect(screen.getByText('example.com · 본문까지 저장')).toBeTruthy()
   })
 
   it('본문을 뽑지 못한 페이지도 저장되고 추출 수준이 낮게 표시된다', async () => {
@@ -182,8 +191,8 @@ describe('확장 팝업의 저장', () => {
         }),
     })
 
-    expect(await screen.findByText('저장했습니다')).toBeTruthy()
-    expect(screen.getByText('추출 수준: 메타데이터만')).toBeTruthy()
+    expect(await screen.findByText('저장했어요')).toBeTruthy()
+    expect(screen.getByText('example.com · 주소와 제목만 저장')).toBeTruthy()
     expect(saves(requests)[0]?.body).toEqual({
       url: 'https://example.com/app',
       source: 'extension',
@@ -196,9 +205,9 @@ describe('확장 팝업의 저장', () => {
       capture: () => Promise.resolve({ kind: 'unsupported' }),
     })
 
-    expect(await screen.findByText(/이 탭은 저장할 수 없습니다/)).toBeTruthy()
+    expect(await screen.findByText('저장할 수 없는 페이지예요')).toBeTruthy()
     expect(saves(requests)).toHaveLength(0)
-    expect(screen.queryByText('저장했습니다')).toBeNull()
+    expect(screen.queryByText('저장했어요')).toBeNull()
   })
 
   it('API에 닿지 못하면 실패를 보이고 성공으로 보이지 않으며, 다시 시도하면 저장된다', async () => {
@@ -209,13 +218,13 @@ describe('확장 팝업의 저장', () => {
     })
     online = false
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/저장되지 않았습니다/)
-    expect(screen.queryByText('저장했습니다')).toBeNull()
+    expect((await screen.findByRole('alert')).textContent).toMatch(/저장하지 못했어요/)
+    expect(screen.queryByText('저장했어요')).toBeNull()
 
     online = true
     await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
 
-    expect(await screen.findByText('저장했습니다')).toBeTruthy()
+    expect(await screen.findByText('저장했어요')).toBeTruthy()
     expect(capture).toHaveBeenCalledTimes(2)
   })
 
@@ -225,14 +234,130 @@ describe('확장 팝업의 저장', () => {
     )
 
     expect((await screen.findByRole('alert')).textContent).toMatch(/VALIDATION_FAILED/)
-    expect(screen.queryByText('저장했습니다')).toBeNull()
+    expect(screen.queryByText('저장했어요')).toBeNull()
   })
 
   it('화면이 두 번 그려져도(StrictMode) 한 번만 저장한다', async () => {
     const { requests, capture } = setup(signedIn(saved('created')), { strict: true })
 
-    expect(await screen.findByText('저장했습니다')).toBeTruthy()
+    expect(await screen.findByText('저장했어요')).toBeTruthy()
     expect(capture).toHaveBeenCalledTimes(1)
     expect(saves(requests)).toHaveLength(1)
+  })
+})
+
+const trashes = (requests: FakeRequest[]) =>
+  requests.filter((request) => request.path.endsWith('/trash'))
+
+/** 저장과 삭제(휴지통)를 받는 서버. 삭제한 뒤에 다시 저장하면 되살렸다고 답한다. */
+function savingServer(options: { trash?: () => FakeResponse } = {}) {
+  let trashed = false
+  return (request: FakeRequest): FakeResponse => {
+    if (request.path === '/auth/refresh') return refreshed()
+    if (request.path.endsWith('/trash')) {
+      if (options.trash) return options.trash()
+      trashed = true
+      const response = saved('created')
+      return response === 'offline'
+        ? response
+        : { status: 200, body: (response.body as { content: unknown }).content }
+    }
+    const response = saved(trashed ? 'restored' : 'created')
+    trashed = false
+    return response
+  }
+}
+
+describe('확장 팝업의 모양과 되돌리기 (Issue #202)', () => {
+  it('저장하는 동안 무엇을 저장하는지 보이고, 끝나면 사이트와 추출 수준을 함께 보인다', async () => {
+    let finish: (capture: Capture) => void = () => {}
+    setup(savingServer(), {
+      capture: () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    })
+
+    expect(await screen.findByText('저장하는 중…')).toBeTruthy()
+    expect(screen.queryByText('기사 제목')).toBeNull()
+
+    finish(ARTICLE)
+
+    expect(await screen.findByText('저장했어요')).toBeTruthy()
+    expect(screen.getByText('기사 제목')).toBeTruthy()
+    expect(screen.getByText('example.com · 본문까지 저장')).toBeTruthy()
+  })
+
+  it('"실행 취소"를 누르면 그 콘텐츠를 휴지통으로 보내고, "다시 저장"을 누르면 돌아온다', async () => {
+    const { requests } = setup(savingServer())
+
+    await userEvent.click(await screen.findByRole('button', { name: '실행 취소' }))
+
+    expect(await screen.findByText('삭제했어요')).toBeTruthy()
+    expect(trashes(requests)).toHaveLength(1)
+    expect(trashes(requests)[0]).toMatchObject({
+      method: 'POST',
+      path: '/contents/0b0e7c7e-7b1f-4d0a-9d55-0d6f2f1f6a11/trash',
+    })
+    expect(screen.queryByText('기사 제목')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: '다시 저장' }))
+
+    expect(await screen.findByText('휴지통에서 되살렸어요')).toBeTruthy()
+    expect(saves(requests)).toHaveLength(2)
+  })
+
+  it('이미 저장한 페이지에서는 되돌리기가 "삭제"다', async () => {
+    setup(signedIn(saved('duplicate')))
+
+    expect(await screen.findByRole('button', { name: '삭제' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '실행 취소' })).toBeNull()
+  })
+
+  it('삭제하지 못하면 알리고, 다시 시도할 수 있다', async () => {
+    let online = false
+    const { requests } = setup(
+      savingServer({
+        trash: () => {
+          if (!online) return 'offline'
+          const response = saved('created')
+          return response === 'offline'
+            ? response
+            : { status: 200, body: (response.body as { content: unknown }).content }
+        },
+      }),
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: '실행 취소' }))
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/삭제하지 못했어요/)
+    expect(screen.queryByText('삭제했어요')).toBeNull()
+
+    online = true
+    await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+
+    expect(await screen.findByText('삭제했어요')).toBeTruthy()
+    expect(trashes(requests)).toHaveLength(2)
+  })
+
+  it('"Rebomi 열기"가 웹 앱을 연다. 로그인하지 않았으면 그 줄이 없다', async () => {
+    const signed = setup(savingServer())
+    await userEvent.click(await screen.findByRole('button', { name: 'Rebomi 열기' }))
+    expect(signed.openApp).toHaveBeenCalledTimes(1)
+  })
+
+  it('로그인하지 않았으면 "Rebomi 열기"가 없다', async () => {
+    setup(() => refreshRejected)
+
+    expect(await screen.findByRole('button', { name: '로그인' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Rebomi 열기' })).toBeNull()
+  })
+
+  it('브라우저가 한국어가 아니면 영어로 보인다', async () => {
+    setup(savingServer(), { locale: 'en' })
+
+    expect(await screen.findByText('Saved')).toBeTruthy()
+    expect(screen.getByText('example.com · Page text saved')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
   })
 })

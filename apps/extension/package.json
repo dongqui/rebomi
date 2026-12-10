@@ -6,6 +6,7 @@
   "scripts": {
     "build": "vite build",
     "build:store": "node scripts/build-store.mjs",
+    "store:shots": "node scripts/store-shots.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "dev": "vite",

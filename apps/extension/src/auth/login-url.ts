@@ -2,3 +2,8 @@
 export function loginUrl(webBaseUrl: string): string {
   return `${webBaseUrl.replace(/\/+$/, '')}/login`
 }
+
+/** 웹 앱(홈)의 주소. 팝업의 "Rebomi 열기"가 연다. */
+export function appUrl(webBaseUrl: string): string {
+  return `${webBaseUrl.replace(/\/+$/, '')}/app`
+}
