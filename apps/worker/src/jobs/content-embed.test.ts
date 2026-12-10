@@ -82,6 +82,7 @@ async function start(embedder: Embedder, options: StartOptions = {}): Promise<Wo
     connectionString: connectionString!,
     queue: `noop-test-${randomUUID()}`,
     schedule: false,
+    pollingIntervalSeconds: 0.5,
     log,
     contentProcess: {
       queue: `content-process-test-${randomUUID()}`,

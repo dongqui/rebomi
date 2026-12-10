@@ -119,6 +119,11 @@ export type StartWorkerOptions = {
   /** 1분 주기 스케줄 등록 여부. 기본 true. */
   schedule?: boolean
   /**
+   * 큐에 새 잡이 있는지 보는 간격(초). 기본 1. 테스트가 줄여 쓴다 — 테스트마다 잡을 넣고
+   * 집어 가기를 기다리므로 이 간격이 곧 테스트 시간이다. pg-boss의 하한은 0.5다.
+   */
+  pollingIntervalSeconds?: number
+  /**
    * 콘텐츠 처리 큐의 컨슈머. 넘기지 않으면 그 큐를 소비하지 않는다 — DB 없이 큐
    * 경로만 보는 테스트를 위한 것이고, 운영(`main.ts`)은 항상 넘긴다.
    */
@@ -273,6 +278,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
   const log: JobLogger = options.log ?? ((message, context) => console.log(message, context ?? ''))
   const handle = options.handler ?? createNoopHandler(log)
 
+  const pollingIntervalSeconds = options.pollingIntervalSeconds ?? 1
   const boss = new PgBoss(options.connectionString)
 
   // 반드시 붙인다. error 이벤트에 리스너가 없으면 Node가 프로세스를 죽인다.
@@ -286,7 +292,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
   // 핸들러가 던지면 pg-boss가 그 잡만 실패 처리하고 워커는 계속 돈다.
   // 다만 pg-boss의 error 이벤트는 내부 오류만 받으므로, 잡 실패는 여기서 직접
   // 적는다 — 적지 않으면 1분마다 도는 스케줄러가 조용히 전부 실패해도 보이지 않는다.
-  await boss.work<NoopPayload>(queue, { pollingIntervalSeconds: 1, batchSize: 1 }, async (jobs) => {
+  await boss.work<NoopPayload>(queue, { pollingIntervalSeconds, batchSize: 1 }, async (jobs) => {
     for (const job of jobs) {
       try {
         await handle(job.data)
@@ -305,7 +311,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     await boss.work(
       contentProcessQueue,
       // 재시도 횟수를 알아야 마지막 시도에서 실패를 기록할 수 있다.
-      { pollingIntervalSeconds: 1, batchSize: 1, includeMetadata: true },
+      { pollingIntervalSeconds, batchSize: 1, includeMetadata: true },
       async (jobs: JobWithMetadata<ContentProcessPayload>[]) => {
         for (const job of jobs) {
           try {
@@ -337,7 +343,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     if (handleSummary) {
       await boss.work(
         contentSummarizeQueue,
-        { pollingIntervalSeconds: 1, batchSize: 1, includeMetadata: true },
+        { pollingIntervalSeconds, batchSize: 1, includeMetadata: true },
         async (jobs: JobWithMetadata<ContentSummarizePayload>[]) => {
           for (const job of jobs) {
             try {
@@ -370,7 +376,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     if (handleEmbed) {
       await boss.work(
         contentEmbedQueue,
-        { pollingIntervalSeconds: 1, batchSize: 1, includeMetadata: true },
+        { pollingIntervalSeconds, batchSize: 1, includeMetadata: true },
         async (jobs: JobWithMetadata<ContentEmbedPayload>[]) => {
           for (const job of jobs) {
             try {
@@ -398,7 +404,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     const handleBacklog = options.aiBacklog.handler
 
     await boss.createQueue(aiBacklogQueue)
-    await boss.work(aiBacklogQueue, { pollingIntervalSeconds: 1, batchSize: 1 }, async (jobs) => {
+    await boss.work(aiBacklogQueue, { pollingIntervalSeconds, batchSize: 1 }, async (jobs) => {
       // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다.
       if (jobs.length === 0) return
       try {
@@ -426,7 +432,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     await boss.createQueue(resurfacingRoundsQueue)
     await boss.work(
       resurfacingRoundsQueue,
-      { pollingIntervalSeconds: 1, batchSize: 1 },
+      { pollingIntervalSeconds, batchSize: 1 },
       async (jobs) => {
         // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다.
         if (jobs.length === 0) return
@@ -452,7 +458,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     const handleLinkCheck = options.linkCheck.handler
 
     await boss.createQueue(linkCheckQueue)
-    await boss.work(linkCheckQueue, { pollingIntervalSeconds: 1, batchSize: 1 }, async (jobs) => {
+    await boss.work(linkCheckQueue, { pollingIntervalSeconds, batchSize: 1 }, async (jobs) => {
       // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다.
       if (jobs.length === 0) return
       try {
@@ -480,7 +486,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     await boss.createQueue(inquiryRetentionQueue)
     await boss.work(
       inquiryRetentionQueue,
-      { pollingIntervalSeconds: 1, batchSize: 1 },
+      { pollingIntervalSeconds, batchSize: 1 },
       async (jobs) => {
         // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다.
         if (jobs.length === 0) return
@@ -510,7 +516,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     await boss.createQueue(billingReconcileQueue)
     await boss.work(
       billingReconcileQueue,
-      { pollingIntervalSeconds: 1, batchSize: 1 },
+      { pollingIntervalSeconds, batchSize: 1 },
       async (jobs) => {
         // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다.
         if (jobs.length === 0) return

@@ -91,6 +91,7 @@ async function start(): Promise<Worker> {
     connectionString: connectionString!,
     queue: `noop-test-${randomUUID()}`,
     schedule: false,
+    pollingIntervalSeconds: 0.5,
     log,
     contentProcess: {
       queue: `content-process-test-${randomUUID()}`,

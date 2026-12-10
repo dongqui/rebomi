@@ -144,6 +144,7 @@ async function start(summarizer: Summarizer, options: StartOptions = {}): Promis
     connectionString: connectionString!,
     queue: `noop-test-${randomUUID()}`,
     schedule: false,
+    pollingIntervalSeconds: 0.5,
     log,
     contentProcess: {
       queue: `content-process-test-${randomUUID()}`,
