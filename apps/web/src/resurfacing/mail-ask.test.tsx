@@ -10,7 +10,14 @@ import { LibraryProvider } from '@/library/library-provider'
 import { SearchProvider } from '@/search/search-provider'
 import { AppShell } from '@/shell/app-shell'
 import { LocaleProvider } from '@/shell/locale-context'
-import { errorBody, fakeApi, refreshed, type FakeRequest, type FakeResponse } from '@/test/fake-api'
+import {
+  errorBody,
+  fakeApi,
+  holdRequests,
+  refreshed,
+  type FakeRequest,
+  type FakeResponse,
+} from '@/test/fake-api'
 import { ToastProvider } from '@/ui/toast'
 import { ResurfacingProvider } from './resurfacing-provider'
 import { MAIL_ASK_STORAGE_KEY } from './use-mail-ask'
@@ -162,6 +169,32 @@ describe('홈의 메일 수신 권유 (RES-8)', () => {
     expect(box.getByRole('button', { name: '괜찮아요' })).toBeDefined()
     // 카드는 그대로 볼 수 있다.
     expect(await cardShown()).toBeDefined()
+  })
+
+  it('권할지 정해지기 전에는 카드를 보이지 않는다 — 권유가 나중에 끼어 카드를 밀지 않는다', async () => {
+    const { open } = server()
+    const release = holdRequests((path) => path === '/resurfacing/settings')
+    await open()
+
+    expect(await home()).toBeDefined()
+    expect(await screen.findByTestId('resurfacing-skeleton-deck')).toBeDefined()
+    expect(screen.queryByRole('heading', { name: '쉬는 법', level: 2 })).toBeNull()
+    noAsk()
+
+    release()
+
+    expect(await ask()).toBeDefined()
+    expect(await cardShown()).toBeDefined()
+  })
+
+  it('이 브라우저에서 이미 답했으면 설정을 기다리지 않고 카드를 보인다', async () => {
+    window.localStorage.setItem(MAIL_ASK_STORAGE_KEY, 'done')
+    const { open, requests } = server()
+    holdRequests((path) => path === '/resurfacing/settings')
+    await open()
+
+    expect(await cardShown()).toBeDefined()
+    expect(settingsCalls(requests, 'GET')).toHaveLength(0)
   })
 
   it('받겠다고 하면 이메일 수신이 켜지고, 다시 들어와도 묻지 않는다', async () => {

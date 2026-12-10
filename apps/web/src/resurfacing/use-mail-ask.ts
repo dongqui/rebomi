@@ -30,6 +30,11 @@ function remember() {
 export type MailAsk = {
   /** 권유를 보일 때다. */
   visible: boolean
+  /**
+   * 회차를 두고 권할지 말지가 정해졌다. 정해지기 전에는 홈이 카드를 보이지 않는다 — 카드를 먼저
+   * 보이고 권유를 나중에 그 위에 끼우면 카드와 그 아래가 밀린다.
+   */
+  settled: boolean
   /** 받겠다는 답을 서버에 보내는 중. */
   busy: boolean
   /** 메일로도 받는다 — 이메일 수신을 켠다. */
@@ -57,6 +62,7 @@ export function useMailAsk(client: MailAskClient): MailAsk {
   const copy = useCopy()
   const toast = useToast()
   const [visible, setVisible] = useState(false)
+  const [settled, setSettled] = useState(false)
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
   // 늦게 온 답이 새 답을 덮지 않게 한다.
@@ -67,6 +73,8 @@ export function useMailAsk(client: MailAskClient): MailAsk {
       const turn = ++latest.current
       if (!hasRound || answered()) {
         setVisible(false)
+        // 회차가 없을 때는 정할 것이 없다. 회차가 온 뒤에 정한다.
+        if (hasRound) setSettled(true)
         return
       }
 
@@ -76,8 +84,12 @@ export function useMailAsk(client: MailAskClient): MailAsk {
           // 이미 받고 있다. 권할 것이 없다.
           if (settings.emailEnabled) remember()
           setVisible(!settings.emailEnabled && settings.frequency !== 'off')
+          setSettled(true)
         },
-        () => {},
+        // 설정을 받지 못했다. 권하지 않고 카드를 보인다.
+        () => {
+          if (turn === latest.current) setSettled(true)
+        },
       )
     },
     [client],
@@ -111,7 +123,7 @@ export function useMailAsk(client: MailAskClient): MailAsk {
   }, [])
 
   return useMemo(
-    () => ({ visible, busy, accept, dismiss, check }),
-    [visible, busy, accept, dismiss, check],
+    () => ({ visible, settled, busy, accept, dismiss, check }),
+    [visible, settled, busy, accept, dismiss, check],
   )
 }

@@ -225,7 +225,7 @@ describe('홈의 재노출 카드 (RES-4)', () => {
     )
 
     expect(await screen.findByRole('heading', { name: 'Today’s finds' })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'See it again later' })).toBeDefined()
+    expect(await screen.findByRole('button', { name: 'See it again later' })).toBeDefined()
   })
 })
 
