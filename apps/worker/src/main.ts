@@ -83,6 +83,9 @@ const billingProvider = env.REVENUECAT_SECRET_API_KEY
       allowSandbox: env.BILLING_ALLOW_SANDBOX,
     })
   : null
+if (env.ENFORCE_READ_ONLY) {
+  log('worker: ENFORCE_READ_ONLY가 켜져 있어 읽기 전용 계정에는 재노출을 하지 않는다.')
+}
 if (!billingProvider) {
   log('worker: REVENUECAT_SECRET_API_KEY가 없어 끝난 구독을 다시 확인하지 않는다.')
 }
@@ -185,6 +188,8 @@ const worker = await startWorker({
       db,
       fetchPage: fetchPublicPage,
       log,
+      // 켜져 있으면 읽기 전용 계정에는 회차·푸시·메일이 없다. api와 같은 설정이다.
+      enforceReadOnly: env.ENFORCE_READ_ONLY,
       // 푸시는 설정 없이도 보낸다 — 등록된 기기가 없으면 Expo를 부르지 않는다.
       push: { sender: createExpoPushSender({ accessToken: env.EXPO_ACCESS_TOKEN }) },
       ...(resurfacingEmail ? { email: resurfacingEmail } : {}),

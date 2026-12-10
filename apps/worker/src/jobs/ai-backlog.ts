@@ -142,7 +142,9 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
       )
       .returning({ id: contents.id })
 
-    for (const row of reopened) await enqueueEmbedding(row.id)
+    // 고른 순서(최근에 저장한 것부터)대로 큐에 넣는다 — `returning` 의 순서는 정해져 있지 않다.
+    const opened = new Set(reopened.map((row) => row.id))
+    for (const row of picked) if (opened.has(row.id)) await enqueueEmbedding(row.id)
     return reopened.length
   }
 
@@ -209,7 +211,9 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
       )
       .returning({ id: contents.id })
 
-    for (const row of reopened) await enqueueSummary(row.id)
+    // 고른 순서(최근에 저장한 것부터)대로 큐에 넣는다 — `returning` 의 순서는 정해져 있지 않다.
+    const opened = new Set(reopened.map((row) => row.id))
+    for (const row of picked) if (opened.has(row.id)) await enqueueSummary(row.id)
     return reopened.length
   }
 

@@ -215,7 +215,7 @@ describe('회차를 푸시로 알리기', () => {
     expect(sender.batches).toEqual([])
   })
 
-  it('읽기 전용 계정도 아직 받는다 — 끊는 것은 Issue #219다', async () => {
+  it('읽기 전용 계정도 집행이 꺼져 있으면(기본) 받는다 — 끊는 것은 `ENFORCE_READ_ONLY` 다', async () => {
     // 체험이 끝난 지 오래다.
     const user = await newUser({ trialStartedAt: new Date(MONDAY_9AM.getTime() - 60 * DAY_MS) })
     const token = await newDevice(user.id)

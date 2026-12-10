@@ -1,11 +1,12 @@
 import {
   RESURFACING_MIN_AGE_DAYS,
   nextLinkWatch,
+  planAt,
   resurfacingRoundDateFor,
   selectResurfacingRound,
   type ResurfacingCandidate,
 } from '@rebomi/core'
-import { and, asc, eq, inArray, isNull, lt, ne, schema, sql, type Db } from '@rebomi/db'
+import { and, asc, eq, gt, inArray, isNull, lt, ne, schema, sql, type Db } from '@rebomi/db'
 import { signUnsubscribeToken, unsubscribeUrl, type MailSender } from '@rebomi/mail'
 import type { FetchedPage } from '../fetch-page.js'
 import { probeLink } from '../link-probe.js'
@@ -36,6 +37,9 @@ const LINK_RECHECK_PASSES = 3
  * 끝없이 두드리지 않는다.
  */
 export const RESURFACING_EMAIL_MAX_ATTEMPTS = 3
+
+/** 읽기 전용 계정의 남은 발송을 닫을 때 한 문장에 싣는 사용자 수. */
+const CLOSE_CHUNK = 1000
 
 /** 메일 사이의 기본 간격. Resend의 기본 한도(초당 2건) 아래로 보낸다. */
 const DEFAULT_EMAIL_INTERVAL_MS = 600
@@ -74,6 +78,12 @@ export type ResurfacingRoundsDeps = {
    * 확인하지 않는다 — 선정만 보는 테스트를 위한 것이고, 운영(`main.ts`)은 항상 넘긴다.
    */
   fetchPage?: (url: string) => Promise<FetchedPage>
+  /**
+   * 읽기 전용 계정에 재노출을 하지 않을지 (billing.md BILL-7, 서버 설정 `ENFORCE_READ_ONLY`).
+   * api와 같은 값이다. 없거나 false면 요금제를 보지 않는다 — 운영에서 결제가 열리기 전에는
+   * 체험이 끝난 계정도 지금처럼 재노출을 받는다.
+   */
+  enforceReadOnly?: boolean
   /** 지금 시각. 테스트가 갈아끼운다. */
   now?: () => Date
   log: (message: string, context?: unknown) => void
@@ -116,6 +126,11 @@ export type ResurfacingRoundsHandler = () => Promise<ResurfacingRoundsResult>
  * - 같은 때에, 푸시를 받겠다고 한 기기에 그 회차를 푸시로 알린다 (RES-7). 푸시가 실패해도
  *   회차와 메일은 그대로다. 한 회차의 푸시는 한 기기에 한 번만 간다 —
  *   `sendResurfacingRoundPushes`.
+ * - **`enforceReadOnly` 가 켜져 있으면 읽기 전용 계정에는 아무것도 하지 않는다** (billing.md
+ *   BILL-7, Issue #219). 요금제는 실행할 때마다 저장된 사실과 지금 시각으로 정한다(`planAt`).
+ *   회차를 만들지 않고, 읽기 전용이 되기 전에 만든 오늘의 회차에 보낼 것이 남아 있으면 보내지
+ *   않고 닫는다 — `closeReadOnlySends`. 유료가 되면 다음 회차부터 다시 만들어진다. 이미 만든
+ *   회차와 홈 피드는 건드리지 않는다.
  */
 export function createResurfacingRoundsHandler(
   deps: ResurfacingRoundsDeps,
@@ -429,6 +444,46 @@ export function createResurfacingRoundsHandler(
     return 'sent'
   }
 
+  /**
+   * 읽기 전용 계정의 회차에 남은 발송을 닫는다. 메일은 `pending` 을 `none` 으로, 푸시는
+   * `pending` 을 `skipped` 로 바꾼다 — 알릴 것이 없는 회차를 닫을 때와 같은 값이다.
+   *
+   * 닫아 두지 않으면 그날 안에 결제한 계정에 읽기 전용이던 때의 회차가 뒤늦게 간다. 닫은 것은
+   * 다시 열지 않는다 — 유료가 된 계정은 다음 회차부터 받는다. 보내는 중(`sending`)인 것과 이미
+   * 끝난 것은 건드리지 않는다. 다시 보내는 것은 회차의 날 안에서뿐이므로 이틀 안의 회차만 본다.
+   */
+  async function closeReadOnlySends(userIds: readonly string[], at: Date): Promise<void> {
+    const recent = gt(resurfacingRounds.createdAt, new Date(at.getTime() - 2 * DAY_MS))
+    for (let start = 0; start < userIds.length; start += CLOSE_CHUNK) {
+      const chunk = userIds.slice(start, start + CLOSE_CHUNK)
+      await db.drizzle
+        .update(resurfacingRounds)
+        .set({ emailStatus: 'none' })
+        .where(
+          and(
+            inArray(resurfacingRounds.userId, chunk),
+            eq(resurfacingRounds.emailStatus, 'pending'),
+            recent,
+          ),
+        )
+      await db.drizzle
+        .update(resurfacingRoundPushes)
+        .set({ status: 'skipped' })
+        .where(
+          and(
+            eq(resurfacingRoundPushes.status, 'pending'),
+            inArray(
+              resurfacingRoundPushes.roundId,
+              db.drizzle
+                .select({ id: resurfacingRounds.id })
+                .from(resurfacingRounds)
+                .where(and(inArray(resurfacingRounds.userId, chunk), recent)),
+            ),
+          ),
+        )
+    }
+  }
+
   return async () => {
     const at = now()
 
@@ -438,6 +493,8 @@ export function createResurfacingRoundsHandler(
         timezone: users.timezone,
         frequency: users.resurfacingFrequency,
         emailEnabled: users.resurfacingEmailEnabled,
+        trialStartedAt: users.trialStartedAt,
+        paidSince: users.paidSince,
       })
       .from(users)
       .where(
@@ -452,9 +509,15 @@ export function createResurfacingRoundsHandler(
     const toMail: { userId: string; roundDate: string }[] = []
     /** 오늘이 회차의 날인 사용자와 그 날짜. 푸시를 보낼 회차를 찾는 데 쓴다. */
     const today = new Map<string, string>()
+    /** 오늘이 회차의 날인 읽기 전용 계정. 회차도 푸시도 메일도 없다. */
+    const readOnly: string[] = []
     for (const user of enabled) {
       const roundDate = resurfacingRoundDateFor(user.frequency, user.timezone, at)
       if (roundDate === null) continue
+      if (deps.enforceReadOnly && planAt(user, at) === 'read_only') {
+        readOnly.push(user.id)
+        continue
+      }
       today.set(user.id, roundDate)
 
       const mail = email !== undefined && user.emailEnabled
@@ -473,6 +536,19 @@ export function createResurfacingRoundsHandler(
     }
 
     if (created > 0) log('worker: resurfacing-rounds created', { created })
+
+    // 읽기 전용이 되기 전에 만든 회차의 남은 푸시·메일을 닫는다. 실패해도 이번 실행에서는
+    // 어차피 보내지 않는다(위에서 뺐다) — 다음 실행이 다시 닫는다.
+    if (readOnly.length > 0) {
+      try {
+        await closeReadOnlySends(readOnly, at)
+      } catch (error) {
+        log('worker: resurfacing-rounds failed to close read-only sends', {
+          error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        })
+      }
+      log('worker: resurfacing-rounds skipped read-only accounts', { count: readOnly.length })
+    }
 
     // 푸시를 메일보다 먼저 보낸다 — 메일은 한 통씩 간격을 두고 가서 오래 걸린다. 푸시의
     // 실패는 여기서 삼킨다. 회차는 그대로고 메일도 간다.

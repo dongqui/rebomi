@@ -513,6 +513,43 @@ describe('어디로 나가는가', () => {
     expect(await itemsOf(saved.id)).toHaveLength(0)
   })
 
+  for (const batch of [true, false]) {
+    it(`읽기 전용 계정의 콘텐츠에는 요약·임베딩 호출이 나가지 않는다 — 직접 저장도 가져온 것도 (배치 ${batch ? '켜짐' : '꺼짐'})`, async () => {
+      const w = world({ batch })
+      const imported = await w.save({ user: READ_ONLY })
+      const userId = imported.userId
+      const direct = await w.save({ userId, source: 'web', origin: 'client' })
+      // 배치에서 넘어온 것처럼 바로 처리하라는 표시가 붙어도 같다.
+      const pushed = await w.save({ userId })
+
+      for (const saved of [imported, direct]) {
+        await w.summarize(saved.id)
+        await w.embed(saved.id)
+      }
+      await w.summarize(pushed.id, true)
+      await w.embed(pushed.id, true)
+      // 대기열에 든 것이 없으니 배치로도 나가지 않는다.
+      await w.setNow(new Date(Date.now() + HOUR_MS))
+      await w.tick()
+
+      expect(w.summarizer.calls).toHaveLength(0)
+      expect(w.summarizer.videoCalls).toHaveLength(0)
+      expect(w.embedder.calls).toHaveLength(0)
+      expect(w.client.batches).toHaveLength(0)
+      for (const saved of [imported, direct, pushed]) {
+        expect(await contentOf(saved.id)).toMatchObject({
+          summaryStatus: 'plan_required',
+          summary: null,
+          embeddingStatus: 'waiting',
+        })
+        expect(await itemsOf(saved.id)).toHaveLength(0)
+        expect(await callsOf(saved.id)).toEqual([])
+        expect(await chunksOf(saved.id)).toEqual([])
+      }
+      expect(await usageOf(userId)).toBe(0)
+    })
+  }
+
   it('덜 모였고 오래 기다리지도 않았으면 보내지 않는다. 30분이 지나면 보낸다', async () => {
     const start = new Date('2026-12-10T00:00:00Z')
     const w = world({ now: () => start, config: { minItems: 50 } })
@@ -1355,6 +1392,42 @@ describe('한도 — 가져온 콘텐츠는 세지 않는다', () => {
 
     expect((await contentOf(saved.id)).summaryStatus).toBe('done')
   })
+
+  it('체험 중에 대기열에 넣고 아직 보내지 않은 것도 체험이 끝난 뒤에 보내고 반영한다 — 요약도 임베딩도', async () => {
+    const start = new Date()
+    const w = world({ now: () => start })
+    const saved = await w.save({ origin: 'client' })
+    await w.summarize(saved.id)
+    await w.embed(saved.id)
+    expect(await itemsOf(saved.id)).toHaveLength(2)
+    expect(w.client.batches).toHaveLength(0)
+
+    // 체험(14일)이 끝났다. 이제 읽기 전용이지만 대기열의 것은 요금제를 다시 보지 않는다.
+    w.setNow(new Date(start.getTime() + 15 * DAY_MS))
+    const submitted = await w.tick()
+    expect(submitted.submitted).toBe(2)
+    expect(w.client.batches).toHaveLength(2)
+
+    for (const batch of w.client.batches) {
+      w.client.finish(
+        batch.name,
+        batch.kind === 'generate' ? summaryResults(batch) : embedResults(batch),
+      )
+    }
+    const applied = await w.tick()
+
+    expect(applied.applied).toBe(2)
+    expect(await contentOf(saved.id)).toMatchObject({
+      summaryStatus: 'done',
+      summary: OUTPUT.summary,
+      embeddingStatus: 'done',
+    })
+    expect((await chunksOf(saved.id)).length).toBeGreaterThan(0)
+    // 바로 처리로 넘어간 것도, 바로 부른 것도 없다.
+    expect(w.immediate).toEqual({ summary: [], embedding: [] })
+    expect(w.summarizer.calls).toHaveLength(0)
+    expect(w.embedder.calls).toHaveLength(0)
+  })
 })
 
 describe('ai-backlog — 가져온 콘텐츠는 남은 한도와 무관하게 다시 연다', () => {
@@ -1450,5 +1523,55 @@ describe('ai-backlog — 가져온 콘텐츠는 남은 한도와 무관하게 �
       summaryStatus: 'plan_required',
       embeddingStatus: 'waiting',
     })
+  })
+
+  it('읽기 전용에서 유료가 되면 가져온 것은 한도와 무관하게 모두, 직접 저장한 것은 최근 것부터 한도만큼 다시 연다', async () => {
+    const w = world({ now: () => DECEMBER })
+    const waiting = { summaryStatus: 'plan_required', embeddingStatus: 'waiting' } as const
+    const savedDaysAgo = (days: number) => ({
+      ...waiting,
+      savedAt: new Date(DECEMBER.getTime() - days * DAY_MS),
+    })
+    const importedOld = await w.save({ user: READ_ONLY, values: savedDaysAgo(9) })
+    const userId = importedOld.userId
+    const importedNew = await w.save({ userId, values: savedDaysAgo(8) })
+    const importedNewest = await w.save({ userId, values: savedDaysAgo(7) })
+    const directOld = await w.save({ userId, source: 'web', values: savedDaysAgo(6) })
+    const directMid = await w.save({ userId, source: 'web', values: savedDaysAgo(5) })
+    const directNew = await w.save({ userId, source: 'web', values: savedDaysAgo(4) })
+
+    // 읽기 전용인 동안에는 아무것도 열지 않는다.
+    const { sent, run } = backlogFor(userId, 2)
+    expect(await run()).toEqual({ requeued: 0, embeddingsRequeued: 0 })
+    expect(sent).toEqual({ summary: [], embedding: [] })
+
+    await db.drizzle
+      .update(users)
+      .set({ paidSince: new Date(DECEMBER.getTime() - DAY_MS) })
+      .where(eq(users.id, userId))
+    const result = await run()
+
+    // 한도는 2다. 가져온 셋은 한도 밖에서 모두 열리고, 직접 저장한 것은 최근의 둘만 열린다.
+    expect(result).toEqual({ requeued: 5, embeddingsRequeued: 5 })
+    expect(sent.summary).toEqual([
+      importedNewest.id,
+      importedNew.id,
+      importedOld.id,
+      directNew.id,
+      directMid.id,
+    ])
+    expect(sent.embedding).toEqual([
+      directNew.id,
+      directMid.id,
+      importedNewest.id,
+      importedNew.id,
+      importedOld.id,
+    ])
+    // 가장 오래된 직접 저장은 한도 밖이라 "한도 초과로 대기"로 바뀐다.
+    expect(await contentOf(directOld.id)).toMatchObject({
+      summaryStatus: 'limit_waiting',
+      embeddingStatus: 'waiting',
+    })
+    expect(await usageOf(userId)).toBe(0)
   })
 })
