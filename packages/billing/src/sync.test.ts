@@ -107,7 +107,7 @@ describe('syncSubscription — 유료가 된다', () => {
     expect(await startedEventsOf(userId)).toEqual([{ from: 'trial', store: 'paddle', first: true }])
   })
 
-  it('체험이 끝난 뒤에 결제하면 무료 → 유료 전환으로 기록된다', async () => {
+  it('체험이 끝난 뒤에 결제하면 읽기 전용 → 유료 전환으로 기록된다', async () => {
     const userId = await newUser()
     const provider = createFakeBillingProvider()
     provider.set(userId, monthly({ store: 'app_store', expiresAt: at('2027-02-01T00:00:00Z') }))
@@ -115,7 +115,7 @@ describe('syncSubscription — 유료가 된다', () => {
     await syncSubscription({ db, provider, now: () => at('2027-01-01T00:00:00Z') }, userId)
 
     expect(await startedEventsOf(userId)).toEqual([
-      { from: 'free', store: 'app_store', first: true },
+      { from: 'read_only', store: 'app_store', first: true },
     ])
   })
 
@@ -158,7 +158,7 @@ describe('syncSubscription — 유료가 된다', () => {
 })
 
 describe('syncSubscription — 유료가 끝난다', () => {
-  it('해지를 예약하면 끝나는 시각까지 유료이고, 지나면 무료가 된다. 구독의 기록은 남는다', async () => {
+  it('해지를 예약하면 끝나는 시각까지 유료이고, 지나면 읽기 전용이 된다. 구독의 기록은 남는다', async () => {
     const userId = await newUser()
     const provider = createFakeBillingProvider()
     provider.set(userId, monthly(), at('2026-12-07T09:00:00Z'))
@@ -219,11 +219,11 @@ describe('syncSubscription — 유료가 끝난다', () => {
     expect(await paidSinceOf(userId)).toEqual(at('2027-03-01T00:00:05Z'))
     expect(await startedEventsOf(userId)).toEqual([
       { from: 'trial', store: 'paddle', first: true },
-      { from: 'free', store: 'play_store', first: false },
+      { from: 'read_only', store: 'play_store', first: false },
     ])
   })
 
-  it('권한이 사라지면(다른 계정으로 이전) 무료가 되고 구독의 기록도 지운다', async () => {
+  it('권한이 사라지면(다른 계정으로 이전) 읽기 전용이 되고 구독의 기록도 지운다', async () => {
     const userId = await newUser()
     const provider = createFakeBillingProvider()
     provider.set(userId, monthly(), at('2026-12-07T09:00:00Z'))
@@ -256,7 +256,7 @@ describe('syncSubscription — 건드리지 않는 것', () => {
     expect(await paidSinceOf(userId)).toEqual(granted)
   })
 
-  it('결제한 적 없는 계정은 그대로 무료·체험이다', async () => {
+  it('결제한 적 없는 계정은 그대로 체험·읽기 전용이다', async () => {
     const userId = await newUser()
     const provider = createFakeBillingProvider()
 

@@ -85,7 +85,7 @@ export const trialPlan: PlanStatus = {
   subscription: null,
 }
 
-export const freePlan: PlanStatus = { plan: 'free', trial: null, ai: null, subscription: null }
+export const freePlan: PlanStatus = { plan: 'read_only', trial: null, ai: null, subscription: null }
 
 export const paidPlan: PlanStatus = {
   plan: 'paid',

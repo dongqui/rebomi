@@ -88,14 +88,14 @@ async function getPlan(now: Date, token: string | null): Promise<PlanStatus> {
 }
 
 describe('GET /me/plan — 체험', () => {
-  it('가입한 사용자는 체험이고 남은 날과 AI 처리 수·한도가 조회된다', async () => {
+  it('가입한 사용자는 체험이고 남은 날과 AI 처리 수가 조회된다 — 한도는 없다(null)', async () => {
     const user = await newUser()
     await used(user.id, 'trial', 12)
 
     expect(await getPlan(at('2026-12-03T09:00:00Z'), user.token)).toEqual({
       plan: 'trial',
       trial: { endsAt: '2026-12-15T09:00:00.000Z', daysLeft: 12 },
-      ai: { used: 12, limit: AI_LIMITS.trial, resetsAt: null },
+      ai: { used: 12, limit: null, resetsAt: null },
       subscription: null,
     })
   })
@@ -118,12 +118,21 @@ describe('GET /me/plan — 체험', () => {
     expect(status.trial?.daysLeft).toBe(1)
   })
 
-  it('15일째부터 무료이고 체험과 AI 항목이 없다', async () => {
+  it('체험의 AI 처리 수가 예전 한도(300)를 넘어도 그대로 세고 한도는 없다', async () => {
+    const user = await newUser()
+    await used(user.id, 'trial', 512)
+
+    const status = await getPlan(at('2026-12-03T09:00:00Z'), user.token)
+
+    expect(status.ai).toEqual({ used: 512, limit: null, resetsAt: null })
+  })
+
+  it('15일째부터 읽기 전용이고 체험과 AI 항목이 없다', async () => {
     const user = await newUser()
     await used(user.id, 'trial', 40)
 
     expect(await getPlan(at('2026-12-15T09:00:00Z'), user.token)).toEqual({
-      plan: 'free',
+      plan: 'read_only',
       trial: null,
       ai: null,
       subscription: null,
@@ -212,7 +221,7 @@ describe('GET /me/plan — 접근', () => {
 })
 
 describe('GET /me — 요금제 이름', () => {
-  it('체험 중이면 trial, 끝나면 free, 유료면 paid다', async () => {
+  it('체험 중이면 trial, 끝나면 read_only, 유료면 paid다', async () => {
     const trial = await newUser()
     const paid = await newUser({ paidSince: at('2026-12-02T00:00:00Z') })
     const planOf = async (now: Date, token: string) => {
@@ -225,7 +234,7 @@ describe('GET /me — 요금제 이름', () => {
     }
 
     expect(await planOf(at('2026-12-03T00:00:00Z'), trial.token)).toBe('trial')
-    expect(await planOf(at('2026-12-16T00:00:00Z'), trial.token)).toBe('free')
+    expect(await planOf(at('2026-12-16T00:00:00Z'), trial.token)).toBe('read_only')
     expect(await planOf(at('2027-03-01T00:00:00Z'), paid.token)).toBe('paid')
   })
 })

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { aiUsagePeriod, nextAiLimitResetAt, planAt, trialDaysLeft, trialEndsAt } from './plan.js'
+import {
+  AI_LIMITS,
+  aiUsagePeriod,
+  canWrite,
+  nextAiLimitResetAt,
+  planAt,
+  trialDaysLeft,
+  trialEndsAt,
+} from './plan.js'
 
 const joined = new Date('2026-12-01T09:00:00Z')
 const at = (iso: string) => new Date(iso)
@@ -12,13 +20,18 @@ describe('planAt()', () => {
     ).toBe('trial')
   })
 
-  it('15일째부터 무료다', () => {
+  it('체험이 끝나고 결제하지 않았으면 15일째부터 읽기 전용이다', () => {
     expect(planAt({ trialStartedAt: joined, paidSince: null }, at('2026-12-15T09:00:00Z'))).toBe(
-      'free',
+      'read_only',
     )
     expect(planAt({ trialStartedAt: joined, paidSince: null }, at('2027-06-01T00:00:00Z'))).toBe(
-      'free',
+      'read_only',
     )
+  })
+
+  it('구독이 끝나 유료가 아니게 되면 체험이 끝난 계정은 읽기 전용이다', () => {
+    const ended = { trialStartedAt: joined, paidSince: null }
+    expect(planAt(ended, at('2027-03-01T00:00:00Z'))).toBe('read_only')
   })
 
   it('유료는 체험 중이든 끝났든 유료다', () => {
@@ -57,8 +70,21 @@ describe('aiUsagePeriod()', () => {
     expect(aiUsagePeriod('paid', at('2027-01-01T00:00:00Z'))).toBe('2027-01')
   })
 
-  it('무료는 세지 않는다', () => {
-    expect(aiUsagePeriod('free', at('2026-12-01T00:00:00Z'))).toBeNull()
+  it('읽기 전용은 세지 않는다', () => {
+    expect(aiUsagePeriod('read_only', at('2026-12-01T00:00:00Z'))).toBeNull()
+  })
+})
+
+describe('AI_LIMITS · canWrite()', () => {
+  it('체험은 한도가 없고 유료는 월 1,000개다', () => {
+    expect(AI_LIMITS.trial).toBeNull()
+    expect(AI_LIMITS.paid).toBe(1000)
+  })
+
+  it('읽기 전용만 쓰지 못한다', () => {
+    expect(canWrite('trial')).toBe(true)
+    expect(canWrite('paid')).toBe(true)
+    expect(canWrite('read_only')).toBe(false)
   })
 })
 

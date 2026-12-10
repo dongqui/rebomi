@@ -237,14 +237,14 @@ describe('GET /me/export — 데이터 내보내기 (ACC-4)', () => {
     expect(res.json<DataExport>().contents).toEqual([])
   })
 
-  it('체험이 끝난 무료 사용자도 받는다', async () => {
+  it('체험이 끝난 읽기 전용 계정도 받는다', async () => {
     const app = exportApp()
     const user = await newUser()
     await db.drizzle
       .update(schema.users)
       .set({ trialStartedAt: new Date('2026-01-01T00:00:00.000Z') })
       .where(eq(schema.users.id, user.id))
-    await save(user.id, 'free')
+    await save(user.id, 'read_only')
 
     const res = await getExport(app, user.token)
 

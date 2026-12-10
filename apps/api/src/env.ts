@@ -108,6 +108,18 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  /**
+   * 읽기 전용 계정(체험이나 구독이 끝나고 결제하지 않음)의 새 저장·메모 수정·재노출 설정 변경을
+   * 403 `PAID_PLAN_REQUIRED` 로 거부할지 (billing.md BILL-7). 기본은 false — 거부하지 않는다.
+   * 운영에서 결제가 열릴 때 켠다: 그전에는 체험이 끝난 계정이 결제할 길이 없다. 북마크
+   * 가져오기는 이 값과 무관하게 읽기 전용 계정을 거부한다.
+   */
+  ENFORCE_READ_ONLY: z
+    .preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.enum(['true', 'false']).default('false'),
+    )
+    .transform((value) => value === 'true'),
   /** 화면에 보일 월 구독 가격의 글자("$5.99"). 비우면 화면에 가격 줄이 없다 (billing.md §7). */
   BILLING_MONTHLY_PRICE_LABEL: optionalText,
   /**

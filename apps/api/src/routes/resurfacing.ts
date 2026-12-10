@@ -14,6 +14,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, schema, sql, type Db } from '@
 import type { FastifyInstance } from 'fastify'
 import { errorBody } from '../errors.js'
 import { recordEvents } from '../events.js'
+import { blockReadOnly } from '../plan-gate.js'
 import { toContent } from './contents.js'
 
 const { contents, resurfacingFolders, resurfacingRoundItems, resurfacingRounds, users } = schema
@@ -24,6 +25,11 @@ export type ResurfacingRouteDeps = {
   db: Db
   /** 지금 시각. 테스트가 갈아끼운다. */
   now?: () => Date
+  /**
+   * 읽기 전용 계정의 요청을 거부할지 (`ENFORCE_READ_ONLY`). 없으면 거부하지 않는다 — 운영에서
+   * 결제가 열릴 때 켠다.
+   */
+  enforceReadOnly?: boolean
 }
 
 /**
@@ -35,6 +41,7 @@ export type ResurfacingRouteDeps = {
 export function registerResurfacingRoutes(app: FastifyInstance, deps: ResurfacingRouteDeps): void {
   const { db } = deps
   const now = deps.now ?? (() => new Date())
+  const enforce = deps.enforceReadOnly ?? false
   const settingsRoute = {
     preHandler: app.requireAuth,
     schema: { response: { 200: resurfacingSettingsJsonSchema } as Record<number, unknown> },
@@ -85,8 +92,14 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
    * - `timezone`: 기기가 알려 준 시간대. 앱을 열 때마다 보내도 된다.
    * - `emailEnabled`: 회차를 이메일로도 받는다 (RES-8). 기본은 꺼짐이다. 빈도와 따로 남는다 —
    *   재노출을 꺼도 이 값은 지우지 않는다. 메일을 보내는 것은 워커다.
+   *
+   * 읽기 전용 계정은 설정을 바꾸지 못한다 — 403 `PAID_PLAN_REQUIRED` (billing.md §5). 조회는
+   * 된다. 메일의 수신 거부 링크는 요금제와 무관하게 된다(다른 경로다).
    */
   app.put('/resurfacing/settings', settingsRoute, async (request, reply) => {
+    const blocked = await blockReadOnly(db, request.userId, now(), { enforce })
+    if (blocked) return reply.status(blocked.status).send(blocked.body)
+
     const patch = updateResurfacingSettingsRequestSchema.parse(request.body)
     const userId = request.userId
 
@@ -195,6 +208,8 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
    * 재노출되지 않는다 (resurfacing.md §5 우선순위 ①). 같은 요청을 다시 보내도 오류가 아니다.
    * 휴지통의 콘텐츠는 단건 조회와 같게 없는 것으로 본다. 남의 콘텐츠와 없는 콘텐츠는
    * 구분하지 않고 404다.
+   *
+   * 읽기 전용 계정은 바꾸지 못한다 — 403 `PAID_PLAN_REQUIRED` (billing.md §5).
    */
   app.put<{ Params: { id: string } }>(
     '/contents/:id/resurfacing',
@@ -203,6 +218,9 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
       schema: { response: { 200: contentJsonSchema } as Record<number, unknown> },
     },
     async (request, reply) => {
+      const blocked = await blockReadOnly(db, request.userId, now(), { enforce })
+      if (blocked) return reply.status(blocked.status).send(blocked.body)
+
       const { included } = setContentResurfacingRequestSchema.parse(request.body)
       const { id } = request.params
       const notFound = () =>
@@ -318,6 +336,9 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
    * - `snooze`·`stop`·`trash` 는 카드를 처리한다. 이미 처리한 카드에 다시 보내면 아무것도
    *   바꾸지 않고 지금의 콘텐츠를 준다 — 응답을 받지 못해 다시 보내도 안전하다.
    * - 모든 액션은 "확인"이다: 그 뒤 7일은 다시 고르지 않는다 (resurfacing.md §5).
+   * - 읽기 전용 계정은 `trash`(삭제)만 한다 — 자기 데이터는 지울 수 있어야 한다. 나머지는 403
+   *   `PAID_PLAN_REQUIRED` 다 (billing.md §5). 읽기 전용 계정에는 재노출이 없어 카드도 더
+   *   생기지 않는다.
    */
   app.post<{ Params: { contentId: string; action: string } }>(
     '/resurfacing/cards/:contentId/:action',
@@ -335,6 +356,11 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
       if (!parsedAction.success || !UUID.test(contentId)) return notFound()
       const action = parsedAction.data
       const at = now()
+
+      if (action !== 'trash') {
+        const blocked = await blockReadOnly(db, userId, at, { enforce })
+        if (blocked) return reply.status(blocked.status).send(blocked.body)
+      }
 
       const result = await db.transaction(async (tx) => {
         // 그 콘텐츠의 가장 최근 카드. 동시에 온 같은 요청이 두 번 처리하지 않게 잠근다.

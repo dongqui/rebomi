@@ -67,7 +67,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 type StartOptions = {
   now?: () => Date
-  limits?: { trial: number; paid: number }
+  limits?: { paid: number }
   /** false면 임베딩 큐만 만들고 소비하지 않는다 (제공자를 정하지 않은 환경). */
   consume?: boolean
   fetchPage?: (url: string) => Promise<FetchedPage>
@@ -568,7 +568,7 @@ describe('임베딩 잡 — 요금제', () => {
   /** 체험이 끝난 지 오래된 가입 시각. */
   const LONG_AGO = new Date(NOW.getTime() - 60 * DAY_MS)
 
-  it('무료 사용자의 콘텐츠는 임베딩하지 않고 기다린다. 유료가 되면 처리된다', async () => {
+  it('읽기 전용 계정의 콘텐츠는 임베딩하지 않고 기다린다. 유료가 되면 처리된다', async () => {
     const embedder = createFakeEmbedder()
     const running = await start(embedder, { now })
     const content = await saveContent({ user: { trialStartedAt: LONG_AGO } })
@@ -579,7 +579,7 @@ describe('임베딩 잡 — 요금제', () => {
     expect(embedder.calls).toHaveLength(0)
     expect(await chunksOf(content.id)).toEqual([])
 
-    // 무료인 동안에는 다시 보내지 않는다.
+    // 읽기 전용인 동안에는 다시 보내지 않는다.
     await running.sendAiBacklog()
     await logged('worker: ai-backlog done')
     expect((await contentOf(content.id)).embeddingStatus).toBe('waiting')
@@ -612,7 +612,7 @@ describe('임베딩 잡 — 요금제', () => {
   it('한도를 다 쓴 사용자의 콘텐츠는 기다리고, 달이 바뀌면 처리된다', async () => {
     let at = NOW
     const embedder = createFakeEmbedder()
-    const running = await start(embedder, { now: () => at, limits: { trial: 300, paid: 2 } })
+    const running = await start(embedder, { now: () => at, limits: { paid: 2 } })
     const content = await saveContent({ user: { paidSince: LONG_AGO } })
     await db.drizzle.insert(aiUsage).values({ userId: content.userId, period: '2026-12', count: 2 })
 
@@ -635,11 +635,58 @@ describe('임베딩 잡 — 요금제', () => {
     )
   })
 
+  it('체험 사용자는 예전 한도(300)를 넘겨도 임베딩한다 — 체험은 한도가 없다', async () => {
+    const embedder = createFakeEmbedder()
+    // 한도를 갈아끼우지 않는다 — 실제 `AI_LIMITS` 로 돈다.
+    const running = await start(embedder, { now })
+    const content = await saveContent({ user: { trialStartedAt: NOW } })
+    await db.drizzle.insert(aiUsage).values({ userId: content.userId, period: 'trial', count: 300 })
+
+    await running.sendContentEmbed({ contentId: content.id }, FAST_RETRY)
+
+    expect((await settled(content.id)).embeddingStatus).toBe('done')
+    expect((await chunksOf(content.id)).length).toBeGreaterThan(0)
+  })
+
+  it('체험 때 기다리던 임베딩은 다시 볼 때 처리된다 — 처리 수가 예전 한도를 넘었어도', async () => {
+    const running = await start(createFakeEmbedder(), { now })
+    const content = await saveContent({
+      user: { trialStartedAt: NOW },
+      values: { embeddingStatus: 'waiting' },
+    })
+    await db.drizzle.insert(aiUsage).values({ userId: content.userId, period: 'trial', count: 300 })
+
+    await running.sendAiBacklog()
+
+    await waitFor(
+      () => contentOf(content.id),
+      (row) => row.embeddingStatus === 'done',
+    )
+  })
+
+  it('유료의 월 1,000개 한도는 그대로다 — 다 쓰면 임베딩도 기다린다', async () => {
+    const embedder = createFakeEmbedder()
+    // 한도를 갈아끼우지 않는다 — 실제 `AI_LIMITS` 로 돈다.
+    const running = await start(embedder, { now })
+    const content = await saveContent({ user: { paidSince: LONG_AGO } })
+    await db.drizzle
+      .insert(aiUsage)
+      .values({ userId: content.userId, period: '2026-12', count: 1000 })
+
+    await running.sendContentEmbed({ contentId: content.id }, FAST_RETRY)
+
+    expect((await settled(content.id)).embeddingStatus).toBe('waiting')
+    expect(embedder.calls).toHaveLength(0)
+  })
+
   it('한도를 다 썼어도 요약이 이미 만들어진 콘텐츠는 임베딩한다 — 이미 센 콘텐츠다', async () => {
     const embedder = createFakeEmbedder()
-    const running = await start(embedder, { now, limits: { trial: 1, paid: 1 } })
-    const content = await saveContent({ values: { summaryStatus: 'done', summary: '요약' } })
-    await db.drizzle.insert(aiUsage).values({ userId: content.userId, period: 'trial', count: 1 })
+    const running = await start(embedder, { now, limits: { paid: 1 } })
+    const content = await saveContent({
+      user: { paidSince: LONG_AGO },
+      values: { summaryStatus: 'done', summary: '요약' },
+    })
+    await db.drizzle.insert(aiUsage).values({ userId: content.userId, period: '2026-12', count: 1 })
 
     await running.sendContentEmbed({ contentId: content.id }, FAST_RETRY)
 
@@ -648,9 +695,12 @@ describe('임베딩 잡 — 요금제', () => {
 
   it('요약이 한도로 기다리는 콘텐츠는 임베딩도 함께 기다린다', async () => {
     const embedder = createFakeEmbedder()
-    const running = await start(embedder, { now, limits: { trial: 1, paid: 1 } })
-    const content = await saveContent({ values: { summaryStatus: 'limit_waiting' } })
-    await db.drizzle.insert(aiUsage).values({ userId: content.userId, period: 'trial', count: 1 })
+    const running = await start(embedder, { now, limits: { paid: 1 } })
+    const content = await saveContent({
+      user: { paidSince: LONG_AGO },
+      values: { summaryStatus: 'limit_waiting' },
+    })
+    await db.drizzle.insert(aiUsage).values({ userId: content.userId, period: '2026-12', count: 1 })
 
     await running.sendContentEmbed({ contentId: content.id }, FAST_RETRY)
 
@@ -665,13 +715,14 @@ describe('임베딩 잡 — 요금제', () => {
 
   it('한도가 찬 사용자의 대기 콘텐츠 중 요약이 만들어진 것만 다시 보낸다', async () => {
     const embedder = createFakeEmbedder()
-    const running = await start(embedder, { now, limits: { trial: 1, paid: 1 } })
+    const running = await start(embedder, { now, limits: { paid: 1 } })
     const summarized = await saveContent({
+      user: { paidSince: LONG_AGO },
       values: { summaryStatus: 'done', summary: '요약', embeddingStatus: 'waiting' },
     })
     await db.drizzle
       .insert(aiUsage)
-      .values({ userId: summarized.userId, period: 'trial', count: 1 })
+      .values({ userId: summarized.userId, period: '2026-12', count: 1 })
     const url = `https://example.com/${randomUUID()}`
     const [other] = await db.drizzle
       .insert(contents)

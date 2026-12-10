@@ -1098,7 +1098,7 @@ describe('getAccount() · updateAccountName()', () => {
     id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',
     email: 'me@example.com',
     name: null,
-    plan: 'free',
+    plan: 'read_only',
     locale: null,
   }
 
@@ -1141,11 +1141,11 @@ describe('getAccount() · updateAccountName()', () => {
   })
 
   it('구독 필드가 없는 응답(이전 서버)은 구독이 없는 것으로 읽는다', async () => {
-    stubFetch(() => Promise.resolve(json({ plan: 'free', trial: null, ai: null })))
+    stubFetch(() => Promise.resolve(json({ plan: 'read_only', trial: null, ai: null })))
     const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
 
     expect(await client.getPlanStatus()).toEqual({
-      plan: 'free',
+      plan: 'read_only',
       trial: null,
       ai: null,
       subscription: null,

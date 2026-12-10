@@ -469,7 +469,10 @@ function PlanSkeleton() {
 function CurrentPlan({ plan, started }: { plan: PlanStatus; started: boolean }) {
   const copy = useCopy()
   const t = copy.plan
-  const { ai, trial } = plan
+  const { trial } = plan
+  // 한도가 없으면(체험, `limit` 이 null) 처리 수 막대를 그리지 않는다. 화면은 #221에서 고친다.
+  const ai =
+    plan.ai !== null && plan.ai.limit !== null ? { ...plan.ai, limit: plan.ai.limit } : null
   const subscription = plan.plan === 'paid' ? plan.subscription : null
   const until = subscription?.expiresAt ? new Date(subscription.expiresAt) : null
   const ending = subscription !== null && !subscription.willRenew && until !== null

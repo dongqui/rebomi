@@ -44,7 +44,13 @@ async function setup(options: Options = {}) {
     if (request.path === '/me') {
       return {
         status: 200,
-        body: { id: USER_ID, email: 'user@example.com', name: null, plan: 'free', locale: null },
+        body: {
+          id: USER_ID,
+          email: 'user@example.com',
+          name: null,
+          plan: 'read_only',
+          locale: null,
+        },
       }
     }
     if (request.path === '/me/plan') {
@@ -260,7 +266,7 @@ describe('구매', () => {
 
     await store.purchase()
 
-    expect(store.getState().status?.plan).toBe('free')
+    expect(store.getState().status?.plan).toBe('read_only')
   })
 
   it('사용자가 결제 창을 닫으면 아무 일도 없다', async () => {

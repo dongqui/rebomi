@@ -27,7 +27,7 @@ function account(plan: Account['plan']): Account {
   return { id: USER_ID, email: 'mina.park@example.com', name: '박민아', plan, locale: 'ko' }
 }
 
-const FREE: PlanStatus = { plan: 'free', trial: null, ai: null, subscription: null }
+const FREE: PlanStatus = { plan: 'read_only', trial: null, ai: null, subscription: null }
 const TRIAL: PlanStatus = {
   plan: 'trial',
   trial: { endsAt: '2026-12-16T03:00:00.000Z', daysLeft: 9 },

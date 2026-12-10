@@ -136,7 +136,7 @@ const defaultYoutubePage = (url: string): Promise<FetchedPage> =>
   Promise.resolve({ url, html: ARTICLE_HTML })
 let fetchYoutubePage = defaultYoutubePage
 
-type StartOptions = { now?: () => Date; limits?: { trial: number; paid: number } }
+type StartOptions = { now?: () => Date; limits?: { paid: number } }
 
 async function start(summarizer: Summarizer, options: StartOptions = {}): Promise<Worker> {
   const log = (message: string, context?: unknown) => void logs.push({ message, context })
@@ -692,7 +692,7 @@ describe('YouTube 영상 (SUM-8)', () => {
     ])
   })
 
-  it('링크 소멸 영상과 무료 사용자의 영상은 모델을 부르지 않는다', async () => {
+  it('링크 소멸 영상과 읽기 전용 계정의 영상은 모델을 부르지 않는다', async () => {
     const llm = fakeSummarizer()
     const running = await start(llm, { now: () => new Date('2099-01-01T00:00:00Z') })
     const dead = await saveVideo({ linkState: 'dead' })
@@ -843,7 +843,7 @@ describe('요금제에 따른 집행 (BILL-3)', () => {
       (statuses) => statuses.every((status) => status !== 'pending'),
     )
 
-  it('무료 사용자의 콘텐츠는 LLM을 부르지 않고 "유료 기능"이 된다', async () => {
+  it('읽기 전용 계정의 콘텐츠는 LLM을 부르지 않고 "유료 기능"이 된다', async () => {
     const llm = fakeSummarizer()
     const running = await start(llm)
     const userId = await newUser({ trialStartedAt: LONG_AGO })
@@ -879,10 +879,66 @@ describe('요금제에 따른 집행 (BILL-3)', () => {
     expect(await usageOf(userId, 'trial')).toBe(0)
   })
 
-  it('한도를 넘으면 LLM을 부르지 않고 "한도 초과로 대기"가 된다 — 대량 가져오기', async () => {
+  it('체험 사용자는 예전 한도(300)를 넘겨 저장해도 "한도 초과로 대기"가 되지 않는다', async () => {
     const llm = fakeSummarizer()
-    const running = await start(llm, { limits: { trial: 3, paid: 3 } })
+    // 한도를 갈아끼우지 않는다 — 실제 `AI_LIMITS` 로 돈다.
+    const running = await start(llm)
     const userId = await newUser()
+    // 이미 300개를 처리한 체험 사용자다.
+    await db.drizzle.insert(aiUsage).values({ userId, period: 'trial', count: 300 })
+    const ids: string[] = []
+    for (let n = 1; n <= 4; n += 1) ids.push(await addContent(userId, day(n)))
+
+    for (const id of ids) await running.sendContentSummarize({ contentId: id }, FAST_RETRY)
+    const statuses = await allSettled(ids)
+
+    expect(statuses).toEqual(['done', 'done', 'done', 'done'])
+    expect(llm.calls).toHaveLength(4)
+    // 한도는 없지만 수는 센다.
+    expect(await usageOf(userId, 'trial')).toBe(304)
+  })
+
+  it('체험 때 예전 한도로 밀려 있던 콘텐츠는 다시 볼 때 모두 처리된다', async () => {
+    const running = await start(fakeSummarizer())
+    const userId = await newUser()
+    await db.drizzle.insert(aiUsage).values({ userId, period: 'trial', count: 300 })
+    const ids = [
+      await addContent(userId, day(1), { summaryStatus: 'limit_waiting' }),
+      await addContent(userId, day(2), { summaryStatus: 'limit_waiting' }),
+    ]
+
+    await running.sendAiBacklog()
+
+    const after = await waitFor(
+      () => statusesOf(ids),
+      (statuses) => statuses.every((status) => status === 'done'),
+    )
+    expect(after).toEqual(['done', 'done'])
+    expect(await usageOf(userId, 'trial')).toBe(302)
+  })
+
+  it('유료의 월 1,000개 한도는 그대로다 — 다 쓰면 "한도 초과로 대기"가 된다', async () => {
+    const llm = fakeSummarizer()
+    // 한도를 갈아끼우지 않는다 — 실제 `AI_LIMITS` 로 돈다.
+    const running = await start(llm, { now: () => DECEMBER })
+    const userId = await newUser({ paidSince: PAID_SINCE })
+    await db.drizzle.insert(aiUsage).values({ userId, period: '2026-12', count: 999 })
+    const first = await addContent(userId, day(1))
+    const second = await addContent(userId, day(2))
+
+    await running.sendContentSummarize({ contentId: first }, FAST_RETRY)
+    expect((await settled(first)).summaryStatus).toBe('done')
+    await running.sendContentSummarize({ contentId: second }, FAST_RETRY)
+    expect((await settled(second)).summaryStatus).toBe('limit_waiting')
+
+    expect(llm.calls).toHaveLength(1)
+    expect(await usageOf(userId, '2026-12')).toBe(1000)
+  })
+
+  it('유료 사용자가 한도를 넘으면 LLM을 부르지 않고 "한도 초과로 대기"가 된다', async () => {
+    const llm = fakeSummarizer()
+    const running = await start(llm, { now: () => DECEMBER, limits: { paid: 3 } })
+    const userId = await newUser({ paidSince: PAID_SINCE })
     const ids: string[] = []
     for (let n = 1; n <= 8; n += 1) ids.push(await addContent(userId, day(n)))
 
@@ -892,7 +948,7 @@ describe('요금제에 따른 집행 (BILL-3)', () => {
     expect(statuses.filter((status) => status === 'done')).toHaveLength(3)
     expect(statuses.filter((status) => status === 'limit_waiting')).toHaveLength(5)
     expect(llm.calls).toHaveLength(3)
-    expect(await usageOf(userId, 'trial')).toBe(3)
+    expect(await usageOf(userId, '2026-12')).toBe(3)
     // 기다리는 콘텐츠는 지워지지 않고 메타데이터와 글이 그대로다.
     const waiting = await contentOf(ids[statuses.indexOf('limit_waiting')]!)
     expect(waiting).toMatchObject({ title: '제목', metadataStatus: 'done', summary: null })
@@ -926,7 +982,7 @@ describe('요금제에 따른 집행 (BILL-3)', () => {
   it('유료 사용자의 밀린 콘텐츠는 달이 바뀌면 최근 것부터 자동으로 처리된다', async () => {
     let at = DECEMBER
     const llm = fakeSummarizer()
-    const running = await start(llm, { now: () => at, limits: { trial: 2, paid: 2 } })
+    const running = await start(llm, { now: () => at, limits: { paid: 2 } })
     const userId = await newUser({ paidSince: PAID_SINCE })
     const ids: string[] = []
     for (let n = 1; n <= 5; n += 1) ids.push(await addContent(userId, day(n)))
@@ -959,9 +1015,9 @@ describe('요금제에 따른 집행 (BILL-3)', () => {
     expect(await usageOf(userId, '2026-12')).toBe(2)
   })
 
-  it('무료에서 유료가 되면 그동안 처리하지 않은 것을 최근 것부터 한도 안에서 처리한다', async () => {
+  it('읽기 전용에서 유료가 되면 그동안 처리하지 않은 것을 최근 것부터 한도 안에서 처리한다', async () => {
     const llm = fakeSummarizer()
-    const running = await start(llm, { now: () => DECEMBER, limits: { trial: 2, paid: 2 } })
+    const running = await start(llm, { now: () => DECEMBER, limits: { paid: 2 } })
     const userId = await newUser({ trialStartedAt: LONG_AGO })
     const ids: string[] = []
     for (let n = 1; n <= 3; n += 1) ids.push(await addContent(userId, day(n)))
@@ -979,7 +1035,7 @@ describe('요금제에 따른 집행 (BILL-3)', () => {
     expect(after).toEqual(['limit_waiting', 'done', 'done'])
   })
 
-  it('무료가 된 뒤에도 이전에 만든 요약은 그대로이고, 기다리던 것은 "유료 기능"이 된다', async () => {
+  it('읽기 전용이 된 뒤에도 이전에 만든 요약은 그대로이고, 기다리던 것은 "유료 기능"이 된다', async () => {
     const running = await start(fakeSummarizer(), { now: () => DECEMBER })
     const userId = await newUser({ trialStartedAt: LONG_AGO })
     const summarized = await addContent(userId, day(1), {

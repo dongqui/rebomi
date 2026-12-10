@@ -223,7 +223,7 @@ export type ApiClient = {
   getAccount(): Promise<Account>
   /**
    * 내 요금제, 체험의 남은 날, AI 처리 수와 한도. `trial` 은 체험 중일 때만, `ai` 는
-   * 체험·유료일 때만 있다(무료는 null). 한도는 서버가 집행하고 이 값은 표시용이다.
+   * 체험·유료일 때만 있다(읽기 전용 계정은 null). 한도는 서버가 집행하고 이 값은 표시용이다.
    */
   getPlanStatus(): Promise<PlanStatus>
   /**

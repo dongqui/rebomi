@@ -229,7 +229,7 @@ const RESURFACING_ROUNDS_CRON = '*/15 * * * *'
 const AI_BACKLOG_CRON = '5 * * * *'
 
 /**
- * 끝난 구독을 다시 읽는 주기: 매시 50분. 여기서 무료가 된 계정은 15분 뒤(매시 5분)의
+ * 끝난 구독을 다시 읽는 주기: 매시 50분. 여기서 읽기 전용이 된 계정은 15분 뒤(매시 5분)의
  * AI 대기 실행이 "유료 기능"으로 다시 표시한다. 다른 주기 잡이 도는 분을 피했다.
  */
 export const BILLING_RECONCILE_CRON = '50 * * * *'

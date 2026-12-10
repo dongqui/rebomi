@@ -60,7 +60,7 @@ function server(options: Options = {}) {
           id: '2f1c1c5e-6f0b-4c0e-9d57-0b5a1b1f8a11',
           email: options.email,
           name: null,
-          plan: 'free',
+          plan: 'read_only',
           locale: null,
         },
       }

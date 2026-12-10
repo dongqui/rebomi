@@ -29,8 +29,8 @@ export type ContentEmbedDeps = {
   embedder: Embedder
   /** 지금 시각. 요금제와 집계 기간을 정한다. 테스트가 갈아끼운다. */
   now?: () => Date
-  /** AI 처리 한도. 기본은 `AI_LIMITS`. */
-  limits?: { trial: number; paid: number }
+  /** 유료의 AI 처리 한도. 기본은 `AI_LIMITS`. 체험은 한도가 없다. */
+  limits?: { paid: number }
   log: (message: string, context?: unknown) => void
 }
 
@@ -47,7 +47,7 @@ export type ContentEmbedHandler = (payload: ContentEmbedPayload, attempt: Attemp
  * | 휴지통에 있음 | 없음 | waiting | 그대로 (복구하면 바로 쓰인다) |
  * | 링크 소멸 | 없음 | waiting | 그대로 |
  * | 본문·제목·설명이 모두 없음 | 없음 | no_content | 지운다 |
- * | 무료 요금제 · 한도를 다 씀 · 요약이 요금제·한도로 대기 중 | 없음 | waiting | 그대로 |
+ * | 읽기 전용 계정 · 한도를 다 씀 · 요약이 요금제·한도로 대기 중 | 없음 | waiting | 그대로 |
  * | 같은 주소·본문·모델의 벡터가 이미 있음 (서버가 가져온 본문만) | 없음 | done | 전부 바꾼다 |
  * | 임베딩됨 | 묶음마다 1회 | done | 전부 바꾼다 |
  * | 다시 해도 같은 오류 · 재시도 소진 | — | failed | 그대로 |
@@ -58,7 +58,7 @@ export type ContentEmbedHandler = (payload: ContentEmbedPayload, attempt: Attemp
  * 청크다. YouTube 영상은 저장한 쪽이 보낸 글이 있어도 제목·설명만 쓴다 — 그 글은 댓글과
  * 추천 목록이지 영상의 내용이 아니다(요약과 같은 이유).
  *
- * **요금제 (billing.md BILL-3):** 무료는 만들지 않는다. 체험·유료의 AI 처리 수는 요약 잡이
+ * **요금제 (billing.md BILL-3):** 읽기 전용 계정은 만들지 않는다. 체험·유료의 AI 처리 수는 요약 잡이
  * 콘텐츠마다 한 번 센다 — 임베딩은 수를 올리지 않고(같은 콘텐츠를 두 번 세지 않는다) 한도만
  * 따른다. 한도가 찼으면 기다리되, 그 콘텐츠의 요약이 이미 만들어졌으면(이미 센 콘텐츠다)
  * 임베딩한다.
@@ -68,7 +68,7 @@ export type ContentEmbedHandler = (payload: ContentEmbedPayload, attempt: Attemp
  * 본다(`shared_embeddings`). 있으면 부르지 않고 그 벡터를 이 콘텐츠의 청크로 옮긴다 — 청크의
  * 글과 위치는 이 콘텐츠의 본문에서 나눈 것이고, 비용 기록(`llm_calls`)은 없다. 없으면 부르고
  * 결과를 넣어 둔다. 저장한 쪽이 보낸 본문, 제목·설명 청크, YouTube 영상은 보지도 넣지도
- * 않는다. 요금제와 한도는 재사용보다 앞선다 — 무료는 재사용도 받지 않는다.
+ * 않는다. 요금제와 한도는 재사용보다 앞선다 — 읽기 전용 계정은 재사용도 받지 않는다.
  *
  * 일시 오류는 던져서 pg-boss가 다시 시도하게 한다. 마지막 시도에서는 던지지 않고 실패를
  * 기록한다. 실패해도 콘텐츠는 그대로이고 키워드 검색에 나온다.
@@ -160,7 +160,7 @@ export function createContentEmbedHandler(deps: ContentEmbedDeps): ContentEmbedH
     const at = now()
     const plan = planAt(content, at)
     const period = aiUsagePeriod(plan, at)
-    if (plan === 'free' || period === null) {
+    if (plan === 'read_only' || period === null) {
       await mark(contentId, 'waiting')
       return skip('plan_required')
     }
@@ -170,12 +170,13 @@ export function createContentEmbedHandler(deps: ContentEmbedDeps): ContentEmbedH
       return skip('summary_waiting')
     }
     // 요약이 만들어진 콘텐츠는 이미 한도에서 센 것이다. 그 밖에는 한도가 남아 있어야 한다.
-    if (content.summaryStatus !== 'done') {
+    // 체험은 한도가 없어 보지 않는다 (BILL-3).
+    if (plan === 'paid' && content.summaryStatus !== 'done') {
       const [usage] = await db.drizzle
         .select({ count: aiUsage.count })
         .from(aiUsage)
         .where(and(eq(aiUsage.userId, content.userId), eq(aiUsage.period, period)))
-      if ((usage?.count ?? 0) >= limits[plan]) {
+      if ((usage?.count ?? 0) >= limits.paid) {
         await mark(contentId, 'waiting')
         return skip('limit_reached')
       }

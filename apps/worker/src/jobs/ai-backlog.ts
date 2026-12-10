@@ -17,8 +17,8 @@ export type AiBacklogDeps = {
   enqueueEmbedding?: (contentId: string) => Promise<void>
   /** 지금 시각. 테스트가 달의 경계를 넘길 수 있게 주입받는다. */
   now?: () => Date
-  /** AI 처리 한도. 기본은 `AI_LIMITS`. */
-  limits?: { trial: number; paid: number }
+  /** 유료의 AI 처리 한도. 기본은 `AI_LIMITS`. 체험은 한도가 없다. */
+  limits?: { paid: number }
   log: (message: string, context?: unknown) => void
   /** 이 사용자들만 본다. 생략하면 기다리는 콘텐츠가 있는 모든 사용자다. 테스트를 위한 것이다. */
   userIds?: readonly string[]
@@ -39,14 +39,15 @@ export type AiBacklogHandler = () => Promise<AiBacklogResult>
  * 주기적으로(1시간마다) 불린다. 보관함에 있고 "유료 기능"·"한도 초과로 대기"인 콘텐츠를 가진
  * 사용자마다 지금의 요금제와 남은 한도를 보고:
  *
- * - **한도가 남았다** (유료의 달이 바뀌었다, 무료에서 유료가 됐다): 최근에 저장한 것부터 남은
- *   한도만큼 "생성 중"으로 되돌리고 요약 큐에 넣는다.
- * - **무료다**: "한도 초과로 대기"를 "유료 기능"으로 바꾼다 — 기다려도 돌아올 한도가 없다.
- * - **한도가 없다**: "유료 기능"을 "한도 초과로 대기"로 바꾼다.
+ * - **한도가 남았다** (유료의 달이 바뀌었다, 읽기 전용에서 유료가 됐다): 최근에 저장한 것부터
+ *   남은 한도만큼 "생성 중"으로 되돌리고 요약 큐에 넣는다. 체험은 한도가 없어 늘 남았다.
+ * - **읽기 전용이다**: "한도 초과로 대기"를 "유료 기능"으로 바꾼다 — 기다려도 돌아올 한도가
+ *   없다.
+ * - **한도를 다 썼다** (유료): "유료 기능"을 "한도 초과로 대기"로 바꾼다.
  *
- * **임베딩 대기 (`embedding_status = 'waiting'`)** 도 여기서 다시 본다. 무료 요금제, 한도 초과,
+ * **임베딩 대기 (`embedding_status = 'waiting'`)** 도 여기서 다시 본다. 읽기 전용 계정, 한도 초과,
  * 휴지통, 링크 소멸, 본문이 나중에 채워짐, 임베딩이 생기기 전에 저장됨 — 어느 이유로든 큐에
- * 잡이 없는 콘텐츠다. 무료가 아니고, 보관함에 있고, 링크가 살아 있는 것을 최근에 저장한
+ * 잡이 없는 콘텐츠다. 읽기 전용이 아니고, 보관함에 있고, 링크가 살아 있는 것을 최근에 저장한
  * 것부터 임베딩 큐로 보낸다. 임베딩은 AI 처리 수를 올리지 않으므로 남은 한도만큼만 고르지는
  * 않는다. 다만 요약이 아직 요금제·한도로 기다리는 콘텐츠는 함께 기다리고, 한도가 찼으면 요약이
  * 이미 만들어진 콘텐츠만 보낸다(임베딩 잡의 규칙과 같다).
@@ -74,7 +75,7 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
       .where(and(eq(contents.userId, userId), eq(contents.summaryStatus, from)))
 
   /**
-   * 임베딩을 기다리는 콘텐츠를 임베딩 큐로 보낸다. 무료가 아닌 사용자에게만 부른다.
+   * 임베딩을 기다리는 콘텐츠를 임베딩 큐로 보낸다. 읽기 전용이 아닌 사용자에게만 부른다.
    * `hasRoom` 은 AI 한도가 남았는가다.
    */
   async function requeueEmbeddingsFor(userId: string, hasRoom: boolean): Promise<number> {
@@ -122,7 +123,7 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
   ): Promise<AiBacklogResult> {
     const plan = planAt(user, at)
     const period = aiUsagePeriod(plan, at)
-    if (plan === 'free' || period === null) {
+    if (plan === 'read_only' || period === null) {
       await relabel(user.id, 'limit_waiting', 'plan_required')
       return { requeued: 0, embeddingsRequeued: 0 }
     }
@@ -131,7 +132,8 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
       .select({ count: aiUsage.count })
       .from(aiUsage)
       .where(and(eq(aiUsage.userId, user.id), eq(aiUsage.period, period)))
-    const remaining = limits[plan] - (usage?.count ?? 0)
+    // 체험은 한도가 없다 (BILL-3) — 기다리는 것이 있으면(예전의 체험 한도로 밀린 것) 모두 보낸다.
+    const remaining = plan === 'paid' ? limits.paid - (usage?.count ?? 0) : Number.POSITIVE_INFINITY
 
     const requeued = await requeueSummariesFor(user, remaining)
     // 요약을 다시 열고 난 뒤에 본다 — 방금 `pending` 이 된 콘텐츠의 임베딩도 함께 보낸다.
@@ -139,7 +141,7 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
     return { requeued, embeddingsRequeued }
   }
 
-  /** 요약을 기다리는 콘텐츠를 남은 한도만큼 요약 큐로 보낸다. 무료가 아닌 사용자에게만 부른다. */
+  /** 요약을 기다리는 콘텐츠를 남은 한도만큼 요약 큐로 보낸다. 읽기 전용이 아닌 사용자에게만 부른다. */
   async function requeueSummariesFor(user: { id: string }, remaining: number): Promise<number> {
     if (remaining <= 0) {
       await relabel(user.id, 'plan_required', 'limit_waiting')

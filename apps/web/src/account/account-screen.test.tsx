@@ -175,7 +175,7 @@ describe('마이페이지', () => {
   })
 
   it.each([
-    ['free', '무료'],
+    ['read_only', '무료'],
     ['trial', '체험'],
     ['paid', '유료'],
   ] as const)('요금제 %s 는 %s 로 보인다', async (plan, label) => {
@@ -206,8 +206,8 @@ describe('마이페이지', () => {
     const line = async () => (await screen.findByTestId('account-plan-line')).textContent
 
     it('무료: 무료 플랜이라고 알리고 "플랜 보기"가 요금제 화면으로 간다', async () => {
-      server(account({ plan: 'free' }), {
-        planStatus: { plan: 'free', trial: null, ai: null, subscription: null },
+      server(account({ plan: 'read_only' }), {
+        planStatus: { plan: 'read_only', trial: null, ai: null, subscription: null },
       }).open()
 
       expect(await line()).toBe('무료 플랜을 쓰고 있어요.')
@@ -515,7 +515,7 @@ describe('마이페이지', () => {
   })
 
   it('브라우저 언어가 영어면 영어로 보인다', async () => {
-    server(account({ plan: 'free' }), { locale: 'en' }).open()
+    server(account({ plan: 'read_only' }), { locale: 'en' }).open()
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Account' })).toBeDefined()
     expect(await screen.findByText('Free')).toBeDefined()
@@ -923,8 +923,8 @@ describe('마이페이지 — 불러오는 동안 (Issue #197)', () => {
   })
 
   it('요금제 상태를 받는 동안 설명 줄의 자리를 잡아 두고, 받으면 그 자리에 설명이 온다', async () => {
-    const app = server(account({ plan: 'free' }), {
-      planStatus: { plan: 'free', trial: null, ai: null, subscription: null },
+    const app = server(account({ plan: 'read_only' }), {
+      planStatus: { plan: 'read_only', trial: null, ai: null, subscription: null },
     })
     const release = holdRequests((path) => path === '/me/plan')
     app.open()

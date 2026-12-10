@@ -518,7 +518,7 @@ describe('계정 삭제 — 같은 제공자 계정으로 다시 로그인 (ACC-
       .set({ trialStartedAt: new Date('2026-01-01T00:00:00.000Z') })
       .where(eq(schema.users.id, first.user.id))
     const me = (token: string) => app.inject({ method: 'GET', url: '/me', headers: bearer(token) })
-    expect((await me(first.accessToken)).json<Account>().plan).toBe('free')
+    expect((await me(first.accessToken)).json<Account>().plan).toBe('read_only')
 
     await deleteMe(app, first.accessToken, email)
     const second = await signIn(app, subject, email)

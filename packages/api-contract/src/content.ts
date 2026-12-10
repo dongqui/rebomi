@@ -19,7 +19,7 @@ export const extractionLevelSchema = z.enum(['full', 'partial', 'metadata_only']
  * AI 처리(요약) 상태.
  *
  * - `pending` 생성 중 · `done` 완료 · `failed` 실패 · `no_content` 본문 없음
- * - `plan_required` 무료 요금제라 만들지 않았다 — "유료 기능"이라고 안내한다 (billing.md §5)
+ * - `plan_required` 읽기 전용 계정이라 만들지 않았다 — "유료 기능"이라고 안내한다 (billing.md §5)
  * - `limit_waiting` AI 한도를 넘어 기다린다 — "한도 초과로 대기". 한도가 돌아오면 만들어진다
  */
 export const summaryStatusSchema = z.enum([

@@ -21,7 +21,7 @@ export const QUEUES = {
   AI_BACKLOG: 'ai-backlog',
   /**
    * 끝날 시각이 지났는데 아직 유료로 남은 구독을 RevenueCat에서 다시 읽는 주기 실행
-   * (billing.md BILL-4). 만료 웹훅을 놓쳐도 구독이 끝나면 무료가 되게 한다.
+   * (billing.md BILL-4). 만료 웹훅을 놓쳐도 구독이 끝나면 읽기 전용이 되게 한다.
    */
   BILLING_RECONCILE: 'billing-reconcile',
   /** 받은 지 1년이 지난 문의를 지우는 주기 실행 (mypage.md §5, D-21). */

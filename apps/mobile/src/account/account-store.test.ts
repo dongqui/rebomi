@@ -355,8 +355,16 @@ describe('이름 고치기', () => {
 
 describe('문구', () => {
   it('요금제 이름은 한국어로 무료·체험·유료, 영어로 Free·Trial·Paid다', () => {
-    expect(stringsFor('ko').account.plans).toEqual({ free: '무료', trial: '체험', paid: '유료' })
-    expect(stringsFor('en').account.plans).toEqual({ free: 'Free', trial: 'Trial', paid: 'Paid' })
+    expect(stringsFor('ko').account.plans).toEqual({
+      read_only: '무료',
+      trial: '체험',
+      paid: '유료',
+    })
+    expect(stringsFor('en').account.plans).toEqual({
+      read_only: 'Free',
+      trial: 'Trial',
+      paid: 'Paid',
+    })
   })
 })
 

@@ -12,7 +12,7 @@ const account = {
   id: '0b8f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',
   email: 'me@example.com',
   name: null,
-  plan: 'free',
+  plan: 'read_only',
   locale: null,
 }
 
@@ -21,11 +21,12 @@ describe('accountSchema', () => {
     expect(accountSchema.parse(account)).toEqual(account)
   })
 
-  it('요금제 이름은 무료·체험·유료뿐이다', () => {
-    for (const plan of ['free', 'trial', 'paid']) {
+  it('요금제 이름은 체험·유료·읽기 전용뿐이다', () => {
+    for (const plan of ['read_only', 'trial', 'paid']) {
       expect(accountSchema.safeParse({ ...account, plan }).success).toBe(true)
     }
     expect(accountSchema.safeParse({ ...account, plan: 'pro' }).success).toBe(false)
+    expect(accountSchema.safeParse({ ...account, plan: 'free' }).success).toBe(false)
   })
 
   it('name 은 빠질 수 없다', () => {
@@ -67,7 +68,7 @@ describe('planStatusSchema', () => {
   const trial = {
     plan: 'trial',
     trial: { endsAt: '2026-12-15T09:00:00.000Z', daysLeft: 12 },
-    ai: { used: 12, limit: 300, resetsAt: null },
+    ai: { used: 12, limit: null, resetsAt: null },
     subscription: null,
   }
   const subscription = {
@@ -79,22 +80,36 @@ describe('planStatusSchema', () => {
     managementUrl: 'https://customer-portal.paddle.com/cpl_test',
   }
 
-  it('체험·유료·무료의 모양을 받는다', () => {
+  it('체험·유료·읽기 전용의 모양을 받는다', () => {
     expect(planStatusSchema.parse(trial)).toEqual(trial)
     const paid = {
       plan: 'paid',
       trial: null,
-      ai: { used: 0, limit: 3000, resetsAt: '2027-01-01T00:00:00.000Z' },
+      ai: { used: 0, limit: 1000, resetsAt: '2027-01-01T00:00:00.000Z' },
       subscription,
     }
     expect(planStatusSchema.parse(paid)).toEqual(paid)
-    const free = { plan: 'free', trial: null, ai: null, subscription: null }
-    expect(planStatusSchema.parse(free)).toEqual(free)
+    const readOnly = { plan: 'read_only', trial: null, ai: null, subscription: null }
+    expect(planStatusSchema.parse(readOnly)).toEqual(readOnly)
+  })
+
+  it('없어진 요금제 이름 free 는 거부한다', () => {
+    expect(planStatusSchema.safeParse({ plan: 'free', trial: null, ai: null }).success).toBe(false)
+  })
+
+  it('한도가 없으면 limit 이 null이다. 0과 빠진 limit 은 거부한다', () => {
+    expect(planStatusSchema.parse(trial).ai).toEqual({ used: 12, limit: null, resetsAt: null })
+    expect(planStatusSchema.safeParse({ ...trial, ai: { ...trial.ai, limit: 0 } }).success).toBe(
+      false,
+    )
+    expect(planStatusSchema.safeParse({ ...trial, ai: { used: 1, resetsAt: null } }).success).toBe(
+      false,
+    )
   })
 
   it('구독 필드가 없는 응답(이전 서버)은 구독이 없는 것으로 읽는다', () => {
-    expect(planStatusSchema.parse({ plan: 'free', trial: null, ai: null })).toEqual({
-      plan: 'free',
+    expect(planStatusSchema.parse({ plan: 'read_only', trial: null, ai: null })).toEqual({
+      plan: 'read_only',
       trial: null,
       ai: null,
       subscription: null,
@@ -102,7 +117,7 @@ describe('planStatusSchema', () => {
   })
 
   it('끝난 구독과 끝이 없는 권한, 관리 주소가 없는 구독을 받는다', () => {
-    const base = { plan: 'free', trial: null, ai: null }
+    const base = { plan: 'read_only', trial: null, ai: null }
     for (const variant of [
       { ...subscription, status: 'expired', willRenew: false },
       { ...subscription, store: 'other', expiresAt: null, willRenew: false },
@@ -135,7 +150,7 @@ describe('planStatusSchema', () => {
   })
 
   it('trial 과 ai 는 빠질 수 없다', () => {
-    expect(planStatusSchema.safeParse({ plan: 'free' }).success).toBe(false)
+    expect(planStatusSchema.safeParse({ plan: 'read_only' }).success).toBe(false)
   })
 })
 
