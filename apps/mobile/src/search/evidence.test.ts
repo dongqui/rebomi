@@ -1,5 +1,28 @@
+import type { Content, SearchMatch, SearchResult } from '@rebomi/api-contract'
 import { describe, expect, it } from 'vitest'
-import { matchedWords, pickMatch, segmentsOf } from './evidence'
+import { stringsFor } from '../strings'
+import { evidenceLabelOf, hasPendingSummary, matchedWords, pickMatch, segmentsOf } from './evidence'
+
+const content = (patch: Partial<Content> = {}): Content => ({
+  id: '5d2f3f0e-4a3e-4c58-9a0b-0a8f8f1f2d11',
+  url: 'https://example.com/post',
+  title: '글 제목',
+  description: null,
+  domain: 'example.com',
+  imageUrl: null,
+  savedAt: '2026-12-01T09:00:00.000Z',
+  source: 'web',
+  archiveState: 'saved',
+  linkState: 'ok',
+  extractionLevel: 'full',
+  summaryStatus: 'done',
+  summary: '한눈에 보기',
+  summaryPoints: [],
+  metadataStatus: 'done',
+  resurfacingIncluded: true,
+  note: null,
+  ...patch,
+})
 
 describe('segmentsOf', () => {
   it('일치한 구간과 그 사이로 나눈다', () => {
@@ -46,5 +69,56 @@ describe('matchedWords', () => {
         ],
       }),
     ).toEqual(['검색', '엔진'])
+  })
+})
+
+describe('evidenceLabelOf', () => {
+  const match = (field: SearchMatch['field'], kind?: SearchMatch['kind']): SearchMatch => ({
+    field,
+    text: '글',
+    ranges: [],
+    ...(kind ? { kind } : {}),
+  })
+
+  it('글자가 일치한 근거는 일치한 곳이 이름표를 정한다', () => {
+    expect(evidenceLabelOf(match('title'))).toBe('title')
+    expect(evidenceLabelOf(match('url'))).toBe('url')
+    expect(evidenceLabelOf(match('note'))).toBe('note')
+    expect(evidenceLabelOf(match('summary', 'keyword'))).toBe('summary')
+    expect(evidenceLabelOf(match('body'))).toBe('related')
+    expect(evidenceLabelOf(match('description'))).toBe('related')
+  })
+
+  it('뜻이 가까워 찾은 구절은 어디서 나왔든 "뜻이 비슷한 문장"이다', () => {
+    expect(evidenceLabelOf(match('body', 'semantic'))).toBe('similar')
+    expect(evidenceLabelOf(match('summary', 'semantic'))).toBe('similar')
+    expect(stringsFor('ko').search.similar).toBe('뜻이 비슷한 문장')
+    expect(stringsFor('en').search.similar).toBe('Sentence with a similar meaning')
+  })
+})
+
+describe('hasPendingSummary', () => {
+  const result = (patch: Partial<Content>): SearchResult => ({
+    content: content(patch),
+    matches: [],
+  })
+
+  it('요약을 기다리는 콘텐츠가 하나라도 있으면 참이다', () => {
+    expect(
+      hasPendingSummary([result({}), result({ summary: null, summaryStatus: 'pending' })]),
+    ).toBe(true)
+  })
+
+  it('요약이 있거나 다른 이유로 없는 콘텐츠뿐이면 거짓이다', () => {
+    expect(hasPendingSummary([])).toBe(false)
+    expect(
+      hasPendingSummary([
+        result({}),
+        result({ summary: null, summaryStatus: 'failed' }),
+        result({ summary: null, summaryStatus: 'plan_required' }),
+        // 요약이 이미 있으면 상태가 무엇이든 요약을 보인다.
+        result({ summary: '요약', summaryStatus: 'pending' }),
+      ]),
+    ).toBe(false)
   })
 })

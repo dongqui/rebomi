@@ -17,6 +17,7 @@ export default function Home() {
       mailAsk={mailAsk}
       openUrl={openOriginal}
       onOpenAccount={() => router.push('/account')}
+      onOpenLibrary={() => router.navigate('/library')}
     />
   )
 }

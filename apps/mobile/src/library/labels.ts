@@ -28,6 +28,31 @@ export function formatSaved(savedAt: string, now: Date, strings: Strings): strin
 }
 
 /**
+ * 재노출 카드의 저장일: 얼마나 전에 저장했는지를 큰 단위로 적는다 (디자인 RbCard) —
+ * "오늘 저장 · 8일 전 저장 · 3주 전 저장 · 2달 전 저장 · 1년 전 저장".
+ *
+ * 달력으로 2주가 안 되면 날, 8주가 안 되면 주, 1년이 안 되면 달(30일), 그 뒤로는 해(365일)다.
+ * 목록의 저장일(`formatSaved`)과 달리 날짜로 바뀌지 않는다 — 카드는 "잊고 있던 것"을 보여
+ * 주므로 얼마나 지났는지가 먼저다.
+ */
+export function formatSavedAgo(savedAt: string, now: Date, strings: Strings): string {
+  const t = strings.resurfacing
+  const saved = new Date(savedAt)
+  const days = Math.round((startOfDay(now).getTime() - startOfDay(saved).getTime()) / DAY_MS)
+  // 시계가 어긋나 미래로 보이는 것도 "오늘"이다.
+  if (days < 1) return t.savedToday
+  if (days < 14) return t.savedAgo(days, 'day')
+  if (days < 56) return t.savedAgo(Math.floor(days / 7), 'week')
+  if (days < 365) return t.savedAgo(Math.floor(days / 30), 'month')
+  return t.savedAgo(Math.floor(days / 365), 'year')
+}
+
+/** 주소에서 `https://` 같은 앞머리를 뗀다. 자세히 보기의 출처에 쓴다. */
+export function withoutScheme(url: string): string {
+  return url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+}
+
+/**
  * 요약 자리에 무엇을 보일지 (summary.md SUM-3~5, §5). 웹의 `summaryViewOf` 와 같은 규칙이다.
  *
  * 요약이 있으면 상태와 상관없이 요약이다. 없으면 요약 상태가 정하고, 본문이 없는 콘텐츠는

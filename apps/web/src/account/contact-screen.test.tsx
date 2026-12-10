@@ -45,12 +45,26 @@ type Options = {
   appVersion?: string | null
   /** `POST /inquiries` 를 바꿔치기한다. */
   inquiry?: (request: FakeRequest) => FakeResponse
+  /** 계정 이메일. 주면 `GET /me` 가 답하고, 없으면 실패한다(주소를 모르는 화면). */
+  email?: string
 }
 
 function server(options: Options = {}) {
   const appVersion = options.appVersion === null ? undefined : (options.appVersion ?? '0.1.0')
   const fake = fakeApi((request) => {
     if (request.path === '/auth/refresh') return options.signedOut ? refreshRejected : refreshed
+    if (request.path === '/me' && request.method === 'GET' && options.email) {
+      return {
+        status: 200,
+        body: {
+          id: '2f1c1c5e-6f0b-4c0e-9d57-0b5a1b1f8a11',
+          email: options.email,
+          name: null,
+          plan: 'free',
+          locale: null,
+        },
+      }
+    }
     if (request.path === '/inquiries' && request.method === 'POST') {
       return options.inquiry ? options.inquiry(request) : CREATED
     }
@@ -92,10 +106,16 @@ describe('문의 폼', () => {
     server().open()
 
     expect(await screen.findByRole('heading', { level: 1, name: '문의하기' })).toBeDefined()
-    expect(screen.getByText('불편한 점이나 궁금한 점을 알려 주세요.')).toBeDefined()
+    expect(
+      screen.getByText('불편한 점이나 바라는 점을 알려 주세요. 메일로 답해 드려요.'),
+    ).toBeDefined()
+    // 계정 이메일을 받지 못하면 주소 없이 적는다.
     expect(screen.getByText('답은 계정 이메일로 드려요.')).toBeDefined()
-    expect(screen.getByLabelText('문의 내용').tagName).toBe('TEXTAREA')
-    expect(screen.getByText('2,000자까지 쓸 수 있어요.')).toBeDefined()
+    const field = screen.getByLabelText<HTMLTextAreaElement>('문의 내용')
+    expect(field.tagName).toBe('TEXTAREA')
+    expect(field.placeholder).toBe('무엇을 도와드릴까요?')
+    const hint = screen.getByText('안 되는 것이 있으면 링크나 화면을 함께 적어 주세요.')
+    expect(hint.className).toContain('text-muted')
     expect(screen.getByTestId('contact-count').textContent).toBe('0 / 2,000')
     expect(sendButton().disabled).toBe(true)
     expect(screen.getByRole('link', { name: '마이페이지로' }).getAttribute('href')).toBe(
@@ -109,6 +129,33 @@ describe('문의 폼', () => {
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'))
     expect(screen.queryByRole('heading', { name: '문의하기' })).toBeNull()
+  })
+
+  it('답이 갈 계정 이메일을 폼과 보낸 뒤의 확인에 적는다', async () => {
+    const { open } = server({ email: 'mina.park@example.com' })
+    open()
+
+    expect(await screen.findByText('mina.park@example.com 주소로 답해 드려요.')).toBeDefined()
+    expect(screen.queryByText('답은 계정 이메일로 드려요.')).toBeNull()
+
+    await write('안녕하세요')
+    await userEvent.click(sendButton())
+
+    const confirmation = await screen.findByRole('status')
+    expect(confirmation.textContent).toContain('mina.park@example.com 주소로 답해 드릴게요.')
+  })
+
+  it('영어 화면에서도 답이 갈 계정 이메일을 적는다', async () => {
+    const { open } = server({ locale: 'en', email: 'mina.park@example.com' })
+    open()
+
+    expect(await screen.findByText('We’ll reply to mina.park@example.com.')).toBeDefined()
+
+    await write('Hello', 'Your message')
+    await userEvent.click(sendButton('Send'))
+
+    const confirmation = await screen.findByRole('status')
+    expect(confirmation.textContent).toContain('We’ll reply to mina.park@example.com.')
   })
 
   it('문의를 보내면 보냈다는 확인이 보이고 입력란이 비워진다', async () => {
@@ -179,7 +226,10 @@ describe('문의 폼', () => {
     expect(field.getAttribute('aria-invalid')).toBe('true')
     expect(screen.getByTestId('contact-count').textContent).toBe('2,001 / 2,000')
     expect(screen.getByTestId('contact-count').className).toContain('text-danger')
-    expect(screen.getByText('2,000자까지 쓸 수 있어요.').className).toContain('text-danger')
+    // 안내가 줄이라는 말로 바뀌어 붉게 보인다.
+    expect(screen.getByRole('alert').textContent).toBe('2,000자 안으로 줄여 주세요.')
+    expect(screen.getByRole('alert').className).toContain('text-danger')
+    expect(screen.queryByText('안 되는 것이 있으면 링크나 화면을 함께 적어 주세요.')).toBeNull()
     expect(sendButton().disabled).toBe(true)
 
     field.closest('form')?.requestSubmit()
@@ -188,6 +238,7 @@ describe('문의 폼', () => {
     // 한 글자 지우면 2000자다.
     await userEvent.type(field, '{Backspace}')
     expect(field.getAttribute('aria-invalid')).toBe('false')
+    expect(screen.getByText('안 되는 것이 있으면 링크나 화면을 함께 적어 주세요.')).toBeDefined()
     expect(screen.getByTestId('contact-count').className).not.toContain('text-danger')
     await userEvent.click(sendButton())
 
@@ -217,7 +268,7 @@ describe('문의 폼', () => {
     await userEvent.click(sendButton())
 
     expect((await screen.findByRole('alert')).textContent).toBe(
-      '보내지 못했어요. 다시 시도해 주세요.',
+      '문의를 보내지 못했어요. 다시 시도해 주세요.',
     )
     expect(field.value).toBe('저장이 안 돼요.')
     expect(screen.queryByRole('status')).toBeNull()
@@ -254,7 +305,7 @@ describe('문의 폼', () => {
 
   it.each([
     ['too_small', '문의 내용을 입력해 주세요.'],
-    ['too_big', '2,000자까지 쓸 수 있어요.'],
+    ['too_big', '2,000자 안으로 줄여 주세요.'],
   ] as const)('서버가 %s 로 거부하면 이유를 알리고 쓴 내용을 남긴다', async (code, message) => {
     const { open } = server({ inquiry: () => validationFailed(code) })
     open()
@@ -316,9 +367,14 @@ describe('문의 폼', () => {
     open()
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Contact us' })).toBeDefined()
-    expect(screen.getByText('Tell us what went wrong or what you’d like to know.')).toBeDefined()
+    expect(
+      screen.getByText('Tell us what went wrong or what you’d like to see. We’ll reply by email.'),
+    ).toBeDefined()
     expect(screen.getByText('We’ll reply to your account email.')).toBeDefined()
-    expect(screen.getByText('Up to 2,000 characters.')).toBeDefined()
+    expect(screen.getByText('Include the link or screen if something isn’t working.')).toBeDefined()
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Your message').placeholder).toBe(
+      'What can we help with?',
+    )
     expect(screen.getByRole('link', { name: 'Back to account' })).toBeDefined()
 
     await write('Hello', 'Your message')
@@ -331,7 +387,9 @@ describe('문의 폼', () => {
     response = { status: 500, body: errorBody('INTERNAL') }
     await userEvent.click(sendButton('Send'))
     await waitFor(() =>
-      expect(screen.getByRole('alert').textContent).toBe('Couldn’t send. Please try again.'),
+      expect(screen.getByRole('alert').textContent).toBe(
+        'We couldn’t send your message. Please try again.',
+      ),
     )
 
     response = CREATED

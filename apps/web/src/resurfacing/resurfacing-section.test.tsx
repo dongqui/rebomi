@@ -133,6 +133,7 @@ async function setup(
 }
 
 const CARD = '지금 콘텐츠. 왼쪽으로 밀면 삭제하고 오른쪽으로 밀면 나중에 다시 봐요'
+const CARD_EN = 'Current item. Swipe left to delete, right to see it again later'
 const DONE = '오늘의 재발견을 마쳤어요'
 
 const card = () => screen.findByRole('group', { name: CARD })
@@ -167,6 +168,8 @@ describe('홈의 재노출 카드 (RES-4)', () => {
     expect(screen.getByLabelText('2개 중 1번째').textContent).toBe('1 / 2')
     expect(top.getByRole('heading', { name: '쉬는 법' })).toBeDefined()
     expect(top.getByText('example.com')).toBeDefined()
+    // 저장일은 얼마나 전에 저장했는지로 적는다 (디자인 RbCard).
+    expect(top.getByText('12일 전 저장')).toBeDefined()
     expect(top.getByText('AI 요약')).toBeDefined()
     expect(top.getByText(first!.summary!)).toBeDefined()
     expect(top.getByRole('link', { name: '원문 보기: 쉬는 법' }).getAttribute('href')).toBe(
@@ -183,6 +186,10 @@ describe('홈의 재노출 카드 (RES-4)', () => {
     })
 
     expect(await screen.findByText('아직 다시 만나볼 콘텐츠가 없어요')).toBeDefined()
+    // 가져온 폴더를 고르는 곳(재노출 설정)으로 이끈다.
+    expect(screen.getByRole('link', { name: '가져온 폴더 고르기' }).getAttribute('href')).toBe(
+      '/app/resurfacing',
+    )
     expect(await screen.findByText('어제 저장한 글')).toBeDefined()
     expect(screen.queryByRole('group', { name: CARD })).toBeNull()
   })
@@ -191,10 +198,11 @@ describe('홈의 재노출 카드 (RES-4)', () => {
     await setup({ feed: () => ({ status: 200, body: feedOf([]) }), list: [content()] })
 
     expect(await screen.findByRole('heading', { name: DONE })).toBeDefined()
-    expect(
-      screen.getByText('다음에 또 골라 둘게요. 찾는 게 있으면 위에서 검색해 보세요.'),
-    ).toBeDefined()
+    expect(screen.getByText('다음에 또 골라 둘게요.')).toBeDefined()
     expect(screen.queryByRole('button', { name: '넘긴 콘텐츠 다시 보기' })).toBeNull()
+    expect(screen.getByRole('link', { name: '보관함 보기' }).getAttribute('href')).toBe(
+      '/app/library',
+    )
   })
 
   it('피드를 받지 못하면 회차가 없는 것처럼 보이지 않고, 다시 시도할 수 있다', async () => {
@@ -226,6 +234,12 @@ describe('홈의 재노출 카드 (RES-4)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Today’s finds' })).toBeDefined()
     expect(await screen.findByRole('button', { name: 'See it again later' })).toBeDefined()
+    expect(
+      within(screen.getByRole('group', { name: CARD_EN })).getByText('Saved 12 days ago'),
+    ).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Resurfacing settings' }).getAttribute('href')).toBe(
+      '/app/resurfacing',
+    )
   })
 })
 
@@ -328,6 +342,9 @@ describe('넘기기', () => {
     expect(screen.getByText('넘긴 콘텐츠는 그대로 있어요. 다음에 또 골라 둘게요.')).toBeDefined()
     // 넘긴 것은 세지 않는다.
     expect(screen.queryByText('나중에 다시 볼 콘텐츠')).toBeNull()
+    expect(screen.getByRole('link', { name: '보관함 보기' }).getAttribute('href')).toBe(
+      '/app/library',
+    )
 
     await userEvent.click(button('넘긴 콘텐츠 다시 보기'))
 
@@ -546,15 +563,47 @@ describe('원문 열기와 자세히 보기 (RES-5)', () => {
     expect(panel.getByText('AI가 본문에서 뽑았어요. 원문과 다를 수 있어요.')).toBeDefined()
     expect(panel.getByText('주말에 읽기')).toBeDefined()
     expect(panel.getByText('2026년 11월 1일')).toBeDefined()
-    expect(panel.getByText(item.url)).toBeDefined()
+    // 출처는 주소에서 `https://` 를 뗀 것이다.
+    expect(panel.getByText('example.com/50')).toBeDefined()
+    expect(panel.queryByText(item.url)).toBeNull()
     expect(panel.getByText('본문 전체를 읽고 요약했어요')).toBeDefined()
     expect(acts(fake.requests)).toEqual([`/resurfacing/cards/${item.id}/view`])
 
-    await userEvent.click(panel.getByRole('link', { name: '원문 보기: 쉬는 법' }))
-    await waitFor(() => expect(acts(fake.requests)).toHaveLength(2))
-
     await userEvent.click(panel.getByRole('button', { name: '닫기' }))
     expect(screen.queryByRole('dialog', { name: '자세히' })).toBeNull()
+  })
+
+  it('자세히 보기에서 원문을 열면 서버에 알리고 패널이 닫힌다', async () => {
+    const feed = feedOf([content({ title: '쉬는 법' })])
+    const item = feed.cards[0]!.content
+    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
+
+    await userEvent.click(within(await card()).getByRole('button', { name: '자세히 보기' }))
+    const panel = within(screen.getByRole('dialog', { name: '자세히' }))
+    await userEvent.click(panel.getByRole('link', { name: '원문 보기: 쉬는 법' }))
+
+    expect(screen.queryByRole('dialog', { name: '자세히' })).toBeNull()
+    await waitFor(() =>
+      expect(acts(fake.requests)).toEqual([
+        `/resurfacing/cards/${item.id}/view`,
+        `/resurfacing/cards/${item.id}/open`,
+      ]),
+    )
+    // 카드는 남고, 방금 열어 봤다고 적힌다.
+    expect(within(cardNow()).getByText('방금 열어 봄')).toBeDefined()
+  })
+
+  it('자세히 보기의 날짜는 영어 화면에서 "Nov 1, 2026"처럼 적는다', async () => {
+    await setup(
+      { feed: () => ({ status: 200, body: feedOf([content({ title: 'Rest' })]) }) },
+      { locale: 'en' },
+    )
+
+    const top = await screen.findByRole('group', { name: CARD_EN })
+    await userEvent.click(within(top).getByRole('button', { name: 'See details' }))
+
+    const panel = within(screen.getByRole('dialog', { name: 'Details' }))
+    expect(panel.getByText('Nov 1, 2026')).toBeDefined()
   })
 
   it('핵심 내용이 없으면 그 자리를 보이지 않고, Esc로 닫힌다', async () => {

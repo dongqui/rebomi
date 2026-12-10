@@ -8,7 +8,9 @@ import type {
 } from '@rebomi/api-contract'
 
 /*
- * 랜딩과 등록 대화상자의 문구. 디자인(RebomiLanding)의 문구 그대로다.
+ * 랜딩과 등록 대화상자의 문구. 디자인(RebomiLanding)의 문구 그대로다. 다른 것은 히어로의
+ * 휴대폰 그림에 있는 "삭제" 하나다 — 디자인의 "보관" 자리이고, 보관을 제품에서 없애서 일부러
+ * 바꿨다 (`phone-preview.tsx`). 디자인에 없어 더한 문구는 그 자리에 적어 두었다.
  *
  * 설문의 선택지는 화면 문구와 서버로 보내는 키를 함께 둔다 — 서버에는 언어와 무관한
  * 키만 간다 (`@rebomi/api-contract` 의 waitlist).

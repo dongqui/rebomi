@@ -12,8 +12,8 @@ type Props = {
 
 /**
  * 홈에서 회차를 처음 볼 때 메일로도 받을지 한 번 권하는 카드 (resurfacing.md §5 이메일, RES-8).
- * 디자인에 없는 화면이다 — 홈의 다른 카드와 같은 모양으로 그렸다. 언제 보일지는
- * `mail-ask-store.ts` 가 정한다.
+ * 모바일 디자인에는 없다 — 웹 디자인에만 있다. 문구는 웹 디자인의 것이고, 모양은 홈의 다른
+ * 카드와 같게 그렸다. 언제 보일지는 `mail-ask-store.ts` 가 정한다.
  */
 export function MailAskCard({ store, hasRound }: Props) {
   const theme = useTheme()

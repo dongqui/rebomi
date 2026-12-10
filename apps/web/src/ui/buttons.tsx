@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 /*
@@ -62,6 +63,55 @@ export function TextButton({ type = 'button', children, ...rest }: ButtonProps) 
     >
       {children}
     </button>
+  )
+}
+
+/** `Button` 과 같은 모양의 링크 (M). 다른 화면으로 가는 버튼에 쓴다. */
+export function ButtonLink({
+  href,
+  variant = 'fill',
+  children,
+}: {
+  href: string
+  variant?: 'fill' | 'weak'
+  children: ReactNode
+}) {
+  const skin =
+    variant === 'fill'
+      ? 'bg-brand text-on-brand hover:opacity-90'
+      : 'bg-fill text-sub hover:bg-fill-pressed'
+  return (
+    <Link
+      href={href}
+      className={`${skin} ${BUTTON_SIZES.M} inline-flex min-w-0 items-center justify-center leading-[1.252] font-semibold transition-[background-color,opacity] duration-[120ms]`}
+    >
+      {children}
+    </Link>
+  )
+}
+
+/** 글자와 오른쪽 화살표로 된 링크 (디자인의 TextButton `appearance="arrow"`). */
+export function ArrowLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex flex-none items-center gap-0.5 text-sm leading-[1.5] font-medium text-link hover:underline"
+    >
+      {children}
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </Link>
   )
 }
 

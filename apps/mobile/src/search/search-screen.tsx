@@ -17,7 +17,7 @@ import type { Strings } from '../strings'
 import { useTheme, type Theme } from '../theme'
 import { CloseIcon, SearchIcon } from '../ui/icons'
 import { useStrings } from '../use-strings'
-import { matchedWords, pickMatch, segmentsOf } from './evidence'
+import { evidenceLabelOf, hasPendingSummary, matchedWords, pickMatch, segmentsOf } from './evidence'
 import type { SearchNotice, SearchState, SearchStore } from './search-store'
 
 type Props = {
@@ -33,8 +33,9 @@ const NOTICE_MS = 6000
 /**
  * 검색 화면 (search.md SRCH-4~6, 디자인 RebomiMobile의 검색).
  *
- * 키보드의 검색을 눌렀을 때 찾는다 — 글자마다 찾지 않는다. 지금은 키워드 검색뿐이라
- * "뜻이 비슷해요" 근거는 없다. 그 기능이 생기면 서버가 주는 근거를 그대로 그린다.
+ * 키보드의 검색을 눌렀을 때 찾는다 — 글자마다 찾지 않는다. 근거는 서버가 준 것을 그대로
+ * 그린다: 글자가 일치한 곳은 강조하고, 뜻이 가까워 찾은 구절(`kind: 'semantic'`)에는
+ * "뜻이 비슷한 문장"이라고 적는다.
  */
 export function SearchScreen({ store, openUrl, now: clock = () => new Date() }: Props) {
   const theme = useTheme()
@@ -248,12 +249,17 @@ function Head({
   }
 
   return (
-    <Text accessibilityRole="header" style={[styles.count, { color: theme.textStrong }]}>
-      {/* 전체 개수는 서버가 주지 않는다. 다 받았을 때만 센다. */}
-      {search.hasMore || view.items.length === 0
-        ? strings.search.results
-        : strings.search.found(view.items.length)}
-    </Text>
+    <View style={styles.resultsHead}>
+      <Text accessibilityRole="header" style={[styles.count, { color: theme.textStrong }]}>
+        {/* 전체 개수는 서버가 주지 않는다. 다 받았을 때만 센다. */}
+        {search.hasMore || view.items.length === 0
+          ? strings.search.results
+          : strings.search.found(view.items.length)}
+      </Text>
+      {hasPendingSummary(view.items) && (
+        <Text style={[styles.small, { color: theme.textMuted }]}>{strings.search.pendingNote}</Text>
+      )}
+    </View>
   )
 }
 
@@ -317,22 +323,21 @@ function Evidence({
   const match = pickMatch(matches)
   if (match === null) return null
 
-  const label =
-    match.field === 'title'
-      ? strings.search.titleMatch
-      : match.field === 'url'
-        ? strings.search.urlMatch
-        : match.field === 'note'
-          ? strings.search.noteMatch
-          : match.field === 'summary'
-            ? strings.search.summaryMatch
-            : strings.search.related
-  const words = match.field === 'title' ? matchedWords(match) : []
+  const kind = evidenceLabelOf(match)
+  const label = {
+    similar: strings.search.similar,
+    title: strings.search.titleMatch,
+    url: strings.search.urlMatch,
+    note: strings.search.noteMatch,
+    summary: strings.search.summaryMatch,
+    related: strings.search.related,
+  }[kind]
+  const words = kind === 'title' ? matchedWords(match) : []
 
   return (
     <View style={[styles.evidence, { backgroundColor: theme.fillWeak }]}>
       <Text style={[styles.evidenceLabel, { color: theme.textMuted }]}>{label}</Text>
-      {match.field === 'title' ? (
+      {kind === 'title' ? (
         words.length > 0 && (
           <Text style={[styles.small, { color: theme.text }]}>
             {strings.search.titleWords(words)}
@@ -528,7 +533,8 @@ const styles = StyleSheet.create({
   small: { fontSize: 14, lineHeight: 21 },
   searching: { paddingTop: 4, paddingBottom: 8 },
   failedText: { marginBottom: 12 },
-  count: { fontSize: 17, fontWeight: '600', lineHeight: 25, paddingTop: 4, paddingBottom: 10 },
+  resultsHead: { paddingTop: 4, paddingBottom: 10, gap: 2 },
+  count: { fontSize: 17, fontWeight: '600', lineHeight: 25 },
   skeleton: { paddingVertical: 18, gap: 10, borderTopWidth: StyleSheet.hairlineWidth },
   bone12: { height: 12, borderRadius: 6 },
   bone14: { height: 14, borderRadius: 6 },

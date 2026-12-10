@@ -1,5 +1,6 @@
 import type { Content } from '@rebomi/api-contract'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { withoutScheme } from '../library/labels'
 import { useTheme } from '../theme'
 import { IconButton } from '../ui/icon-button'
 import { CloseIcon } from '../ui/icons'
@@ -49,7 +50,7 @@ function Body({
   const title = content.title ?? content.url
   const rows: [string, string][] = [
     [t.dSavedOn, strings.saved.date(new Date(content.savedAt))],
-    [t.dSource, content.url],
+    [t.dSource, withoutScheme(content.url)],
     [t.dBody, dead ? t.dGone : t.extLong[content.extractionLevel]],
   ]
 

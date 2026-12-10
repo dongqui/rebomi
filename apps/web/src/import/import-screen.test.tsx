@@ -186,6 +186,17 @@ describe('북마크 가져오기 화면', () => {
       expect(screen.getByText('웹 주소가 아닌 3개는 가져오지 않았어요.')).toBeTruthy()
       expect(screen.queryByRole('progressbar')).toBeNull()
 
+      // "이어서 할 일"은 세 줄이고, 첫 줄이 다시 보여줄 폴더를 고르는 재노출 설정이다.
+      const next = within(screen.getByRole('navigation', { name: '이어서 할 일' }))
+      expect(next.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+        '/app/resurfacing',
+        '/app/library?view=tidy',
+        '/app/library',
+      ])
+      const folders = next.getByRole('link', { name: /다시 보여줄 폴더 고르기/ })
+      expect(folders.textContent).toContain(
+        '가져온 북마크는 폴더를 고르기 전까지 다시 보여드리지 않아요.',
+      )
       const tidy = screen.getByRole('link', { name: /정리하기/ })
       expect(tidy.getAttribute('href')).toBe('/app/library?view=tidy')
       const library = screen.getByRole('link', { name: /보관함 열기/ })

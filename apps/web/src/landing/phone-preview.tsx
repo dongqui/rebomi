@@ -2,8 +2,10 @@ import type { ReactNode } from 'react'
 import type { LandingCopy } from './copy'
 
 /*
- * 히어로의 휴대폰. 디자인의 모바일 홈(RebomiMobile, iOS) 첫 화면을 그대로 옮긴 **정적인**
- * 그림이다 — 눌러도 아무 일도 일어나지 않고, 보조 기술에는 그림 하나로 읽힌다.
+ * 히어로의 휴대폰. 디자인의 모바일 홈(RebomiMobile, iOS) 첫 화면을 옮긴 **정적인** 그림이다
+ * — 눌러도 아무 일도 일어나지 않고, 보조 기술에는 그림 하나로 읽힌다. 디자인과 다른 것은
+ * 하나다: 카드 아래 세 번째 버튼이 "보관"이 아니라 "삭제"다. 보관을 제품에서 없앴기 때문이고
+ * (2026-11-30) 일부러 그렇게 둔다.
  *
  * 화면은 402×874로 그리고 통째로 줄여서 기기 안에 넣는다. 그래서 안쪽 치수는 디자인의
  * 모바일 화면 값 그대로다.
@@ -166,7 +168,13 @@ export function DetailsLink({ children }: { children: ReactNode }) {
 }
 
 /** 버튼처럼 보이기만 하는 것. 그림의 일부라 누를 수 없다. */
-export function FakeButton({ variant, children }: { variant: 'fill' | 'weak'; children: ReactNode }) {
+export function FakeButton({
+  variant,
+  children,
+}: {
+  variant: 'fill' | 'weak'
+  children: ReactNode
+}) {
   return (
     <div
       className={`flex h-12 min-w-0 flex-1 items-center justify-center rounded-[14px] px-4 text-[17px] leading-[1.252] font-semibold ${
