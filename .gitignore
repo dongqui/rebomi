@@ -16,3 +16,7 @@ dist/
 
 # 검색 평가의 임베딩 캐시 (pnpm search:eval). 다시 만들 수 있다.
 eval/search/.cache/
+
+# 확장의 스토어용 운영 빌드 (pnpm --filter @rebomi/extension build:store)
+apps/extension/dist-store/
+apps/extension/*.zip
