@@ -122,6 +122,7 @@ const OWNED: Record<string, 'deleted' | 'detached'> = {
   push_devices: 'deleted',
   resurfacing_round_pushes: 'deleted',
   subscriptions: 'deleted',
+  ai_batch_items: 'deleted',
   llm_calls: 'detached',
 }
 
@@ -209,6 +210,14 @@ async function fill(userId: string): Promise<{ subject: string; refreshTokenHash
     expiresAt: new Date(Date.now() + 60_000),
     willRenew: true,
     syncedAt: new Date(),
+  })
+  // 배치를 기다리는 항목 (billing.md BILL-6). 배치 자체는 계정에 딸린 것이 아니다.
+  await db.drizzle.insert(schema.aiBatchItems).values({
+    kind: 'summary',
+    contentId: contents[2]!.id,
+    userId,
+    inputHash: 'hash',
+    estimatedTokens: 1,
   })
   const [call] = await db.drizzle
     .insert(schema.llmCalls)

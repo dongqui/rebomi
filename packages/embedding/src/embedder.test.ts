@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { createBgeM3Embedder } from './bge-m3.js'
 import { createFakeEmbedder } from './fake.js'
 import { embedderFromEnv } from './from-env.js'
-import { createGeminiEmbedder, embeddingCostMicroUsdOf, geminiEmbeddingTextOf } from './gemini.js'
+import {
+  createGeminiEmbedder,
+  embeddingCostMicroUsdOf,
+  geminiEmbedRequestOf,
+  geminiEmbeddingTextOf,
+  parseGeminiBatchEmbedding,
+} from './gemini.js'
 import { EmbedderError, normalizeVector, requestSignalOf } from './types.js'
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
@@ -176,6 +182,40 @@ describe('createGeminiEmbedder()', () => {
   it('가격표에 없는 모델은 비용이 0이다', () => {
     expect(embeddingCostMicroUsdOf('gemini-embedding-2', 1_000_000)).toBe(200_000)
     expect(embeddingCostMicroUsdOf('unknown-model', 1_000_000)).toBe(0)
+    // 배치는 표준 가격의 절반이다 (billing.md BILL-6).
+    expect(embeddingCostMicroUsdOf('gemini-embedding-2', 1_000_000, { batch: true })).toBe(100_000)
+    expect(embeddingCostMicroUsdOf('unknown-model', 1_000_000, { batch: true })).toBe(0)
+  })
+})
+
+describe('배치(Batch API)와 함께 쓰는 것', () => {
+  it('배치에 싣는 요청은 바로 부르는 호출이 보내는 요청과 같다', async () => {
+    const fetchSpy = vi.fn<typeof fetch>(() => Promise.resolve(ok({})))
+    const embedder = createGeminiEmbedder({ apiKey: 'test-key', fetch: fetchSpy })
+
+    await embedder.embed(['첫 글', '둘째 글'], { kind: 'document' }).catch(() => {})
+
+    expect(JSON.parse(fetchSpy.mock.calls[0]![1]!.body as string)).toEqual({
+      requests: ['첫 글', '둘째 글'].map((text) =>
+        geminiEmbedRequestOf('gemini-embedding-2', text, 'document'),
+      ),
+    })
+  })
+
+  it('배치의 답에서 벡터와 토큰 수를 읽는다. 토큰 수가 없으면 null이다', () => {
+    expect(
+      parseGeminiBatchEmbedding({
+        embedding: { values: [0.1, 0.2] },
+        usageMetadata: { promptTokenCount: 12 },
+      }),
+    ).toEqual({ values: [0.1, 0.2], inputTokens: 12 })
+    // 64비트 정수는 글자로 온다.
+    expect(parseGeminiBatchEmbedding({ embedding: { values: [1] }, tokenCount: '7' })).toEqual({
+      values: [1],
+      inputTokens: 7,
+    })
+    expect(parseGeminiBatchEmbedding({ embedding: { values: [1] } }).inputTokens).toBeNull()
+    expect(parseGeminiBatchEmbedding(undefined)).toEqual({ values: undefined, inputTokens: null })
   })
 })
 

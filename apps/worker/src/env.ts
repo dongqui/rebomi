@@ -19,6 +19,18 @@ const optionalUrl = optionalText.pipe(
     .optional(),
 )
 
+/** 없어도 되는 양의 정수. 빈 값이면 기본값을 쓴다. */
+const positiveInt = (fallback: number) =>
+  optionalText.transform((value, context) => {
+    if (value === undefined) return fallback
+    const parsed = Number(value)
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      context.addIssue({ code: 'custom', message: '양의 정수여야 합니다' })
+      return z.NEVER
+    }
+    return parsed
+  })
+
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
   /**
@@ -37,6 +49,22 @@ const schema = z.object({
   EMBEDDING_MODEL: z.string().optional(),
   /** bge-m3 임베딩 서버의 주소 (`docker/compose.yml` 의 `embeddings` 프로필). */
   BGE_M3_URL: z.string().optional(),
+  /**
+   * 가져온 콘텐츠의 요약·임베딩을 Gemini Batch API로 보낼지 (billing.md BILL-6). 기본은 꺼짐 —
+   * 가져온 콘텐츠도 바로 처리한다(유료 한도에는 세지 않는다). `GEMINI_API_KEY` 가 있어야 하고,
+   * 임베딩은 제공자가 gemini일 때만 배치로 간다. 켰다가 끄면 기다리던 것은 바로 처리로 넘어가고
+   * 이미 보낸 배치의 결과는 계속 받는다.
+   */
+  AI_BATCH_IMPORTS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /** 끝나지 않은 요약 배치들의 입력 토큰(어림) 합의 상한. 제공자의 대기 토큰 한도 아래로 둔다. */
+  AI_BATCH_SUMMARY_TOKEN_BUDGET: positiveInt(8_000_000),
+  /** 끝나지 않은 임베딩 배치들의 입력 토큰(어림) 합의 상한. */
+  AI_BATCH_EMBED_TOKEN_BUDGET: positiveInt(400_000),
+  /** 보낸 배치가 이 시간 안에 끝나지 않으면 취소하고 다시 시도한다. 제공자는 48시간에 만료시킨다. */
+  AI_BATCH_DEADLINE_HOURS: positiveInt(30),
   /**
    * 재노출 메일 (resurfacing.md RES-8). 아래 다섯 값이 모두 있어야 보낸다. 하나라도 없으면
    * 워커는 뜨고 회차도 만들지만 메일은 보내지 않는다.

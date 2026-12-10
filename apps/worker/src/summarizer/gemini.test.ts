@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   costMicroUsdOf,
   createGeminiSummarizer,
+  geminiSummaryRequestOf,
+  parseGeminiSummary,
   systemInstructionOf,
   videoSystemInstructionOf,
 } from './gemini.js'
@@ -323,5 +325,60 @@ describe('systemInstructionOf()', () => {
 describe('costMicroUsdOf()', () => {
   it('가격표에 없는 모델은 0이다', () => {
     expect(costMicroUsdOf('unknown-model', 1000, 1000)).toBe(0)
+    expect(costMicroUsdOf('unknown-model', 1000, 1000, { batch: true })).toBe(0)
+  })
+
+  it('배치는 표준 가격의 절반이다', () => {
+    expect(costMicroUsdOf('gemini-3.5-flash-lite', 1_000_000, 1_000_000)).toBe(2_800_000)
+    expect(costMicroUsdOf('gemini-3.5-flash-lite', 1_000_000, 1_000_000, { batch: true })).toBe(
+      1_400_000,
+    )
+  })
+})
+
+describe('geminiSummaryRequestOf() — 바로 부를 때와 배치가 함께 쓰는 요청', () => {
+  it('바로 부르는 호출이 보내는 본문과 글자 하나 다르지 않다', async () => {
+    const { summarizer, fetchSpy } = summarizerWith(() =>
+      Promise.resolve(ok(answer({ summary: '요약', points: [] }))),
+    )
+
+    await summarizer.summarize(INPUT)
+
+    expect(fetchSpy.mock.calls[0]![1]!.body).toBe(JSON.stringify(geminiSummaryRequestOf(INPUT)))
+  })
+})
+
+describe('parseGeminiSummary() — 바로 받은 답과 배치의 답을 함께 읽는다', () => {
+  const body = answer({ summary: ' 요약이다. ', points: ['하나', '둘', '셋'] })
+
+  it('배치면 같은 답을 배치 가격으로 셈한다', () => {
+    const options = { model: 'gemini-3.5-flash-lite', withPoints: true }
+    const standard = parseGeminiSummary(body, options)
+    const batch = parseGeminiSummary(body, { ...options, batch: true })
+
+    // 1200 × $0.15 + 150 × $1.25 (100만 토큰당) = 367.5 → 368
+    expect(batch).toEqual({ ...standard, costMicroUsd: 368 })
+    expect(standard.costMicroUsd).toBe(735)
+  })
+
+  it('핵심 포인트를 청하지 않았으면 버린다', () => {
+    expect(parseGeminiSummary(body, { model: 'm', withPoints: false }).points).toEqual([])
+  })
+
+  it('막힌 글은 permanent, 잘린 답과 깨진 답은 transient다', () => {
+    const kindOf = (data: unknown) => {
+      try {
+        parseGeminiSummary(data, { model: 'm', withPoints: true })
+        return null
+      } catch (error) {
+        return (error as SummarizerError).kind
+      }
+    }
+    expect(kindOf({ promptFeedback: { blockReason: 'SAFETY' } })).toBe('permanent')
+    expect(kindOf(answer({ summary: '요약', points: [] }, {}))).toBeNull()
+    expect(kindOf({ candidates: [{ finishReason: 'MAX_TOKENS' }] })).toBe('transient')
+    expect(kindOf({ candidates: [{ finishReason: 'SAFETY' }] })).toBe('permanent')
+    expect(kindOf({ candidates: [{ content: { parts: [{ text: '{' }] } }] })).toBe('transient')
+    expect(kindOf(undefined)).toBe('transient')
   })
 })

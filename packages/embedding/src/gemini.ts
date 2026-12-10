@@ -25,12 +25,25 @@ const PRICES_USD_PER_MILLION: Record<string, number> = {
   'gemini-embedding-001': 0.15,
 }
 
+/**
+ * Batch API의 가격: 표준의 절반 (2026-12-10 공식 가격표). 가져온 콘텐츠의 임베딩이 이 가격으로
+ * 나간다 (billing.md BILL-6).
+ */
+const BATCH_PRICES_USD_PER_MILLION: Record<string, number> = {
+  'gemini-embedding-2': 0.1,
+  'gemini-embedding-001': 0.075,
+}
+
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 
 const REQUEST_TIMEOUT_MS = 30_000
 
-export function embeddingCostMicroUsdOf(model: string, inputTokens: number): number {
-  const price = PRICES_USD_PER_MILLION[model]
+export function embeddingCostMicroUsdOf(
+  model: string,
+  inputTokens: number,
+  options: { batch?: boolean } = {},
+): number {
+  const price = (options.batch ? BATCH_PRICES_USD_PER_MILLION : PRICES_USD_PER_MILLION)[model]
   return price === undefined ? 0 : Math.round(inputTokens * price)
 }
 
@@ -40,6 +53,56 @@ export function embeddingCostMicroUsdOf(model: string, inputTokens: number): num
  */
 export function geminiEmbeddingTextOf(text: string, kind: EmbedKind): string {
   return kind === 'query' ? `task: search result | query: ${text}` : `title: none | text: ${text}`
+}
+
+/** `embedContent` 요청 하나의 본문. 바로 부를 때와 배치로 보낼 때 같은 것을 쓴다. */
+export type GeminiEmbedRequest = {
+  model: string
+  content: { parts: Array<{ text: string }> }
+  outputDimensionality: number
+}
+
+/**
+ * 글 하나를 임베딩하는 요청을 만든다. `batchEmbedContents`(바로)와 Batch API(가져온 콘텐츠)가
+ * 같은 요청을 보낸다 — 두 길의 벡터가 같은 입력에서 나온다.
+ */
+export function geminiEmbedRequestOf(
+  model: string,
+  text: string,
+  kind: EmbedKind,
+  dimensions: number = EMBEDDING_DIMENSIONS,
+): GeminiEmbedRequest {
+  return {
+    model: `models/${model}`,
+    content: { parts: [{ text: geminiEmbeddingTextOf(text, kind) }] },
+    outputDimensionality: dimensions,
+  }
+}
+
+const numberOf = (value: unknown): number | null => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  // 64비트 정수는 JSON에서 글자로 온다.
+  if (typeof value === 'string' && /^\d+$/.test(value)) return Number(value)
+  return null
+}
+
+/**
+ * Batch API가 요청 하나에 준 임베딩 답을 읽는다. 벡터는 검사하지 않고 그대로 준다
+ * (`checkedVectors` 가 한다). 토큰 수는 답에 있으면 주고 없으면 null이다.
+ */
+export function parseGeminiBatchEmbedding(response: unknown): {
+  values: unknown
+  inputTokens: number | null
+} {
+  const answer = (response ?? {}) as {
+    embedding?: { values?: unknown }
+    tokenCount?: unknown
+    usageMetadata?: { promptTokenCount?: unknown }
+  }
+  return {
+    values: answer.embedding?.values,
+    inputTokens: numberOf(answer.usageMetadata?.promptTokenCount) ?? numberOf(answer.tokenCount),
+  }
 }
 
 type GeminiBatchResponse = {
@@ -77,11 +140,7 @@ export function createGeminiEmbedder(options: GeminiEmbedderOptions): Embedder {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': options.apiKey },
         body: JSON.stringify({
-          requests: texts.map((text) => ({
-            model: `models/${model}`,
-            content: { parts: [{ text: geminiEmbeddingTextOf(text, kind) }] },
-            outputDimensionality: dimensions,
-          })),
+          requests: texts.map((text) => geminiEmbedRequestOf(model, text, kind, dimensions)),
         }),
         signal: requestSignalOf(REQUEST_TIMEOUT_MS, signal),
       })

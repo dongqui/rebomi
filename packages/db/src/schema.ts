@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   vector,
   type AnyPgColumn,
@@ -119,6 +120,11 @@ export const llmCalls = pgTable(
     outputTokens: integer('output_tokens').notNull(),
     /** 비용. 100만분의 1달러 단위의 정수다. */
     costMicroUsd: integer('cost_micro_usd').notNull(),
+    /**
+     * 배치(Gemini Batch API)로 나간 호출인가 (billing.md BILL-6). 배치는 표준 가격의 절반이고
+     * `cost_micro_usd` 는 그 가격으로 셈한 값이다.
+     */
+    batch: boolean('batch').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('llm_calls_created_at_idx').on(table.createdAt)],
@@ -949,4 +955,122 @@ export const billingWebhookEvents = pgTable(
     processedAt: timestamp('processed_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('billing_webhook_events_processed_at_idx').on(table.processedAt)],
+)
+
+/** 배치로 보내는 일의 종류: 요약 / 임베딩. 종류마다 배치가 따로다 (엔드포인트가 다르다). */
+export const AI_BATCH_KINDS = ['summary', 'embedding'] as const
+
+/**
+ * 배치 한 건의 상태.
+ * - `submitting`: 행을 만들었고 제공자에 보내는 중이다. 보낸 뒤 죽었으면 이 상태로 남는다 —
+ *   다음 실행이 표시 이름으로 제공자에서 찾아본다(배치 생성은 멱등이 아니다).
+ * - `submitted`: 제공자가 받았다. 결과를 기다린다.
+ * - `applied`: 결과를 받아 항목마다 반영했다.
+ * - `failed`: 통째로 실패·만료·취소됐거나 보내지 못했다. 항목은 다시 시도로 돌아갔다.
+ */
+export const AI_BATCH_STATES = ['submitting', 'submitted', 'applied', 'failed'] as const
+
+/**
+ * 배치 항목의 상태.
+ * - `queued`: 다음 배치를 기다린다.
+ * - `submitted`: 배치에 실려 나갔다.
+ * - `done`: 결과를 반영했다 (재사용으로 끝난 것도 여기다).
+ * - `failed`: 그만뒀다 — 다시 해도 같은 오류이거나, 두 번 실패해 바로 처리로 넘겼다.
+ * - `dropped`: 할 필요가 없어졌다 — 콘텐츠가 더는 기다리지 않거나, 배치가 꺼져 바로 처리로 넘겼다.
+ */
+export const AI_BATCH_ITEM_STATUSES = ['queued', 'submitted', 'done', 'failed', 'dropped'] as const
+
+/**
+ * Gemini Batch API로 보낸 배치 (billing.md BILL-6, architecture.md §7). 가져온 콘텐츠의
+ * 요약·임베딩을 묶어 표준 가격의 절반으로 처리한다. 본문도 결과도 싣지 않는다.
+ *
+ * 계정에 딸린 테이블이 아니다 — 여러 사용자의 항목이 한 배치에 실린다.
+ */
+export const aiBatches = pgTable(
+  'ai_batches',
+  {
+    /** 제공자에 표시 이름(display name)으로도 보낸다 — 보낸 뒤 죽은 배치를 이것으로 찾는다. */
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind', { enum: AI_BATCH_KINDS }).notNull(),
+    model: text('model').notNull(),
+    /** 제공자가 준 이름 (`batches/…`). 제공자가 받기 전에는 null이다. */
+    providerName: text('provider_name'),
+    state: text('state', { enum: AI_BATCH_STATES }).notNull(),
+    /** 마지막으로 본 제공자의 상태 글자 그대로 (`BATCH_STATE_RUNNING` …). 운영자가 보는 값이다. */
+    providerState: text('provider_state'),
+    /** 실은 요청 수. 요약은 항목마다 하나, 임베딩은 청크마다 하나다. */
+    requestCount: integer('request_count').notNull(),
+    /** 실은 입력 토큰의 어림값. 제공자의 대기 토큰 한도를 넘지 않게 제출을 조절하는 데 쓴다. */
+    estimatedTokens: integer('estimated_tokens').notNull(),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    /** 이때까지 끝나지 않으면 취소하고 항목을 다시 시도한다. */
+    deadlineAt: timestamp('deadline_at', { withTimezone: true }),
+    lastPolledAt: timestamp('last_polled_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('ai_batches_kind_check', oneOf(table.kind, AI_BATCH_KINDS)),
+    check('ai_batches_state_check', oneOf(table.state, AI_BATCH_STATES)),
+    // 주기 실행이 끝나지 않은 배치를 고른다.
+    index('ai_batches_state_idx').on(table.state),
+  ],
+)
+
+/**
+ * 배치로 처리할 콘텐츠 한 건의 한 가지 일(요약 또는 임베딩). 콘텐츠의 상태는 그동안
+ * `pending`("생성 중") 그대로다 — 새 상태 값을 만들지 않았다.
+ *
+ * 콘텐츠나 계정이 지워지면 함께 지워진다. 그 뒤에 온 결과는 받을 항목이 없어 버려진다.
+ */
+export const aiBatchItems = pgTable(
+  'ai_batch_items',
+  {
+    /** 요청의 열쇠로도 쓴다: 요약은 `{id}`, 임베딩은 `{id}:{청크 순번}`. */
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind', { enum: AI_BATCH_KINDS }).notNull(),
+    contentId: uuid('content_id')
+      .notNull()
+      .references(() => contents.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 실려 나간 배치. 기다리는 동안과 배치 기록이 지워진 뒤에는 null이다. */
+    batchId: uuid('batch_id').references(() => aiBatches.id, { onDelete: 'set null' }),
+    /** 배치 안에서 이 항목의 첫 요청이 놓인 자리 (0부터). 결과는 자리로 맞춘다. */
+    position: integer('position'),
+    /** 이 항목의 요청 수. 요약은 1, 임베딩은 청크 수다. */
+    requestCount: integer('request_count').notNull().default(1),
+    status: text('status', { enum: AI_BATCH_ITEM_STATUSES }).notNull().default('queued'),
+    /** 배치에서 실패한 횟수. 두 번이면 바로 처리로 넘긴다. */
+    attempts: integer('attempts').notNull().default(0),
+    /** 요약을 쓸 언어. 임베딩은 null이다. */
+    language: text('language', { enum: LOCALES }),
+    /** 핵심 포인트까지 청했는가. 임베딩은 false다. */
+    withPoints: boolean('with_points').notNull().default(false),
+    /** 보낸 요청의 SHA-256 (hex). 결과가 왔을 때 콘텐츠가 그대로인지 본다. */
+    inputHash: text('input_hash').notNull(),
+    /** 입력 토큰의 어림값. */
+    estimatedTokens: integer('estimated_tokens').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('ai_batch_items_kind_check', oneOf(table.kind, AI_BATCH_KINDS)),
+    check('ai_batch_items_status_check', oneOf(table.status, AI_BATCH_ITEM_STATUSES)),
+    check(
+      'ai_batch_items_language_check',
+      sql`${table.language} is null or ${oneOf(table.language, LOCALES)}`,
+    ),
+    // 한 콘텐츠의 한 가지 일은 살아 있는 항목이 하나뿐이다. 같은 잡이 두 번 와도 겹치지 않는다.
+    uniqueIndex('ai_batch_items_live_unique')
+      .on(table.contentId, table.kind)
+      .where(sql`${table.status} in ('queued', 'submitted')`),
+    // 주기 실행이 기다리는 항목을 오래된 것부터 고른다.
+    index('ai_batch_items_kind_status_created_at_idx').on(
+      table.kind,
+      table.status,
+      table.createdAt,
+    ),
+    index('ai_batch_items_batch_id_idx').on(table.batchId),
+  ],
 )

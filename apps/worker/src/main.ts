@@ -3,11 +3,13 @@ import { DOMAIN_FETCH_INTERVAL_MS } from '@rebomi/core'
 import { createDb } from '@rebomi/db'
 import { embedderFromEnv } from '@rebomi/embedding'
 import { createResendSender } from '@rebomi/mail'
+import { createGeminiBatchClient } from './batch/gemini-batch.js'
 import { throttleByDomain } from './domain-throttle.js'
 import { loadEnv } from './env.js'
 import { fetchPage } from './fetch-page.js'
 import { startWorker } from './index.js'
 import { createAiBacklogHandler } from './jobs/ai-backlog.js'
+import { createAiBatchHandler } from './jobs/ai-batch.js'
 import { createBillingReconcileHandler } from './jobs/billing-reconcile.js'
 import { createContentEmbedHandler } from './jobs/content-embed.js'
 import { createContentProcessHandler } from './jobs/content-process.js'
@@ -15,7 +17,7 @@ import { createContentSummarizeHandler } from './jobs/content-summarize.js'
 import { createInquiryRetentionHandler } from './jobs/inquiry-retention.js'
 import { createLinkCheckHandler } from './jobs/link-check.js'
 import { createExpoPushSender } from './push/expo.js'
-import { createGeminiSummarizer } from './summarizer/gemini.js'
+import { DEFAULT_GEMINI_MODEL, createGeminiSummarizer } from './summarizer/gemini.js'
 import { createResurfacingRoundsHandler } from './jobs/resurfacing-rounds.js'
 
 const env = loadEnv()
@@ -32,6 +34,25 @@ if (embedding.embedder) {
   log('worker: 임베딩 제공자', { provider: embedding.provider, model: embedding.embedder.model })
 } else {
   log(`worker: ${embedding.reason} — 임베딩을 만들지 않는다. 임베딩 잡은 큐에 쌓인다.`)
+}
+
+// 가져온 콘텐츠의 배치 (billing.md BILL-6). 배치는 Gemini의 것이라 키가 있어야 한다. 설정이
+// 꺼져 있어도 키가 있으면 잡은 돈다 — 기다리던 항목을 바로 처리로 넘기고 보낸 배치를 마저 받는다.
+const summaryModel = env.SUMMARY_MODEL?.trim() || DEFAULT_GEMINI_MODEL
+const batchClient = geminiApiKey ? createGeminiBatchClient({ apiKey: geminiApiKey }) : null
+const batchImports = env.AI_BATCH_IMPORTS && batchClient !== null
+// 임베딩은 제공자가 Gemini일 때만 배치로 보낸다.
+const batchEmbedding =
+  embedding.embedder && embedding.provider === 'gemini'
+    ? { model: embedding.embedder.model, dimensions: embedding.embedder.dimensions }
+    : null
+if (env.AI_BATCH_IMPORTS && !batchClient) {
+  log('worker: AI_BATCH_IMPORTS가 켜져 있지만 GEMINI_API_KEY가 없어 배치로 보내지 않는다.')
+} else if (batchImports) {
+  log('worker: 가져온 콘텐츠를 배치로 보낸다', {
+    summary: true,
+    embedding: batchEmbedding !== null,
+  })
 }
 
 // 재노출 메일은 다섯 값이 모두 있어야 보낸다. 하나라도 없으면 회차만 만든다.
@@ -90,17 +111,20 @@ const worker = await startWorker({
   },
   contentEmbed: {
     handler: embedding.embedder
-      ? createContentEmbedHandler({ db, embedder: embedding.embedder, log })
+      ? createContentEmbedHandler({
+          db,
+          embedder: embedding.embedder,
+          batchImports: batchImports && batchEmbedding !== null,
+          log,
+        })
       : undefined,
   },
   contentSummarize: {
     handler: geminiApiKey
       ? createContentSummarizeHandler({
           db,
-          summarizer: createGeminiSummarizer({
-            apiKey: geminiApiKey,
-            model: env.SUMMARY_MODEL?.trim() || undefined,
-          }),
+          summarizer: createGeminiSummarizer({ apiKey: geminiApiKey, model: summaryModel }),
+          batchImports,
           log,
         })
       : undefined,
@@ -117,6 +141,32 @@ const worker = await startWorker({
       log,
     }),
   },
+  ...(batchClient
+    ? {
+        aiBatch: {
+          handler: createAiBatchHandler({
+            db,
+            client: batchClient,
+            enabled: batchImports,
+            summaryModel,
+            embedding: batchEmbedding,
+            // 배치에서 두 번 실패했거나 배치가 꺼진 항목이다. 배치로 돌아가지 않게 표시한다.
+            enqueueSummary: async (contentId) => {
+              await worker.sendContentSummarize({ contentId, immediate: true })
+            },
+            enqueueEmbedding: async (contentId) => {
+              await worker.sendContentEmbed({ contentId, immediate: true })
+            },
+            config: {
+              summaryTokenBudget: env.AI_BATCH_SUMMARY_TOKEN_BUDGET,
+              embedTokenBudget: env.AI_BATCH_EMBED_TOKEN_BUDGET,
+              deadlineHours: env.AI_BATCH_DEADLINE_HOURS,
+            },
+            log,
+          }),
+        },
+      }
+    : {}),
   linkCheck: {
     handler: createLinkCheckHandler({
       db,

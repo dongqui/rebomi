@@ -1,10 +1,13 @@
 import { AI_LIMITS, aiUsagePeriod, planAt } from '@rebomi/core'
-import { and, desc, eq, inArray, notInArray, or, schema, type Db } from '@rebomi/db'
+import { and, desc, eq, inArray, ne, notInArray, or, schema, type Db } from '@rebomi/db'
 
 const { aiUsage, contents, users } = schema
 
 /** AI 처리를 기다리는 상태. */
 const WAITING = ['plan_required', 'limit_waiting'] as const
+
+/** 가져온 콘텐츠의 출처 값. 워커의 `isImported` 와 같은 기준이다. */
+const IMPORTED = 'import'
 
 /** 한 번의 실행에서 한 사용자의 콘텐츠를 요약 큐(임베딩 큐)로 보내는 최대 수. 나머지는 다음 실행에서 본다. */
 const MAX_PER_USER_PER_RUN = 500
@@ -52,6 +55,11 @@ export type AiBacklogHandler = () => Promise<AiBacklogResult>
  * 않는다. 다만 요약이 아직 요금제·한도로 기다리는 콘텐츠는 함께 기다리고, 한도가 찼으면 요약이
  * 이미 만들어진 콘텐츠만 보낸다(임베딩 잡의 규칙과 같다).
  *
+ * **가져온 콘텐츠 (billing.md BILL-6):** 유료의 월 한도에 세지 않으므로 남은 한도와 무관하게
+ * 다시 연다. 읽기 전용이 아닌 사용자의 가져온 콘텐츠는 한도가 0이어도 요약·임베딩 큐로 가고,
+ * 남은 한도를 줄이지도 않는다. "유료 기능"을 "한도 초과로 대기"로 바꾸는 것도 가져온 콘텐츠는
+ * 빼고 한다 — 한도를 기다리는 것이 아니다.
+ *
  * 한도의 집행은 요약 잡이 한다. 여기서 보낸 수가 남은 한도보다 많아져도(그 사이 다른 저장이
  * 한도를 썼다) 요약 잡이 넘는 것을 다시 기다리게 한다. 휴지통의 콘텐츠는 보내지 않는다.
  * 한 사용자에서 실패해도 다른 사용자는 계속한다.
@@ -68,11 +76,25 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
       inArray(contents.summaryStatus, WAITING),
     )
 
-  const relabel = (userId: string, from: (typeof WAITING)[number], to: (typeof WAITING)[number]) =>
+  /** 읽기 전용이 됐다: 기다려도 돌아올 한도가 없다. 가져온 것도 직접 저장한 것도 같다. */
+  const relabelPlanRequired = (userId: string) =>
     db.drizzle
       .update(contents)
-      .set({ summaryStatus: to })
-      .where(and(eq(contents.userId, userId), eq(contents.summaryStatus, from)))
+      .set({ summaryStatus: 'plan_required' })
+      .where(and(eq(contents.userId, userId), eq(contents.summaryStatus, 'limit_waiting')))
+
+  /** 한도를 기다린다. 가져온 콘텐츠는 한도에 세지 않으므로 이 안내를 받지 않는다. */
+  const relabelLimitWaiting = (userId: string) =>
+    db.drizzle
+      .update(contents)
+      .set({ summaryStatus: 'limit_waiting' })
+      .where(
+        and(
+          eq(contents.userId, userId),
+          eq(contents.summaryStatus, 'plan_required'),
+          ne(contents.source, IMPORTED),
+        ),
+      )
 
   /**
    * 임베딩을 기다리는 콘텐츠를 임베딩 큐로 보낸다. 읽기 전용이 아닌 사용자에게만 부른다.
@@ -92,7 +114,14 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
           eq(contents.embeddingStatus, 'waiting'),
           hasRoom
             ? notInArray(contents.summaryStatus, [...WAITING])
-            : eq(contents.summaryStatus, 'done'),
+            : or(
+                eq(contents.summaryStatus, 'done'),
+                // 가져온 콘텐츠는 한도를 보지 않는다 (BILL-6).
+                and(
+                  eq(contents.source, IMPORTED),
+                  notInArray(contents.summaryStatus, [...WAITING]),
+                ),
+              ),
         ),
       )
       .orderBy(desc(contents.savedAt), desc(contents.id))
@@ -124,7 +153,7 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
     const plan = planAt(user, at)
     const period = aiUsagePeriod(plan, at)
     if (plan === 'read_only' || period === null) {
-      await relabel(user.id, 'limit_waiting', 'plan_required')
+      await relabelPlanRequired(user.id)
       return { requeued: 0, embeddingsRequeued: 0 }
     }
 
@@ -135,26 +164,35 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
     // 체험은 한도가 없다 (BILL-3) — 기다리는 것이 있으면(예전의 체험 한도로 밀린 것) 모두 보낸다.
     const remaining = plan === 'paid' ? limits.paid - (usage?.count ?? 0) : Number.POSITIVE_INFINITY
 
-    const requeued = await requeueSummariesFor(user, remaining)
+    // 가져온 콘텐츠는 남은 한도와 무관하게 먼저 연다 — 한도를 쓰지 않는다.
+    const requeued =
+      (await reopenSummaries(user.id, true, MAX_PER_USER_PER_RUN)) +
+      (await requeueSummariesFor(user, remaining))
     // 요약을 다시 열고 난 뒤에 본다 — 방금 `pending` 이 된 콘텐츠의 임베딩도 함께 보낸다.
     const embeddingsRequeued = await requeueEmbeddingsFor(user.id, remaining > 0)
     return { requeued, embeddingsRequeued }
   }
 
-  /** 요약을 기다리는 콘텐츠를 남은 한도만큼 요약 큐로 보낸다. 읽기 전용이 아닌 사용자에게만 부른다. */
-  async function requeueSummariesFor(user: { id: string }, remaining: number): Promise<number> {
-    if (remaining <= 0) {
-      await relabel(user.id, 'plan_required', 'limit_waiting')
-      return 0
-    }
-
-    // 최근에 저장한 것부터 (billing.md §5).
+  /**
+   * 요약을 기다리는 콘텐츠를 최근에 저장한 것부터 (billing.md §5) `limit` 개까지 "생성 중"으로
+   * 되돌려 요약 큐에 넣는다. `imported` 로 가져온 것과 직접 저장한 것을 가른다.
+   */
+  async function reopenSummaries(
+    userId: string,
+    imported: boolean,
+    limit: number,
+  ): Promise<number> {
     const picked = await db.drizzle
       .select({ id: contents.id })
       .from(contents)
-      .where(waitingOf(user.id))
+      .where(
+        and(
+          waitingOf(userId),
+          imported ? eq(contents.source, IMPORTED) : ne(contents.source, IMPORTED),
+        ),
+      )
       .orderBy(desc(contents.savedAt), desc(contents.id))
-      .limit(Math.min(remaining, MAX_PER_USER_PER_RUN))
+      .limit(limit)
     if (picked.length === 0) return 0
 
     const reopened = await db.drizzle
@@ -172,10 +210,28 @@ export function createAiBacklogHandler(deps: AiBacklogDeps): AiBacklogHandler {
       .returning({ id: contents.id })
 
     for (const row of reopened) await enqueueSummary(row.id)
+    return reopened.length
+  }
+
+  /**
+   * 직접 저장한 콘텐츠 가운데 요약을 기다리는 것을 남은 한도만큼 요약 큐로 보낸다. 읽기 전용이
+   * 아닌 사용자에게만 부른다.
+   */
+  async function requeueSummariesFor(user: { id: string }, remaining: number): Promise<number> {
+    if (remaining <= 0) {
+      await relabelLimitWaiting(user.id)
+      return 0
+    }
+
+    const reopened = await reopenSummaries(
+      user.id,
+      false,
+      Math.min(remaining, MAX_PER_USER_PER_RUN),
+    )
 
     // 한도보다 많이 기다리고 있으면 나머지는 이제 "한도 초과로 대기"다.
-    await relabel(user.id, 'plan_required', 'limit_waiting')
-    return reopened.length
+    await relabelLimitWaiting(user.id)
+    return reopened
   }
 
   return async () => {

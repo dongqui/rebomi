@@ -810,7 +810,8 @@ describe('요금제에 따른 집행 (BILL-3)', () => {
         normalizedUrl: url,
         title: '제목',
         domain: 'example.com',
-        source: 'import',
+        // 직접 저장한 콘텐츠다. 가져온 것은 한도에 세지 않는다 (BILL-6 — ai-batch.test.ts).
+        source: 'web',
         resurfacingIncluded: false,
         metadataStatus: 'done',
         extractionLevel: 'full',
