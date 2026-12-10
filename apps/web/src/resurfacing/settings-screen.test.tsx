@@ -233,6 +233,21 @@ describe('빈도 (RES-6)', () => {
     expect(screen.queryByText('재노출을 켜면 알림을 받을 수 있어요.')).toBeNull()
   })
 
+  it('읽기 전용 계정이라 거부되면(403) 되돌리고 그 이유를 보인다 (BILL-7)', async () => {
+    const { open } = server({
+      put: () => ({ status: 403, body: errorBody('PAID_PLAN_REQUIRED') }),
+    })
+    open()
+
+    await userEvent.click(await radio('매일'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '체험이나 구독이 끝나서 바꿀 수 없어요.',
+    )
+    expect(radioNow('주 3회').checked).toBe(true)
+    expect(radioNow('매일').checked).toBe(false)
+  })
+
   it('저장하지 못하면 고르기 전으로 되돌리고 이유를 보인다', async () => {
     const { open } = server({ put: () => ({ status: 500, body: errorBody('INTERNAL') }) })
     open()

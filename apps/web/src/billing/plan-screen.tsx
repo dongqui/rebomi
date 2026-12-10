@@ -82,6 +82,13 @@ type Pay =
 
 const IDLE: Pay = { step: 'idle', problem: null }
 
+/**
+ * 유료의 AI 월 한도 (billing.md §2, 2026-12-07 결정 — 디자인 RebomiPlan의 "월 1,000개"). 서버는
+ * 지금 요금제의 한도만 알려 주므로(`GET /me/plan`), 유료가 아닌 사용자에게 보이는 비교표에는 이
+ * 수를 적는다. 서버의 값(`@rebomi/core` 의 `AI_LIMITS.paid`)이 바뀌면 같이 바꾼다.
+ */
+const PAID_AI_MONTHLY_LIMIT = 1000
+
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /** 화면에 지금 적용된 밝기. 결제 화면을 같은 밝기로 연다. */
@@ -131,11 +138,13 @@ const weakLinkClass =
  * 요금제를 화면들이 나눠 쥐고 있지 않아(화면마다 들어올 때 `GET /me` 를 받는다) 여기서 유료가
  * 되면 마이페이지와 가져오기 화면은 다음에 열 때 유료로 보인다.
  *
+ * 요금제는 체험과 유료 둘이고 무료는 없다 (billing.md BILL-1, 2026-12-10). 체험이나 구독이 끝나고
+ * 결제하지 않은 계정은 읽기 전용이다. 체험에는 한도가 없어 사용량 막대를 보이지 않는다.
+ *
  * 디자인과 다른 것: 워드마크와 "마이페이지로"만 있는 상단 바 대신 `/app` 의 앱 틀 안에 놓고
- * 돌아가는 링크를 제목 위에 둔다. 가격은 서버의
- * 설정값이고 없으면 줄을 뺀다(디자인의 "가격 미정"은 자리 표시다). 비교표와 체험 안내의
- * 한도는 서버가 준 수만 적는다. 디자인에 없는 상태를 더했다: 결제 문제, 결제한 곳과 관리
- * 안내, 준비 중, 반영 중, 체험 한도 도달.
+ * 돌아가는 링크를 제목 위에 둔다. 가격은 서버의 설정값이고 없으면 줄을 뺀다. 유료의 월 한도는
+ * 서버가 준 수를 적고, 유료가 아니라 서버가 주지 않을 때만 디자인의 수(`PAID_AI_MONTHLY_LIMIT`)를
+ * 적는다. 디자인에 없는 상태를 더했다: 결제 문제, 결제한 곳과 관리 안내, 준비 중, 반영 중.
  */
 export function PlanScreen({
   client,
@@ -373,8 +382,9 @@ export function PlanScreen({
 
 /**
  * 불러오는 동안의 요금제 화면. 유료가 아닌 사용자가 보는 세 묶음(지금 요금제·구독하기·비교)과
- * 같은 상자를 쓴다 — 지금 요금제에는 AI 처리 수가, 구독하기에는 가격이 있는 모양이다.
- * 유료면 구독하기 묶음이 없고 구독 정보가 붙어 높이가 다르다.
+ * 같은 상자를 쓴다 — 지금 요금제에는 이름과 설명 줄만 있고(사용량 막대는 유료에만 있다),
+ * 구독하기에는 가격이 있는 모양이다. 유료면 구독하기 묶음이 없고 사용량과 구독 정보가 붙어
+ * 높이가 다르다.
  */
 function PlanSkeleton() {
   const t = useCopy().plan
@@ -391,15 +401,6 @@ function PlanSkeleton() {
           <p className={lineClass}>
             <TextBone className="w-72 max-w-full" />
           </p>
-          <Bone className="mt-4 h-2 rounded-full" />
-          <div className="mt-2 flex justify-between gap-3 text-sm leading-normal">
-            <span>
-              <TextBone className="w-28" />
-            </span>
-            <span>
-              <TextBone className="w-16" />
-            </span>
-          </div>
         </div>
       </section>
 
@@ -454,8 +455,9 @@ function PlanSkeleton() {
               ))}
             </tbody>
           </table>
-          {/* 비교표 아래의 안내는 넓은 화면에서 두 줄이다. */}
+          {/* 비교표 아래의 안내는 넓은 화면에서 세 줄이다. */}
           <p className={noteClass}>
+            <TextBone className="w-full" />
             <TextBone className="w-full" />
             <TextBone className="w-1/2" />
           </p>
@@ -465,14 +467,16 @@ function PlanSkeleton() {
   )
 }
 
-/** 지금 요금제: 이름, 남은 날이나 갱신일, AI 처리 수, 유료면 구독 정보. */
+/** 지금 요금제: 이름, 남은 날이나 갱신일, 유료면 이번 달 AI 처리 수와 구독 정보. */
 function CurrentPlan({ plan, started }: { plan: PlanStatus; started: boolean }) {
   const copy = useCopy()
   const t = copy.plan
   const { trial } = plan
-  // 한도가 없으면(체험, `limit` 이 null) 처리 수 막대를 그리지 않는다. 화면은 #221에서 고친다.
+  // 사용량은 유료에만 보인다. 체험에는 한도가 없고(`limit` 이 null) 읽기 전용에는 AI 처리가 없다.
   const ai =
-    plan.ai !== null && plan.ai.limit !== null ? { ...plan.ai, limit: plan.ai.limit } : null
+    plan.plan === 'paid' && plan.ai !== null && plan.ai.limit !== null
+      ? { ...plan.ai, limit: plan.ai.limit }
+      : null
   const subscription = plan.plan === 'paid' ? plan.subscription : null
   const until = subscription?.expiresAt ? new Date(subscription.expiresAt) : null
   const ending = subscription !== null && !subscription.willRenew && until !== null
@@ -487,7 +491,6 @@ function CurrentPlan({ plan, started }: { plan: PlanStatus; started: boolean }) 
           : t.renewsSide(until)
 
   const percent = ai ? Math.min(100, Math.round((ai.used / ai.limit) * 100)) : 0
-  const usageLabel = plan.plan === 'trial' ? t.usageTrial : t.usage
 
   return (
     <div data-testid="plan-current" className={cardClass}>
@@ -513,7 +516,7 @@ function CurrentPlan({ plan, started }: { plan: PlanStatus; started: boolean }) 
         <div>
           <div
             role="progressbar"
-            aria-label={usageLabel}
+            aria-label={t.usage}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
@@ -522,7 +525,7 @@ function CurrentPlan({ plan, started }: { plan: PlanStatus; started: boolean }) 
             <div className="h-full rounded-full bg-brand" style={{ width: `${percent}%` }} />
           </div>
           <div className="mt-2 flex justify-between gap-3 text-sm leading-normal text-sub">
-            <span>{usageLabel}</span>
+            <span>{t.usage}</span>
             <span data-testid="plan-usage" className="tabular-nums">
               {t.usageText(ai.used, ai.limit)}
             </span>
@@ -530,9 +533,7 @@ function CurrentPlan({ plan, started }: { plan: PlanStatus; started: boolean }) 
         </div>
       )}
 
-      {ai && ai.used >= ai.limit && (
-        <p className={warnClass}>{plan.plan === 'trial' ? t.overTrial : t.over}</p>
-      )}
+      {ai && ai.used >= ai.limit && <p className={warnClass}>{t.over}</p>}
       {ending && <p className={warnClass}>{t.ending(until)}</p>}
       {subscription?.billingIssue && (
         <p role="alert" className={errClass}>
@@ -688,17 +689,21 @@ function Buy({
   )
 }
 
-/** 무료와 유료의 차이. 한도는 서버가 지금 요금제에 대해 준 수만 적는다. */
+/**
+ * 체험과 유료의 차이 (디자인 RebomiPlan의 비교표). 다른 것은 AI 한도뿐이다 — 체험은 한도가
+ * 없고 유료는 월 한도가 있다. 표 아래에 체험이 끝난 뒤(읽기 전용)를 적는다.
+ */
 function Compare({ plan }: { plan: PlanStatus }) {
   const t = useCopy().plan
-  const limit = (name: PlanStatus['plan']) => (plan.plan === name && plan.ai ? plan.ai.limit : null)
+  // 유료면 서버가 준 한도를, 아니면 정해진 수를 적는다 (`PAID_AI_MONTHLY_LIMIT`).
+  const paidLimit = (plan.plan === 'paid' ? plan.ai?.limit : null) ?? PAID_AI_MONTHLY_LIMIT
 
   const rows: [string, string, string][] = [
     [t.rows.saving, t.unlimited, t.unlimited],
     [t.rows.keyword, t.yes, t.yes],
     [t.rows.resurfacing, t.yes, t.yes],
-    [t.rows.ai, t.no, t.paidAi(limit('paid'))],
-    [t.rows.importing, t.no, t.unlimited],
+    [t.rows.ai, t.noLimit, t.paidAi(paidLimit)],
+    [t.rows.importing, t.unlimited, t.unlimited],
   ]
   const cell = 'border-t border-line py-3 text-left align-top font-normal'
 
@@ -709,7 +714,7 @@ function Compare({ plan }: { plan: PlanStatus }) {
           <tr className="text-sm text-muted">
             <td className="pb-3" />
             <th scope="col" className="pb-3 text-left font-semibold">
-              {t.free}
+              {t.trial}
             </th>
             <th scope="col" className="pb-3 text-left font-semibold">
               {t.paid}
@@ -717,18 +722,18 @@ function Compare({ plan }: { plan: PlanStatus }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map(([name, free, paid]) => (
+          {rows.map(([name, trial, paid]) => (
             <tr key={name}>
               <th scope="row" className={`${cell} w-[44%] text-sub`}>
                 {name}
               </th>
-              <td className={`${cell} text-body`}>{free}</td>
+              <td className={`${cell} text-body`}>{trial}</td>
               <td className={`${cell} text-body`}>{paid}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className={noteClass}>{t.trialNote(limit('trial'))}</p>
+      <p className={noteClass}>{t.afterTrialNote(paidLimit)}</p>
     </div>
   )
 }

@@ -70,6 +70,8 @@ type Options = {
   pageSize?: number
   /** 이 요청은 받지 못한 것으로 한다. */
   fail?: (request: FakeRequest) => boolean
+  /** 이 요청은 읽기 전용 계정이라 거부한 것으로 한다 (403 `PAID_PLAN_REQUIRED`). */
+  refuse?: (request: FakeRequest) => boolean
   /** 이 경로의 요청은 `release` 를 부를 때까지 답이 오지 않는다. */
   hold?: (path: string) => boolean
 }
@@ -116,6 +118,7 @@ async function setup(initial: Stored[], options: Options = {}) {
   const fake = fakeApi((request) => {
     if (request.path === '/auth/refresh') return refreshed
     if (options.fail?.(request)) return 'offline'
+    if (options.refuse?.(request)) return { status: 403, body: errorBody('PAID_PLAN_REQUIRED') }
     if (request.path === '/resurfacing/feed') {
       return { status: 200, body: { round: null, cards: [] } }
     }
@@ -764,6 +767,19 @@ describe('메모 (LIB-5)', () => {
 
     expect(await (await rowOf('읽을 글')).findByText('새 메모')).toBeDefined()
     expect((await rowOf('읽을 글')).queryByRole('alert')).toBeNull()
+  })
+
+  it('읽기 전용 계정이라 거부되면(403) 다시 시도하라는 말 대신 이유를 알린다 (BILL-7)', async () => {
+    await setup([saved({ title: '읽을 글' })], {
+      refuse: (request) => request.path.endsWith('/note'),
+    })
+
+    await act1('읽을 글', '메모 쓰기')
+    await userEvent.type(await field('읽을 글'), '쓰던 메모{Enter}')
+
+    const alert = await (await rowOf('읽을 글')).findByRole('alert')
+    expect(alert.textContent).toBe('체험이나 구독이 끝나서 바꿀 수 없어요.')
+    expect((await field('읽을 글')).value).toBe('쓰던 메모')
   })
 
   it('서버가 받지 않으면 저장하지 못했다고 알리고 쓰던 것은 그대로 둔다', async () => {

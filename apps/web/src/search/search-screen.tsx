@@ -210,7 +210,7 @@ const SKELETON_ROWS = [
  * 보기("일치한 단어" 칩, "뜻이 비슷해요" 배지)는 없다.
  *
  * 입력 전 화면은 요금제를 따른다 (2026-12-10 결정): 뜻으로도 찾는 체험·유료에는 문장으로
- * 적어 보라는 설명과 예시 검색어를, 키워드로만 찾는 무료와 요금제를 모를 때는 단어로 찾는다는
+ * 적어 보라는 설명과 예시 검색어를, 키워드로만 찾는 읽기 전용 계정과 요금제를 모를 때는 단어로 찾는다는
  * 설명만 보인다. 예시를 누르면 그 문장을 검색창에 넣고 찾는다.
  */
 export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Date }) {
@@ -234,7 +234,7 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
           </h1>
           {search.semantic ? (
             <>
-              <p className="text-sub">{copy.search.idleDescSemantic}</p>
+              <p className="text-sub">{copy.search.idleDesc}</p>
               <button
                 type="button"
                 onClick={() => search.submit(copy.search.idleExample)}
@@ -244,7 +244,7 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
               </button>
             </>
           ) : (
-            <p className="text-sub">{copy.search.idleDesc}</p>
+            <p className="text-sub">{copy.search.idleDescReadOnly}</p>
           )}
         </>
       )}

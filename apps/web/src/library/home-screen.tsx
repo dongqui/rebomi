@@ -4,9 +4,10 @@ import { useState } from 'react'
 import {
   RESURFACING_SECTION_CLASS,
   ResurfacingHeading,
+  ResurfacingPending,
   ResurfacingSection,
 } from '@/resurfacing/resurfacing-section'
-import { IMPORT_PATH } from '@/shell/app-shell'
+import { IMPORT_PATH, PLAN_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
 import { ArrowLink, Button, ButtonLink } from '@/ui/buttons'
 import { Bone, Loading, TextBone } from '@/ui/skeleton'
@@ -67,6 +68,31 @@ function RecentSkeleton() {
 }
 
 /**
+ * 읽기 전용 계정의 안내 (디자인 RebomiWeb의 홈, billing.md BILL-7): 체험이나 구독이 끝났다는 것과
+ * 요금제 화면으로 가는 "구독하기". "오늘의 재발견"이 있던 자리에 놓인다. 모양은 메일 수신을
+ * 권하는 카드와 같다.
+ */
+function ReadOnlyNotice() {
+  const t = useCopy().readOnly
+
+  return (
+    <div
+      role="group"
+      aria-labelledby="read-only-heading"
+      className="mt-3 max-w-[780px] rounded-3xl border border-line bg-surface p-5"
+    >
+      <h1 id="read-only-heading" className="text-[17px] font-semibold text-strong">
+        {t.title}
+      </h1>
+      <p className="mt-1 text-[15px] text-sub">{t.desc}</p>
+      <div className="mt-3.5 flex flex-wrap gap-2">
+        <ButtonLink href={PLAN_PATH}>{t.subscribe}</ButtonLink>
+      </div>
+    </div>
+  )
+}
+
+/**
  * 홈: 오늘의 재발견과 최근 저장 (resurfacing.md RES-4, library.md LIB-1, capture.md CAP-7).
  *
  * "오늘의 재발견"이 먼저고 그 아래(넓은 화면에서는 옆)가 최근 저장이다 — 디자인의 웹 홈과
@@ -75,14 +101,19 @@ function RecentSkeleton() {
  * 첫 사용 안내만 보인다. 줄마다 가운데 열이 요약 자리다 (summary.md SUM-3~5). 줄 앞의 대표
  * 이미지는 디자인에 없지만 넣기로 했다 (2026-12-03) — 이미지가 없는 줄도 같은 자리를 비워
  * 제목이 한 줄로 맞는다.
+ *
+ * 읽기 전용 계정(체험이나 구독이 끝남)에게는 "오늘의 재발견"을 통째로 감추고 그 자리에 안내와
+ * "구독하기"를 둔다. 최근 저장은 그대로다 — 저장한 것이 없어도 첫 사용 안내 대신 이 안내를
+ * 보인다(새로 저장할 수 없다). 요금제를 아직 모르는 동안에는 재발견의 뼈대만 둔다.
  */
 export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date }) {
   const copy = useCopy()
-  const { library, openSaveLink } = useLibraryContext()
+  const { library, openSaveLink, plan } = useLibraryContext()
+  const readOnly = plan.value === 'read_only'
   // 저장일 표기의 기준 시각. 화면이 뜰 때 한 번 정한다.
   const [now] = useState(clock)
 
-  if (library.load.kind === 'ready' && library.items.length === 0) {
+  if (!readOnly && library.load.kind === 'ready' && library.items.length === 0) {
     return (
       <section aria-labelledby="resurfacing-heading" className={RESURFACING_SECTION_CLASS}>
         <ResurfacingHeading />
@@ -103,10 +134,23 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
   }
 
   return (
-    <div className="desk:grid desk:grid-cols-[minmax(0,560px)_minmax(0,1fr)] desk:items-start desk:gap-x-12">
-      <ResurfacingSection now={now} />
+    <div
+      className={
+        // 읽기 전용이면 재발견이 없어 한 단이다 (디자인의 같은 화면).
+        readOnly
+          ? undefined
+          : 'desk:grid desk:grid-cols-[minmax(0,560px)_minmax(0,1fr)] desk:items-start desk:gap-x-12'
+      }
+    >
+      {readOnly ? (
+        <ReadOnlyNotice />
+      ) : plan.settled ? (
+        <ResurfacingSection now={now} />
+      ) : (
+        <ResurfacingPending />
+      )}
 
-      <section aria-labelledby="recent-heading" className="mt-10 desk:mt-3">
+      <section aria-labelledby="recent-heading" className={readOnly ? 'mt-10' : 'mt-10 desk:mt-3'}>
         <div className="mb-2 flex items-center justify-between gap-3">
           <h2 id="recent-heading" className="text-[17px] font-semibold text-strong">
             {copy.home.recent}

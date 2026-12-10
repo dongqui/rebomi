@@ -3,6 +3,7 @@
 import type { ApiClient } from '@rebomi/api-client'
 import type { ResurfacingCard, ResurfacingFeed } from '@rebomi/api-contract'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isReadOnlyRefusal } from '@/library/labels'
 import type { Library } from '@/library/use-library'
 import { useCopy } from '@/shell/locale-context'
 import { useToast } from '@/ui/toast'
@@ -137,13 +138,20 @@ export function useResurfacing(client: ResurfacingClient, library: Library): Res
       if (position === -1) return
       setCards((current) => current.filter((item) => item.content.id !== id))
 
-      client.actOnResurfacingCard(id, action).then(onDone, () => {
+      client.actOnResurfacingCard(id, action).then(onDone, (error: unknown) => {
         setCards((current) =>
           current.some((item) => item.content.id === id)
             ? current
             : [...current.slice(0, position), card, ...current.slice(position)],
         )
-        toast.show(action === 'trash' ? copy.search.deleteFailed : copy.resurfacing.actionFailed)
+        // 읽기 전용 계정이라 거부된 것은 이유를 알린다 — 다시 시도해도 되지 않는다.
+        toast.show(
+          action === 'trash'
+            ? copy.search.deleteFailed
+            : isReadOnlyRefusal(error)
+              ? copy.readOnly.change
+              : copy.resurfacing.actionFailed,
+        )
       })
     },
     [client, toast, copy],

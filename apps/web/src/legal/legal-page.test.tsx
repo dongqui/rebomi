@@ -180,7 +180,26 @@ describe('LegalPage — 이용약관', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: '아직 정하지 않은 것 (준비 중)' }),
     ).toBeDefined()
-    expect(text()).toContain('가격과 결제·환불 조건은 준비 중이에요')
+  })
+
+  it('요금제 문단은 체험·유료·읽기 전용을 말하고 무료 요금제가 없다 (BILL-1)', () => {
+    render(<LegalPage doc="terms" locale="ko" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 2, name: '요금제' })).toBeDefined()
+    expect(text()).toContain(
+      '가입하면 14일 동안 모든 기능을 체험할 수 있어요. 그 뒤에는 유료(월 $5.99 구독)로 쓸 수 있어요. 체험이나 구독이 끝나고 결제하지 않으면 계정이 읽기 전용이 돼요. 저장한 것을 보고 찾고 내보낼 수는 있지만 새로 저장할 수는 없어요. 저장한 것은 그대로 남아요.',
+    )
+    expect(text()).not.toContain('무료')
+  })
+
+  it('영어 약관의 요금제 문단에도 free plan이 없다', () => {
+    render(<LegalPage doc="terms" locale="en" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Plans' })).toBeDefined()
+    expect(text()).toContain(
+      'When you sign up you get a 14-day trial with every feature. After that, Rebomi is a paid monthly subscription at $5.99 a month. If a trial or subscription ends without payment, your account becomes read-only: you can still view, search and export what you saved, but you can’t save anything new. What you saved is kept.',
+    )
+    expect(text()).not.toMatch(/\bfree\b/i)
   })
 
   it('두 문서를 오가는 링크가 있고 지금 문서를 표시한다', () => {

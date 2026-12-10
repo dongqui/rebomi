@@ -71,9 +71,18 @@ function isUnreachable(error: unknown): boolean {
   return error instanceof ApiError && error.code === ERROR_CODES.NETWORK
 }
 
+/**
+ * 서버가 읽기 전용 계정이라 거부했는가 (403 `PAID_PLAN_REQUIRED`, billing.md BILL-7). 화면은
+ * 요금제를 보고 미리 막지 않는다 — 서버의 답을 따른다.
+ */
+export function isReadOnlyRefusal(error: unknown): boolean {
+  return error instanceof ApiError && error.code === ERROR_CODES.PAID_PLAN_REQUIRED
+}
+
 /** 저장 실패를 사용자에게 보일 문구로 바꾼다. 분기는 에러 코드로만 한다. */
 export function saveErrorMessage(error: unknown, copy: AppCopy): string {
   if (isUnreachable(error)) return copy.errors.unreachable
+  if (isReadOnlyRefusal(error)) return copy.readOnly.save
   if (error instanceof ApiError && error.code === ERROR_CODES.VALIDATION_FAILED) {
     return copy.saveDialog.invalid
   }
@@ -82,7 +91,8 @@ export function saveErrorMessage(error: unknown, copy: AppCopy): string {
 
 /** 메모를 저장하지 못한 이유를 사용자에게 보일 문구로 바꾼다. */
 export function noteErrorMessage(error: unknown, copy: AppCopy): string {
-  return isUnreachable(error) ? copy.errors.unreachable : copy.library.memoFailed
+  if (isUnreachable(error)) return copy.errors.unreachable
+  return isReadOnlyRefusal(error) ? copy.readOnly.change : copy.library.memoFailed
 }
 
 /** 목록을 받지 못한 이유를 사용자에게 보일 문구로 바꾼다. */
