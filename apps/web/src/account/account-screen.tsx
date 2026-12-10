@@ -18,6 +18,7 @@ import { THEMES, useTheme } from '@/theme/theme'
 import { Button } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
 import { Bone, Loading, TextBone } from '@/ui/skeleton'
+import { PageFrame } from '@/ui/page-frame'
 
 type Client = Pick<
   ApiClient,
@@ -160,11 +161,15 @@ export function AccountScreen({ client }: { client: Client }) {
   }, [client, attempt, copy])
 
   return (
-    <div className="mx-auto max-w-[600px] text-[17px] leading-[1.55]">
-      <h1 className="mb-[22px] text-[30px] leading-[1.15] font-bold tracking-[-0.015em] text-strong roomy:mb-7 roomy:text-[40px]">
-        {copy.account.title}
-      </h1>
-
+    <PageFrame
+      head={
+        <>
+          <h1 className="mb-[22px] text-[30px] leading-[1.15] font-bold tracking-[-0.015em] text-strong roomy:mb-7 roomy:text-[40px] desk:text-[32px]">
+            {copy.account.title}
+          </h1>
+        </>
+      }
+    >
       {load.status === 'loading' && (
         <Loading label={copy.home.loading}>
           <IdentitySkeleton />
@@ -253,7 +258,7 @@ export function AccountScreen({ client }: { client: Client }) {
         {/* 확인할 이메일을 알아야 하므로 계정 정보를 받은 뒤에만 있다. */}
         {load.status === 'ready' && <DeleteAccount client={client} email={load.account.email} />}
       </div>
-    </div>
+    </PageFrame>
   )
 }
 

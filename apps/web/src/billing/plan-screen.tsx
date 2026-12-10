@@ -14,6 +14,7 @@ import { useCopy, useLocale } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
 import { Bone, Loading, TextBone } from '@/ui/skeleton'
 import type { CheckoutGateway, CheckoutSignal } from './checkout'
+import { PageFrame } from '@/ui/page-frame'
 
 type Client = Pick<
   ApiClient,
@@ -298,18 +299,22 @@ export function PlanScreen({
   }
 
   return (
-    <div className="mx-auto max-w-[600px] text-[17px] leading-[1.55]">
-      <Link
-        href={ACCOUNT_PATH}
-        className="mb-2 inline-flex min-h-8 items-center text-[15px] text-link hover:underline"
-      >
-        {t.back}
-      </Link>
-      <h1 className="mb-3 text-[30px] leading-[1.15] font-bold tracking-[-0.015em] text-strong roomy:text-[40px]">
-        {t.title}
-      </h1>
-      <p className="text-sub">{t.sub}</p>
-
+    <PageFrame
+      head={
+        <>
+          <Link
+            href={ACCOUNT_PATH}
+            className="mb-2 inline-flex min-h-8 items-center text-[15px] text-link hover:underline"
+          >
+            {t.back}
+          </Link>
+          <h1 className="mb-3 text-[30px] leading-[1.15] font-bold tracking-[-0.015em] text-strong roomy:text-[40px] desk:text-[32px]">
+            {t.title}
+          </h1>
+          <p className="text-sub">{t.sub}</p>
+        </>
+      }
+    >
       {load.status === 'loading' && (
         <Loading label={copy.home.loading}>
           <PlanSkeleton />
@@ -361,7 +366,7 @@ export function PlanScreen({
           </section>
         </>
       )}
-    </div>
+    </PageFrame>
   )
 }
 

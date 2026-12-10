@@ -8,6 +8,7 @@ import { ACCOUNT_PATH } from '@/shell/app-shell'
 import type { AppCopy } from '@/shell/copy'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
+import { PageFrame } from '@/ui/page-frame'
 
 type Client = Pick<ApiClient, 'sendInquiry'>
 
@@ -79,17 +80,21 @@ export function ContactScreen({
   }
 
   return (
-    <div className="mx-auto max-w-[600px] text-[17px] leading-[1.55]">
-      {/* 보낸 뒤에는 확인 카드에 같은 링크가 있다. */}
-      {!sent && (
-        <Link href={ACCOUNT_PATH} className={`${backLinkClass} mb-2`}>
-          {copy.contact.back}
-        </Link>
-      )}
-      <h1 className="mb-[22px] text-[30px] leading-[1.15] font-bold tracking-[-0.015em] text-strong roomy:mb-7 roomy:text-[40px]">
-        {copy.contact.title}
-      </h1>
-
+    <PageFrame
+      head={
+        <>
+          {/* 보낸 뒤에는 확인 카드에 같은 링크가 있다. */}
+          {!sent && (
+            <Link href={ACCOUNT_PATH} className={`${backLinkClass} mb-2`}>
+              {copy.contact.back}
+            </Link>
+          )}
+          <h1 className="mb-[22px] text-[30px] leading-[1.15] font-bold tracking-[-0.015em] text-strong roomy:mb-7 roomy:text-[40px] desk:text-[32px]">
+            {copy.contact.title}
+          </h1>
+        </>
+      }
+    >
       {sent ? (
         <div role="status" className="rounded-[20px] border border-line bg-surface px-5 py-6">
           <div className="text-xl leading-[1.3] font-bold text-strong">
@@ -161,6 +166,6 @@ export function ContactScreen({
           </div>
         </form>
       )}
-    </div>
+    </PageFrame>
   )
 }

@@ -482,7 +482,7 @@ export function LibraryScreen({
                 }
 
   return (
-    <section className="mx-auto max-w-[820px]">
+    <section>
       <h1 className="mt-3 text-2xl leading-[1.35] font-bold text-strong">{copy.library.title}</h1>
 
       <div role="group" aria-label={copy.library.views} className="mt-4 flex flex-wrap gap-2">

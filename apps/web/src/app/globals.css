@@ -60,6 +60,8 @@
   /* 디자인의 두 경계: 560px 이하에서 대화상자가 화면을 채우고, 860px 이하에서 한 단이 된다. */
   --breakpoint-roomy: 561px;
   --breakpoint-wide: 861px;
+  /* 본문이 두 단으로 나뉘는 너비 (왼쪽 메뉴 224px + 본문 두 단). */
+  --breakpoint-desk: 1161px;
 
   --color-bg: var(--rb-bg);
   --color-surface: var(--rb-surface);
@@ -84,6 +86,11 @@
 }
 
 @layer base {
+  /* 스크롤바가 생기고 사라질 때 가운데 놓인 축이 좌우로 흔들리지 않게 자리를 늘 잡아 둔다. */
+  html {
+    scrollbar-gutter: stable;
+  }
+
   body {
     background: var(--rb-bg);
     color: var(--rb-text);
