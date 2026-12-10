@@ -1,4 +1,5 @@
-import type { SearchMatch, SearchMatchField } from '@rebomi/api-contract'
+import type { SearchMatch, SearchMatchField, SearchResult } from '@rebomi/api-contract'
+import { summaryViewOf } from '../library/labels'
 
 /*
  * 웹의 `apps/web/src/search/evidence.ts` 와 같은 규칙이다. 클라이언트끼리 화면 코드를
@@ -48,4 +49,32 @@ export function matchedWords(match: SearchMatch): string[] {
     .filter((segment) => segment.hit)
     .map((segment) => segment.text)
   return [...new Set(words)]
+}
+
+/** 근거 상자의 이름표가 무엇인지. 문구는 화면이 고른다. */
+export type EvidenceLabel = 'similar' | 'title' | 'url' | 'note' | 'summary' | 'related'
+
+/**
+ * 근거의 이름표. 뜻이 가까워 찾은 구절(`kind: 'semantic'`)은 어디서 나왔든 "뜻이 비슷한
+ * 문장"이다 — 검색어의 글자가 그 안에 없다는 것을 알린다. 나머지는 일치한 곳이 정한다.
+ */
+export function evidenceLabelOf(match: SearchMatch): EvidenceLabel {
+  if (match.kind === 'semantic') return 'similar'
+  switch (match.field) {
+    case 'title':
+    case 'url':
+    case 'note':
+    case 'summary':
+      return match.field
+    default:
+      return 'related'
+  }
+}
+
+/**
+ * 받은 결과 가운데 요약을 기다리는 콘텐츠가 있는가. 그런 콘텐츠는 요약과 본문의 뜻으로는
+ * 아직 찾을 수 없어 제목과 주소로 찾았다고 알린다.
+ */
+export function hasPendingSummary(results: SearchResult[]): boolean {
+  return results.some(({ content }) => summaryViewOf(content).kind === 'pending')
 }

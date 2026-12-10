@@ -12,6 +12,36 @@ const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(),
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /**
+ * 날짜를 적는다: "2026년 10월 21일" / "Oct 21, 2026" (디자인의 `savedOn`).
+ * 보는 사람의 시간대 기준이다.
+ */
+export function formatDate(date: Date, locale: Locale): string {
+  return new Intl.DateTimeFormat(INTL_LOCALES[locale], {
+    dateStyle: locale === 'ko' ? 'long' : 'medium',
+  }).format(date)
+}
+
+/**
+ * 재노출 카드의 저장일 (디자인 RbCard): 얼마나 전에 저장했는지를 큰 단위로 적는다 —
+ * "오늘 저장 · 8일 전 저장 · 3주 전 저장 · 2달 전 저장 · 1년 전 저장".
+ *
+ * 달력으로 2주가 안 되면 날, 8주가 안 되면 주, 1년이 안 되면 달(30일), 그 뒤로는 해(365일)다.
+ * 모바일의 `formatSavedAgo` 와 같은 규칙이다 — 두 곳의 카드가 같은 말을 한다. 날짜 경계는
+ * 보는 사람의 시간대 기준이고, 시계가 어긋나 미래로 보이는 것도 "오늘"이다.
+ */
+export function formatSavedAgo(savedAt: string, now: Date, copy: AppCopy): string {
+  const days = Math.round(
+    (startOfDay(now).getTime() - startOfDay(new Date(savedAt)).getTime()) / DAY_MS,
+  )
+  const t = copy.resurfacing
+  if (days < 1) return t.savedToday
+  if (days < 14) return t.savedAgo(days, 'day')
+  if (days < 56) return t.savedAgo(Math.floor(days / 7), 'week')
+  if (days < 365) return t.savedAgo(Math.floor(days / 30), 'month')
+  return t.savedAgo(Math.floor(days / 365), 'year')
+}
+
+/**
  * 저장일을 지금으로부터의 거리로 적는다: "방금 · 5분 전 · 3시간 전 · 어제 · 2일 전".
  * 달력으로 7일이 넘으면 날짜로 적는다. 날짜 경계는 보는 사람의 시간대 기준이다.
  */
@@ -21,9 +51,7 @@ export function formatSaved(savedAt: string, now: Date, locale: Locale, copy: Ap
   const relative = new Intl.RelativeTimeFormat(intlLocale, { numeric: 'always' })
 
   const days = Math.round((startOfDay(now).getTime() - startOfDay(saved).getTime()) / DAY_MS)
-  if (days >= 7) {
-    return new Intl.DateTimeFormat(intlLocale, { dateStyle: 'medium' }).format(saved)
-  }
+  if (days >= 7) return formatDate(saved, locale)
   // 하루 전만 낱말로 적는다("어제"). 이틀 전부터는 숫자다 — "그저께"가 아니라 "2일 전".
   if (days === 1) {
     const worded = new Intl.RelativeTimeFormat(intlLocale, { numeric: 'auto' })

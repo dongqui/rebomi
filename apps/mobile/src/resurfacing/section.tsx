@@ -1,6 +1,14 @@
 import type { ResurfacingCard } from '@rebomi/api-contract'
 import { useEffect, useState } from 'react'
-import { Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import {
+  Alert,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { useTheme } from '../theme'
 import { Sheet } from '../ui/sheet'
 import { Snackbar } from '../ui/snackbar'
@@ -15,18 +23,29 @@ const NOTICE_MS = 6000
 type Props = {
   store: ResurfacingStore
   state: ResurfacingState
+  /** 저장한 콘텐츠가 하나도 없다 — 회차가 없다는 안내 대신 저장하는 법을 알린다. */
+  first?: boolean
   /** 원문을 연다. */
   openUrl(url: string): void
+  /** 마친 화면의 "보관함 보기"가 보관함 탭으로 간다. */
+  onOpenLibrary(): void
   now: Date
 }
 
 /**
  * 홈의 "오늘의 재발견" (resurfacing.md RES-4·RES-5, 디자인 RebomiMobile의 홈).
  *
- * 받는 중 · 받지 못함 · 회차 없음 · 카드 · 마침을 서로 다르게 보인다. 카드에서 한 일은
- * 스토어가 서버에 알리고, 결과 알림은 화면 아래 `ResurfacingSnackbar` 가 보인다.
+ * 받는 중 · 받지 못함 · 회차 없음(저장한 것이 없음) · 카드 · 마침을 서로 다르게 보인다.
+ * 카드에서 한 일은 스토어가 서버에 알리고, 결과 알림은 화면 아래 `ResurfacingSnackbar` 가 보인다.
  */
-export function ResurfacingSection({ store, state, openUrl, now }: Props) {
+export function ResurfacingSection({
+  store,
+  state,
+  first = false,
+  openUrl,
+  onOpenLibrary,
+  now,
+}: Props) {
   const theme = useTheme()
   const strings = useStrings()
   const t = strings.resurfacing
@@ -95,17 +114,30 @@ export function ResurfacingSection({ store, state, openUrl, now }: Props) {
         </View>
       )}
 
+      {/* 저장한 것이 하나도 없으면 카드는 하나다 — 기다리라는 말 대신 저장하는 법을 알린다. */}
       {load.kind === 'ready' && round === null && (
         <View style={[styles.box, styles.padded, { backgroundColor: theme.surface }]}>
           <Text accessibilityRole="header" style={[styles.title, { color: theme.textStrong }]}>
-            {t.noneTitle}
+            {first ? strings.home.firstTitle : t.noneTitle}
           </Text>
-          <Text style={[styles.body, { color: theme.textSub }]}>{t.noneDesc}</Text>
+          <Text style={[styles.body, { color: theme.textSub }]}>
+            {/* 공유 메뉴로 저장하는 것은 아직 Android에만 있다 (#68, iOS는 #69). */}
+            {!first
+              ? t.noneDesc
+              : Platform.OS === 'android'
+                ? strings.home.firstDescShare
+                : strings.home.firstDesc}
+          </Text>
         </View>
       )}
 
       {load.kind === 'ready' && round !== null && !showing && (
-        <Done tally={state.tally} skipped={cards.length} onRestart={store.restart} />
+        <Done
+          tally={state.tally}
+          skipped={cards.length}
+          onRestart={store.restart}
+          onOpenLibrary={onOpenLibrary}
+        />
       )}
 
       {showing && (
@@ -137,6 +169,17 @@ export function ResurfacingSection({ store, state, openUrl, now }: Props) {
       />
 
       <Sheet open={menuFor !== null} onClose={() => setMenuFor(null)} closeLabel={t.close}>
+        {/* 무엇의 메뉴인지 콘텐츠 제목을 함께 보인다 (디자인의 BottomSheet title·subtitle). */}
+        <View style={styles.menuHead}>
+          <Text accessibilityRole="header" style={[styles.menuTitle, { color: theme.textStrong }]}>
+            {t.more}
+          </Text>
+          {menuFor !== null && (
+            <Text numberOfLines={1} style={[styles.menuSubtitle, { color: theme.textSub }]}>
+              {menuFor.content.title ?? menuFor.content.url}
+            </Text>
+          )}
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t.stop}
@@ -157,7 +200,17 @@ export function ResurfacingSection({ store, state, openUrl, now }: Props) {
 }
 
 /** 끝까지 본 화면. 이번에 한 일을 조용히 돌려준다. */
-function Done({ tally, skipped, onRestart }: { tally: Tally; skipped: number; onRestart(): void }) {
+function Done({
+  tally,
+  skipped,
+  onRestart,
+  onOpenLibrary,
+}: {
+  tally: Tally
+  skipped: number
+  onRestart(): void
+  onOpenLibrary(): void
+}) {
   const theme = useTheme()
   const t = useStrings().resurfacing
   const rows: [string, number][] = [
@@ -186,7 +239,10 @@ function Done({ tally, skipped, onRestart }: { tally: Tally; skipped: number; on
           ))}
         </View>
       )}
-      {skipped > 0 && <WeakButton label={t.reviewSkipped} onPress={onRestart} />}
+      <View style={styles.doneButtons}>
+        {skipped > 0 && <WeakButton label={t.reviewSkipped} onPress={onRestart} />}
+        <WeakButton label={t.openLibrary} onPress={onOpenLibrary} />
+      </View>
     </View>
   )
 }
@@ -276,6 +332,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   count: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  doneButtons: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
   weak: {
     height: 38,
     marginTop: 8,
@@ -285,6 +342,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   weakLabel: { fontSize: 15, fontWeight: '600' },
+  menuHead: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 8, gap: 2 },
+  menuTitle: { fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  menuSubtitle: { fontSize: 14, lineHeight: 21 },
   menuRow: { paddingVertical: 14, paddingHorizontal: 24, gap: 2 },
   menuLabel: { fontSize: 17, fontWeight: '600' },
   menuDesc: { fontSize: 14, lineHeight: 21 },

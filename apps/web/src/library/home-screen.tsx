@@ -1,14 +1,23 @@
 'use client'
 
 import { useState } from 'react'
-import { ResurfacingSection } from '@/resurfacing/resurfacing-section'
+import {
+  RESURFACING_SECTION_CLASS,
+  ResurfacingHeading,
+  ResurfacingSection,
+} from '@/resurfacing/resurfacing-section'
+import { IMPORT_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
-import { Button } from '@/ui/buttons'
+import { ArrowLink, Button, ButtonLink } from '@/ui/buttons'
 import { Bone, Loading, TextBone } from '@/ui/skeleton'
 import { ContentMeta } from './content-meta'
 import { ContentSummary } from './content-summary'
 import { ContentThumb } from './content-thumb'
 import { useLibraryContext } from './library-provider'
+import { LIBRARY_PATH } from './library-query'
+
+/** 홈의 최근 저장에 보이는 줄 수. 전부는 "전체 보기"로 가는 보관함에서 본다 (디자인 RebomiWeb). */
+const RECENT_COUNT = 5
 
 /** 불러오는 동안 보일 줄들의 제목·요약 너비. 줄마다 달라 진짜 목록처럼 보인다. */
 const SKELETON_ROWS = [
@@ -60,11 +69,12 @@ function RecentSkeleton() {
 /**
  * 홈: 오늘의 재발견과 최근 저장 (resurfacing.md RES-4, library.md LIB-1, capture.md CAP-7).
  *
- * "오늘의 재발견"이 먼저고 그 아래가 최근 저장이다. 디자인은 카드를 넘기는 동안 최근 저장을
- * 감추지만 여기서는 늘 보인다. 저장한 것이 하나도 없으면 첫 사용 안내만 보인다.
- * 전부는 보관함 화면(`library-screen.tsx`)에서 본다. 줄마다 가운데
- * 열이 요약 자리다 (summary.md SUM-3~5). 줄 앞의 대표 이미지는 디자인에 없지만 넣기로 했다
- * (2026-12-03) — 이미지가 없는 줄도 같은 자리를 비워 제목이 한 줄로 맞는다.
+ * "오늘의 재발견"이 먼저고 그 아래(넓은 화면에서는 옆)가 최근 저장이다 — 디자인의 웹 홈과
+ * 같다. 최근 저장은 가장 최근 것 몇 줄만 보이고, 전부는 "전체 보기"로 가는 보관함
+ * 화면(`library-screen.tsx`)에서 본다. 저장한 것이 하나도 없으면 "오늘의 재발견" 머리 아래에
+ * 첫 사용 안내만 보인다. 줄마다 가운데 열이 요약 자리다 (summary.md SUM-3~5). 줄 앞의 대표
+ * 이미지는 디자인에 없지만 넣기로 했다 (2026-12-03) — 이미지가 없는 줄도 같은 자리를 비워
+ * 제목이 한 줄로 맞는다.
  */
 export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date }) {
   const copy = useCopy()
@@ -74,12 +84,20 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
 
   if (library.load.kind === 'ready' && library.items.length === 0) {
     return (
-      <section className="mt-3 rounded-3xl bg-surface p-8">
-        <h1 className="mb-1 text-lg font-semibold text-strong">{copy.home.firstTitle}</h1>
-        <p className="mb-4 text-sub">{copy.home.firstDesc}</p>
-        <Button size="M" onClick={openSaveLink}>
-          {copy.home.saveLinkLong}
-        </Button>
+      <section aria-labelledby="resurfacing-heading" className={RESURFACING_SECTION_CLASS}>
+        <ResurfacingHeading />
+        <div className="rounded-3xl bg-surface p-8">
+          <h2 className="mb-1 text-lg font-semibold text-strong">{copy.home.firstTitle}</h2>
+          <p className="mb-4 text-sub">{copy.home.firstDesc}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="M" onClick={openSaveLink}>
+              {copy.home.saveLinkLong}
+            </Button>
+            <ButtonLink href={IMPORT_PATH} variant="weak">
+              {copy.home.importBookmarks}
+            </ButtonLink>
+          </div>
+        </div>
       </section>
     )
   }
@@ -89,9 +107,12 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
       <ResurfacingSection now={now} />
 
       <section aria-labelledby="recent-heading" className="mt-10 desk:mt-3">
-        <h2 id="recent-heading" className="mb-2 text-[17px] font-semibold text-strong">
-          {copy.home.recent}
-        </h2>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 id="recent-heading" className="text-[17px] font-semibold text-strong">
+            {copy.home.recent}
+          </h2>
+          <ArrowLink href={LIBRARY_PATH}>{copy.home.seeAll}</ArrowLink>
+        </div>
 
         {/* 처음 받는 동안에는 줄의 자리를 잡아 둔다. 보이던 목록을 다시 받는 동안에는 한 줄로 알린다. */}
         {library.load.kind === 'loading' &&
@@ -119,7 +140,7 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
 
         {library.items.length > 0 && (
           <ul>
-            {library.items.map((content) => (
+            {library.items.slice(0, RECENT_COUNT).map((content) => (
               <li key={content.id} className={ROW}>
                 <div className="flex min-w-0 items-center gap-3">
                   <ContentThumb
@@ -146,24 +167,6 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
               </li>
             ))}
           </ul>
-        )}
-
-        {library.moreError !== null && (
-          <p role="alert" className="mt-3 text-sm text-danger">
-            {library.moreError}
-          </p>
-        )}
-        {library.hasMore && (
-          <div className="mt-4">
-            <Button
-              variant="weak"
-              size="M"
-              onClick={library.loadMore}
-              disabled={library.loadingMore}
-            >
-              {copy.home.more}
-            </Button>
-          </div>
         )}
       </section>
     </div>

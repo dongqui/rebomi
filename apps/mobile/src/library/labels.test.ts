@@ -2,7 +2,14 @@ import { ApiError } from '@rebomi/api-client'
 import type { Content } from '@rebomi/api-contract'
 import { describe, expect, it } from 'vitest'
 import { stringsFor } from '../strings'
-import { factsOf, failReasonOf, formatSaved, summaryViewOf } from './labels'
+import {
+  factsOf,
+  failReasonOf,
+  formatSaved,
+  formatSavedAgo,
+  summaryViewOf,
+  withoutScheme,
+} from './labels'
 
 const ko = stringsFor('ko')
 const en = stringsFor('en')
@@ -44,7 +51,7 @@ describe('formatSaved', () => {
     [local(9, 23, 50), '어제', 'Yesterday'],
     [local(8, 9, 0), '2일 전', '2 days ago'],
     [local(4, 9, 0), '6일 전', '6 days ago'],
-    [local(3, 9, 0), '2026. 12. 3.', 'Dec 3, 2026'],
+    [local(3, 9, 0), '2026년 12월 3일', 'Dec 3, 2026'],
   ])('%s', (saved, korean, english) => {
     expect(formatSaved(saved.toISOString(), NOW, ko)).toBe(korean)
     expect(formatSaved(saved.toISOString(), NOW, en)).toBe(english)
@@ -56,6 +63,47 @@ describe('formatSaved', () => {
 
   it('시계가 어긋나 미래로 보이는 저장일도 "방금"이다', () => {
     expect(formatSaved(local(10, 15, 3).toISOString(), NOW, ko)).toBe('방금')
+  })
+})
+
+describe('formatSavedAgo', () => {
+  /** `days` 일 전의 같은 시각. */
+  const ago = (days: number) => new Date(2026, 11, 10 - days, 9, 0)
+
+  it.each([
+    [0, '오늘 저장', 'Saved today'],
+    [1, '1일 전 저장', 'Saved 1 day ago'],
+    [8, '8일 전 저장', 'Saved 8 days ago'],
+    [13, '13일 전 저장', 'Saved 13 days ago'],
+    [14, '2주 전 저장', 'Saved 2 weeks ago'],
+    [21, '3주 전 저장', 'Saved 3 weeks ago'],
+    [55, '7주 전 저장', 'Saved 7 weeks ago'],
+    [56, '1달 전 저장', 'Saved 1 month ago'],
+    [65, '2달 전 저장', 'Saved 2 months ago'],
+    [364, '12달 전 저장', 'Saved 12 months ago'],
+    [365, '1년 전 저장', 'Saved 1 year ago'],
+    [800, '2년 전 저장', 'Saved 2 years ago'],
+  ])('%s일 전', (days, korean, english) => {
+    expect(formatSavedAgo(ago(days).toISOString(), NOW, ko)).toBe(korean)
+    expect(formatSavedAgo(ago(days).toISOString(), NOW, en)).toBe(english)
+  })
+
+  it('같은 날이면 몇 분 전이든 "오늘 저장"이고, 미래로 보이는 저장일도 그렇다', () => {
+    expect(formatSavedAgo(local(10, 0, 5).toISOString(), NOW, ko)).toBe('오늘 저장')
+    expect(formatSavedAgo(local(11, 9, 0).toISOString(), NOW, ko)).toBe('오늘 저장')
+  })
+
+  it('날짜 경계를 넘었으면 24시간이 안 됐어도 하루 전이다', () => {
+    expect(formatSavedAgo(local(9, 23, 50).toISOString(), NOW, ko)).toBe('1일 전 저장')
+  })
+})
+
+describe('withoutScheme', () => {
+  it('주소의 앞머리만 뗀다', () => {
+    expect(withoutScheme('https://bun.sh/blog/sample')).toBe('bun.sh/blog/sample')
+    expect(withoutScheme('http://example.com/a?b=https://c.d')).toBe('example.com/a?b=https://c.d')
+    expect(withoutScheme('HTTPS://Example.com')).toBe('Example.com')
+    expect(withoutScheme('example.com/post')).toBe('example.com/post')
   })
 })
 

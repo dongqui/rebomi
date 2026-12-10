@@ -9,7 +9,7 @@ import type { Theme } from '@/theme/theme'
 
 /*
  * 로그인한 뒤의 화면(`/app`)의 문구. 디자인(RebomiWeb, rebomi-kit)에 있는 것은 그 문구
- * 그대로이고, 디자인에 없는 것(링크 저장 대화상자, 오류, 화면 테마, 주소 일치)은 같은 말투로 썼다.
+ * 그대로이고, 디자인에 없는 것(링크 저장 대화상자, 오류, 주소 일치)은 같은 말투로 썼다.
  */
 export type AppCopy = {
   nav: { label: string; home: string; search: string; library: string; account: string }
@@ -52,9 +52,11 @@ export type AppCopy = {
     /** 내 데이터 묶음의 북마크 가져오기 줄 (import.md §3). */
     importBookmarks: string
     importDesc: string
-    /** 고객센터 묶음과 그 안의 문의하기 줄. */
+    /** 고객센터 묶음과 그 안의 줄: 문의하기, 이용약관, 개인정보 처리방침. */
     support: string
     contact: string
+    terms: string
+    privacy: string
     signOut: string
     /** 계정 삭제와 그 확인 (디자인 RebomiAccount, account.md ACC-5). */
     deleteAccount: string
@@ -90,10 +92,13 @@ export type AppCopy = {
     title: string
     back: string
     sub: string
-    replyNote: string
+    /** 답이 어디로 가는지. 계정 이메일을 모르면 null이다. */
+    replyNote: (email: string | null) => string
     label: string
-    /** 길이 안내. 넘으면 같은 말이 붉게 보인다. */
+    placeholder: string
+    /** 입력란 아래의 안내. 길이를 넘으면 `tooLong` 이 붉게 대신 보인다. */
     hint: string
+    tooLong: string
     /** 글자 수 표기 (`12 / 2,000`). */
     count: (length: number, max: number) => string
     send: string
@@ -102,7 +107,7 @@ export type AppCopy = {
     rateLimited: string
     failed: string
     sentTitle: string
-    sentDesc: string
+    sentDesc: (email: string | null) => string
     again: string
   }
   /** 북마크 가져오기 (디자인 RebomiImport, import.md). */
@@ -139,6 +144,9 @@ export type AppCopy = {
     doneTitle: (count: number) => string
     doneDesc: string
     nextTitle: string
+    /** "이어서 할 일"의 첫 줄: 재노출 설정에서 다시 보여줄 폴더를 고른다 (resurfacing.md RES-3). */
+    folders: string
+    foldersDesc: string
     tidy: string
     tidyDesc: string
     libraryDesc: string
@@ -211,6 +219,8 @@ export type AppCopy = {
   }
   home: {
     recent: string
+    /** 최근 저장에서 보관함으로 가는 링크. */
+    seeAll: string
     loading: string
     retry: string
     more: string
@@ -222,6 +232,7 @@ export type AppCopy = {
     firstTitle: string
     firstDesc: string
     saveLinkLong: string
+    importBookmarks: string
   }
   /** 추출 수준 (capture.md CAP-7). */
   extraction: Record<ExtractionLevel, string>
@@ -285,6 +296,7 @@ export type AppCopy = {
     nextTime: string
     doneSkipped: string
     reviewSkipped: string
+    openLibrary: string
     count: (count: number) => string
     rowOpened: string
     rowLater: string
@@ -293,13 +305,18 @@ export type AppCopy = {
     noneTitle: string
     noneDesc: string
     noneDesc2: string
+    /** 회차가 없을 때 재노출 설정으로 가는 버튼. */
+    chooseFolders: string
+    /** 카드의 저장일: 얼마나 전에 저장했는지 ("3주 전 저장"). 모바일의 같은 문구와 맞춘다. */
+    savedToday: string
+    savedAgo: (count: number, unit: 'day' | 'week' | 'month' | 'year') => string
     msgLater: string
     msgStop: string
     actionFailed: string
     restored: string
     /** 재노출 설정으로 가는 링크. */
     settings: string
-    /** 첫 회차를 볼 때 한 번 권하는 메일 수신 (resurfacing.md §5 이메일). 디자인에 없다. */
+    /** 첫 회차를 볼 때 한 번 권하는 메일 수신 (resurfacing.md §5 이메일, 디자인 RebomiWeb의 홈). */
     mailAskTitle: string
     mailAskDesc: string
     mailAskAccept: string
@@ -312,7 +329,7 @@ export type AppCopy = {
     dGone: string
     extLong: Record<ExtractionLevel, string>
   }
-  /** 보관함과 휴지통 (디자인 RebomiLibrary, library.md). */
+  /** 보관함: 전체·정리·휴지통 (디자인 RebomiLibrary, library.md). */
   library: {
     title: string
     /** 전체·정리·휴지통을 고르는 묶음의 이름. */
@@ -393,8 +410,11 @@ export type AppCopy = {
     errLine2: string
     tooLong: string
     tooLongDesc: (maxTerms: number) => string
-    /** 일치 근거의 이름표. */
+    /** 다 준비되지 않은 결과가 섞여 있을 때 제목 옆에 붙는 안내. */
+    pendingNote: string
+    /** 일치 근거의 이름표. `similar` 는 글자는 달라도 뜻이 가까운 문장이다. */
     related: string
+    similar: string
     titleMatch: string
     titleWords: (words: string[]) => string
     urlMatch: string
@@ -439,11 +459,10 @@ const ko: AppCopy = {
     // 디자인에 없는 문구다.
     saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
     subTitle: '구독',
-    // 디자인에는 '무료'만 있다. 나머지는 mypage.md MY-5의 이름이다.
+    // 디자인의 유료 이름은 'Rebomi Plus'다. 여기서는 mypage.md MY-5의 이름(유료)을 쓴다.
     plans: { free: '무료', trial: '체험', paid: '유료' },
     planLines: {
       free: '무료 플랜을 쓰고 있어요.',
-      // 디자인에 없는 상태다(체험, 결제 문제).
       trial: (daysLeft) => `체험이 ${daysLeft}일 남았어요.`,
       renews: (date) => `${koFullDay(date)}에 갱신돼요.`,
       ends: (date) => `${koFullDay(date)}에 끝나요. 더 결제되지 않아요.`,
@@ -451,13 +470,13 @@ const ko: AppCopy = {
     },
     seePlans: '플랜 보기',
     manageSub: '구독 관리',
-    // 디자인(RebomiAccount)에 없는 묶음이다. 재노출 설정(RebomiSettings)으로 들어가는 줄이다.
+    // 재노출 설정(RebomiSettings)으로 들어가는 줄이다.
     resurfacing: '재노출',
     resurfacingSettings: '재노출 설정',
-    // 디자인(RebomiAccount)에 없는 묶음이다. 설정 자리의 메뉴에 있던 테마를 옮겼다.
+    // 화면 테마. 고른 값은 이 브라우저에만 남는다.
     appearance: '화면',
     themes: { system: '시스템 설정', light: '라이트', dark: '다크' },
-    // 디자인(RebomiAccount)에 없는 묶음이다.
+    // 웹에만 있는 묶음이다. exportFailed·exportRateLimited는 디자인에 없는 문구다.
     data: '내 데이터',
     exportData: '데이터 내보내기',
     exportDesc: '저장한 링크와 메모, 요약을 JSON 파일로 받아요.',
@@ -467,13 +486,17 @@ const ko: AppCopy = {
     importDesc: 'Chrome에 저장해 둔 북마크를 가져와요.',
     support: '고객센터',
     contact: '문의하기',
+    // 디자인의 "도움말" 줄은 만들지 않는다 (mypage.md §2).
+    terms: '이용약관',
+    privacy: '개인정보 처리방침',
     signOut: '로그아웃',
     deleteAccount: '계정 삭제',
     deleteTitle: '계정을 삭제할까요?',
     deleteDesc: '저장한 것과 메모, 요약이 모두 영구히 삭제돼요. 되돌릴 수 없어요.',
-    // 여기부터는 디자인에 없는 문구다 — 확인 절차(계정 이메일 입력)는 account.md §4가 정했다.
+    // 확인 절차(계정 이메일 입력)는 account.md §4가 정했다.
     deleteEmailLabel: '확인을 위해 계정 이메일을 입력해 주세요.',
     deleteConfirm: '삭제하기',
+    // 아래 둘은 디자인에 없는 문구다.
     deleteFailed: '계정을 삭제하지 못했어요. 다시 시도해 주세요.',
     deleteMismatch: '계정의 이메일과 달라요. 다시 확인해 주세요.',
   },
@@ -506,19 +529,25 @@ const ko: AppCopy = {
   contact: {
     title: '문의하기',
     back: '마이페이지로',
-    sub: '불편한 점이나 궁금한 점을 알려 주세요.',
-    replyNote: '답은 계정 이메일로 드려요.',
+    sub: '불편한 점이나 바라는 점을 알려 주세요. 메일로 답해 드려요.',
+    // 디자인은 "…com으로"다. 주소의 끝 글자에 따라 조사가 달라져 "주소로"로 적었다 (sentDesc도).
+    // 계정 이메일을 모를 때의 말은 디자인에 없다.
+    replyNote: (email) => (email ? `${email} 주소로 답해 드려요.` : '답은 계정 이메일로 드려요.'),
     label: '문의 내용',
-    hint: '2,000자까지 쓸 수 있어요.',
+    placeholder: '무엇을 도와드릴까요?',
+    hint: '안 되는 것이 있으면 링크나 화면을 함께 적어 주세요.',
+    tooLong: '2,000자 안으로 줄여 주세요.',
     count: (length, max) => `${formatCount(length)} / ${formatCount(max)}`,
     send: '보내기',
     sending: '보내는 중이에요',
-    // 서버가 빈 문의를 거부했을 때만 보인다 — 화면에서는 보내기 버튼이 꺼져 있다.
+    // sending·empty·rateLimited·again은 디자인에 없는 문구다. empty는 서버가 빈 문의를
+    // 거부했을 때만 보인다 — 화면에서는 보내기 버튼이 꺼져 있다.
     empty: '문의 내용을 입력해 주세요.',
     rateLimited: '잠시 뒤에 다시 보내 주세요.',
-    failed: '보내지 못했어요. 다시 시도해 주세요.',
+    failed: '문의를 보내지 못했어요. 다시 시도해 주세요.',
     sentTitle: '문의를 보냈어요',
-    sentDesc: '계정 이메일로 답해 드릴게요.',
+    sentDesc: (email) =>
+      email ? `${email} 주소로 답해 드릴게요.` : '계정 이메일로 답해 드릴게요.',
     again: '다른 문의 쓰기',
   },
   imports: {
@@ -558,6 +587,8 @@ const ko: AppCopy = {
     doneTitle: (count) => `${formatCount(count)}개를 모두 읽었어요`,
     doneDesc: '읽을 수 있는 페이지는 제목과 본문, 요약까지 준비됐어요.',
     nextTitle: '이어서 할 일',
+    folders: '다시 보여줄 폴더 고르기',
+    foldersDesc: '가져온 북마크는 폴더를 고르기 전까지 다시 보여드리지 않아요.',
     tidy: '정리하기',
     tidyDesc: '열리지 않는 링크가 여기 모여요. 확인에 일주일쯤 걸릴 수 있어요.',
     libraryDesc: '가져온 것을 모두 볼 수 있어요.',
@@ -647,6 +678,7 @@ const ko: AppCopy = {
   },
   home: {
     recent: '최근 저장',
+    seeAll: '전체 보기',
     loading: '불러오는 중이에요',
     retry: '다시 시도하기',
     more: '더 보기',
@@ -657,6 +689,7 @@ const ko: AppCopy = {
     firstTitle: '저장한 콘텐츠가 아직 없어요',
     firstDesc: '링크를 저장하면 짧게 요약해 두고, 시간이 지나면 여기에서 다시 보여드려요.',
     saveLinkLong: '링크 저장하기',
+    importBookmarks: '북마크 가져오기',
   },
   extraction: { full: '본문 확보', partial: '본문 일부', metadata_only: '메타데이터만' },
   saved: { justNow: '방금' },
@@ -719,9 +752,10 @@ const ko: AppCopy = {
     noBody: ['본문을 읽지 못했어요.', '제목과 주소만 저장돼 있어요.'],
     deadNote: '원문 페이지가 사라져서 열 수 없어요. 저장해 둔 요약과 메모는 남아 있어요.',
     doneTitle: '오늘의 재발견을 마쳤어요',
-    nextTime: '다음에 또 골라 둘게요. 찾는 게 있으면 위에서 검색해 보세요.',
+    nextTime: '다음에 또 골라 둘게요.',
     doneSkipped: '넘긴 콘텐츠는 그대로 있어요. 다음에 또 골라 둘게요.',
     reviewSkipped: '넘긴 콘텐츠 다시 보기',
+    openLibrary: '보관함 보기',
     count: (count) => `${count}개`,
     rowOpened: '원문을 열어 본 콘텐츠',
     rowLater: '나중에 다시 볼 콘텐츠',
@@ -730,18 +764,22 @@ const ko: AppCopy = {
     noneTitle: '아직 다시 만나볼 콘텐츠가 없어요',
     noneDesc: '저장하고 일주일쯤 지나면 여기에서 다시 보여드려요.',
     noneDesc2: '가져온 북마크는 폴더를 골라야 포함돼요.',
+    chooseFolders: '가져온 폴더 고르기',
+    savedToday: '오늘 저장',
+    savedAgo: (count, unit) =>
+      `${count}${{ day: '일', week: '주', month: '달', year: '년' }[unit]} 전 저장`,
     msgLater: '다음에 다시 보여드릴게요',
     msgStop: '홈에 다시 보여드리지 않을게요',
     // 아래 둘은 디자인에 없는 문구다.
     actionFailed: '처리하지 못했어요. 다시 시도해 주세요.',
     restored: '휴지통에서 되살렸어요. 최근 저장에서 볼 수 있어요.',
     settings: '재노출 설정',
-    // 아래는 디자인에 없는 문구다.
     mailAskTitle: '메일로도 받아 보시겠어요?',
     mailAskDesc:
       '다시 보여드리는 날 아침에 계정 이메일로도 보내 드려요. 재노출 설정에서 언제든 끌 수 있어요.',
     mailAskAccept: '메일로 받기',
     mailAskDismiss: '괜찮아요',
+    // 아래 둘은 디자인에 없는 문구다: 권유에 답한 뒤의 알림.
     mailAskDone: '이제 메일로도 보내 드려요',
     mailAskFailed: '저장하지 못했어요. 다시 시도해 주세요.',
     dSavedOn: '저장한 날',
@@ -825,10 +863,12 @@ const ko: AppCopy = {
     placeholder: '어떤 내용을 찾고 있나요?',
     clear: '검색어 지우기',
     results: '검색 결과',
-    // 디자인은 "떠오르는 내용을 문장으로 적어 보세요"다. 뜻으로 찾는 검색이 생길 때 그 문구로 바꾼다.
+    // 디자인은 "제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요."다.
+    // 어느 문구로 갈지는 제품 결정을 기다린다 — 그때까지 지금 문구를 둔다.
     idleDesc: '제목이나 주소, 본문에 있던 단어로 찾아요.',
     searching: '찾고 있어요',
     found: (count) => `${count}개를 찾았어요`,
+    pendingNote: '요약을 준비 중인 콘텐츠는 제목과 주소로 찾았어요.',
     more: '결과 더 보기',
     noMatch: '맞는 콘텐츠를 찾지 못했어요',
     emptyLine1: '다른 표현으로 다시 찾아보세요.',
@@ -839,6 +879,7 @@ const ko: AppCopy = {
     tooLong: '검색어가 너무 길어요',
     tooLongDesc: (maxTerms) => `단어를 ${maxTerms}개까지 줄여서 다시 찾아보세요.`,
     related: '관련 문장',
+    similar: '뜻이 비슷한 문장',
     titleMatch: '제목이 일치해요',
     titleWords: (words) => `${words.map((word) => `‘${word}’`).join(', ')} 단어가 제목에 있어요`,
     urlMatch: '주소가 일치해요',
@@ -898,8 +939,10 @@ const en: AppCopy = {
     exportRateLimited: 'Please try again in a little while.',
     importBookmarks: 'Import bookmarks',
     importDesc: 'Bring in the bookmarks you saved in Chrome.',
-    support: 'Support',
+    support: 'Help',
     contact: 'Contact us',
+    terms: 'Terms',
+    privacy: 'Privacy Policy',
     signOut: 'Sign out',
     deleteAccount: 'Delete account',
     deleteTitle: 'Delete your account?',
@@ -937,18 +980,22 @@ const en: AppCopy = {
   contact: {
     title: 'Contact us',
     back: 'Back to account',
-    sub: 'Tell us what went wrong or what you’d like to know.',
-    replyNote: 'We’ll reply to your account email.',
+    sub: 'Tell us what went wrong or what you’d like to see. We’ll reply by email.',
+    replyNote: (email) =>
+      email ? `We’ll reply to ${email}.` : 'We’ll reply to your account email.',
     label: 'Your message',
-    hint: 'Up to 2,000 characters.',
+    placeholder: 'What can we help with?',
+    hint: 'Include the link or screen if something isn’t working.',
+    tooLong: 'Keep it within 2,000 characters.',
     count: (length, max) => `${formatCount(length)} / ${formatCount(max)}`,
     send: 'Send',
     sending: 'Sending',
     empty: 'Enter a message.',
     rateLimited: 'Please try again in a little while.',
-    failed: 'Couldn’t send. Please try again.',
+    failed: 'We couldn’t send your message. Please try again.',
     sentTitle: 'Message sent',
-    sentDesc: 'We’ll reply to your account email.',
+    sentDesc: (email) =>
+      email ? `We’ll reply to ${email}.` : 'We’ll reply to your account email.',
     again: 'Write another',
   },
   imports: {
@@ -992,6 +1039,8 @@ const en: AppCopy = {
       count === 1 ? 'Your bookmark is ready' : `All ${formatCount(count)} are ready`,
     doneDesc: 'Titles, text and summaries are in for the pages we could read.',
     nextTitle: 'What’s next',
+    folders: 'Choose folders to bring back',
+    foldersDesc: 'Imported bookmarks stay out of your finds until you pick their folder.',
     tidy: 'Tidy up',
     tidyDesc: 'Links that no longer open gather there. Confirming can take about a week.',
     libraryDesc: 'See everything you imported.',
@@ -1080,6 +1129,7 @@ const en: AppCopy = {
   },
   home: {
     recent: 'Recently saved',
+    seeAll: 'See all',
     loading: 'Loading',
     retry: 'Try again',
     more: 'More',
@@ -1090,6 +1140,7 @@ const en: AppCopy = {
     firstTitle: 'Nothing saved yet',
     firstDesc: 'Save a link and we’ll summarize it, then bring it back here after a while.',
     saveLinkLong: 'Save a link',
+    importBookmarks: 'Import bookmarks',
   },
   extraction: { full: 'Full text', partial: 'Partial text', metadata_only: 'Metadata only' },
   saved: { justNow: 'Just now' },
@@ -1149,9 +1200,10 @@ const en: AppCopy = {
     deadNote:
       'The original page is gone, so it can’t be opened. Your saved summary and note are still here.',
     doneTitle: 'That’s all for today',
-    nextTime: 'We’ll pick more for next time. Looking for something? Search above.',
+    nextTime: 'We’ll pick more for next time.',
     doneSkipped: 'Skipped items stay as they are. We’ll pick more for next time.',
     reviewSkipped: 'Review skipped items',
+    openLibrary: 'Open library',
     count: (count) => String(count),
     rowOpened: 'Originals you opened',
     rowLater: 'Coming back later',
@@ -1160,6 +1212,9 @@ const en: AppCopy = {
     noneTitle: 'Nothing to rediscover yet',
     noneDesc: 'Items show up here about a week after you save them.',
     noneDesc2: 'Imported bookmarks are included once you choose folders.',
+    chooseFolders: 'Choose imported folders',
+    savedToday: 'Saved today',
+    savedAgo: (count, unit) => `Saved ${count} ${unit}${count === 1 ? '' : 's'} ago`,
     msgLater: 'We’ll show it again later',
     msgStop: 'We won’t show it on home again',
     actionFailed: 'That didn’t go through. Please try again.',
@@ -1256,6 +1311,7 @@ const en: AppCopy = {
     idleDesc: 'Search by words from the title, URL, or text.',
     searching: 'Searching',
     found: (count) => `${count} found`,
+    pendingNote: 'Items still being summarized were matched by title and URL.',
     more: 'More results',
     noMatch: 'No matching items',
     emptyLine1: 'Try different words.',
@@ -1266,6 +1322,7 @@ const en: AppCopy = {
     tooLong: 'That search is too long',
     tooLongDesc: (maxTerms) => `Use up to ${maxTerms} words and try again.`,
     related: 'Related sentence',
+    similar: 'Sentence with a similar meaning',
     titleMatch: 'Title match',
     titleWords: (words) => `${words.map((word) => `‘${word}’`).join(', ')} in the title`,
     urlMatch: 'URL match',

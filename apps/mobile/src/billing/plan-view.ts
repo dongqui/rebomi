@@ -208,11 +208,16 @@ export function planSummary(
   }
   const quiet = { name, usage, emphasized: false }
   const subscription = status?.subscription ?? null
+  // 결제에 문제가 있으면 갱신일보다 그것이 먼저다 — 고치지 않으면 갱신되지 않는다.
+  if (subscription?.billingIssue) {
+    return { ...quiet, line: t.planLines.issue, button: t.manageSubscription }
+  }
   const expiresAt = subscription?.expiresAt ?? null
   if (subscription === null || expiresAt === null) {
     return { ...quiet, line: t.planLines.paid, button: t.manageSubscription }
   }
-  const day = strings.plan.monthDay(new Date(expiresAt))
+  // 마이페이지의 날짜는 해까지 적는다 (디자인 RebomiAccount). 요금제 화면의 짧은 날짜와 다르다.
+  const day = strings.saved.date(new Date(expiresAt))
   return subscription.willRenew
     ? { ...quiet, line: t.planLines.renews(day), button: t.manageSubscription }
     : { ...quiet, line: t.planLines.ends(day), button: t.resumeSubscription }

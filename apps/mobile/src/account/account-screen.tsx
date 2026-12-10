@@ -19,6 +19,7 @@ import {
   type PlanSummary,
   type PlanSummaryStore,
 } from '../billing/plan-view'
+import type { LegalDoc } from '../legal-links'
 import { useTheme, type Theme } from '../theme'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
@@ -50,6 +51,8 @@ type Props = {
   onContact(): void
   /** 재노출 설정을 연다. */
   onResurfacingSettings(): void
+  /** 이용약관·개인정보 처리방침을 기기의 브라우저로 연다 — 웹의 페이지다. */
+  onOpenLegal(doc: LegalDoc): void
 }
 
 /**
@@ -60,10 +63,10 @@ type Props = {
  * 구독 카드의 버튼은 요금제 화면을 연다 — 디자인은 구독 중일 때 결제한 곳의 관리 화면으로 바로
  * 보내지만, 어디서 결제했는지에 따라 앱에서 관리할 수 없는 구독이 있어 요금제 화면이 안내한다.
  *
- * 디자인에 있지만 아직 없는 것: 고객센터의 다른 줄, 버전 표기. 계정 삭제는
- * 로그아웃 아래의 조용한 붉은 글자 버튼이고, 확인 창에 계정 이메일 입력이 더 있다 (account.md ACC-5).
- * "재노출" 묶음의 재노출 설정 줄은 디자인(RebomiAccount)에 없다 — 재노출 설정(RebomiSettings)이
- * 마이페이지에서 들어온다고 적어 둔 것을 따랐다.
+ * 디자인에 있지만 없는 것: 고객센터의 "도움말" 줄(두지 않기로 했다), 로그인 수단 표기(계약에
+ * 그 값이 없다), 버전 표기. 고객센터의 이용약관과 개인정보 처리방침은 웹의 페이지를 연다.
+ * 계정 삭제는 로그아웃 아래의 조용한 붉은 글자 버튼이고, 확인 창에서 계정 이메일을 입력받는다
+ * (디자인 RebomiAccount, account.md ACC-5). "재노출" 묶음의 재노출 설정 줄도 디자인의 것이다.
  */
 export function AccountScreen({
   client,
@@ -72,6 +75,7 @@ export function AccountScreen({
   onPlan,
   onContact,
   onResurfacingSettings,
+  onOpenLegal,
 }: Props) {
   const theme = useTheme()
   const strings = useStrings()
@@ -160,7 +164,29 @@ export function AccountScreen({
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.textMuted }]}>
           {strings.account.supportTitle}
         </Text>
-        <LinkRow label={strings.account.contact} onPress={onContact} theme={theme} />
+        {/* 디자인처럼 한 카드 안에 줄을 쌓는다. */}
+        <View style={[styles.rows, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+          <LinkRow
+            label={strings.account.contact}
+            grouped="first"
+            onPress={onContact}
+            theme={theme}
+          />
+          <LinkRow
+            label={strings.account.terms}
+            role="link"
+            grouped="next"
+            onPress={() => onOpenLegal('terms')}
+            theme={theme}
+          />
+          <LinkRow
+            label={strings.account.privacy}
+            role="link"
+            grouped="next"
+            onPress={() => onOpenLegal('privacy')}
+            theme={theme}
+          />
+        </View>
 
         <View style={styles.signOut}>
           <Button
@@ -241,16 +267,31 @@ function PlanCard({
   )
 }
 
-/** 다른 화면을 여는 줄 (재노출 설정, 문의하기). */
-function LinkRow({ label, onPress, theme }: { label: string; onPress(): void; theme: Theme }) {
+/** 다른 화면을 여는 줄 (재노출 설정, 문의하기). 브라우저로 나가는 줄(약관, 방침)은 `link` 다. */
+function LinkRow({
+  label,
+  onPress,
+  theme,
+  role = 'button',
+  grouped,
+}: {
+  label: string
+  onPress(): void
+  theme: Theme
+  role?: 'button' | 'link'
+  /** 여러 줄이 한 카드에 쌓일 때의 자리. 테두리는 카드가 그리고, 줄 사이에는 선을 긋는다. */
+  grouped?: 'first' | 'next'
+}) {
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={role}
       accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        { borderColor: theme.border, backgroundColor: theme.surface },
+        grouped === undefined
+          ? [styles.rowAlone, { borderColor: theme.border, backgroundColor: theme.surface }]
+          : grouped === 'next' && [styles.rowNext, { borderTopColor: theme.border }],
         pressed && { opacity: 0.86 },
       ]}
     >
@@ -261,7 +302,7 @@ function LinkRow({ label, onPress, theme }: { label: string; onPress(): void; th
 }
 
 /**
- * 계정 삭제의 확인 (디자인의 Dialog `confirm` 에 계정 이메일 입력을 더했다, account.md ACC-5).
+ * 계정 삭제의 확인 (디자인 RebomiAccount의 삭제 확인 창 — 계정 이메일 입력이 있다, account.md ACC-5).
  * 이메일을 똑같이 써야 삭제 버튼이 켜진다. 지우는 동안에는 닫히지 않는다 — 끝나면 세션이
  * `signed-out` 이 되어 화면이 통째로 사라진다.
  */
@@ -637,14 +678,15 @@ const styles = StyleSheet.create({
   planButtonLabel: { fontSize: 17, fontWeight: '600' },
   row: {
     minHeight: 64,
-    borderWidth: 1,
-    borderRadius: 20,
     paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
   rowLabel: { flex: 1, fontSize: 17, lineHeight: 24 },
+  rowAlone: { borderWidth: 1, borderRadius: 20 },
+  rowNext: { borderTopWidth: 1 },
+  rows: { borderWidth: 1, borderRadius: 20, overflow: 'hidden' },
   signOut: { marginTop: 32 },
   deleteButton: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', marginTop: 12 },
   deleteLabel: { fontSize: 15 },

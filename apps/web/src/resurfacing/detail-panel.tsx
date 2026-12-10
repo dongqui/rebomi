@@ -2,16 +2,16 @@
 
 import type { Content } from '@rebomi/api-contract'
 import { useEffect, useRef } from 'react'
+import { formatDate } from '@/library/labels'
 import { useCopy, useLocale } from '@/shell/locale-context'
 import { IconButton } from '@/ui/buttons'
-
-const INTL_LOCALES = { ko: 'ko-KR', en: 'en-US' } as const
 
 /**
  * 자세히 보기 (디자인 RebomiWeb의 오른쪽 패널). 제목 → 요약 → 자세히 → 원문으로 이어지는
  * 세 번째 단계다: 핵심 내용, 메모, 저장한 날·출처·본문 상태.
  *
- * 디자인의 "분량"과 "재노출" 줄은 서버가 주는 값이 없어 싣지 않았다.
+ * "원문 보기"를 누르면 원문이 새 탭에서 열리고 패널은 닫힌다. 출처는 주소에서 `https://`
+ * 를 뗀 것이다. 디자인의 "분량"과 "재노출" 줄은 서버가 주는 값이 없어 싣지 않았다.
  */
 export function DetailPanel({
   content,
@@ -38,13 +38,8 @@ export function DetailPanel({
   const dead = content.linkState === 'dead'
   const title = content.title ?? content.url
   const rows: [string, string][] = [
-    [
-      t.dSavedOn,
-      new Intl.DateTimeFormat(INTL_LOCALES[locale], { dateStyle: 'long' }).format(
-        new Date(content.savedAt),
-      ),
-    ],
-    [t.dSource, content.url],
+    [t.dSavedOn, formatDate(new Date(content.savedAt), locale)],
+    [t.dSource, content.url.replace(/^https?:\/\//i, '')],
     [t.dBody, dead ? t.dGone : t.extLong[content.extractionLevel]],
   ]
 
@@ -120,9 +115,15 @@ export function DetailPanel({
             href={content.url}
             target="_blank"
             rel="noreferrer"
-            onClick={onOpen}
+            // 여는 것은 링크가 한다. 연 것을 알리고 패널을 닫는다 — 가운데 클릭도 같다.
+            onClick={() => {
+              onOpen()
+              onClose()
+            }}
             onAuxClick={(event) => {
-              if (event.button === 1) onOpen()
+              if (event.button !== 1) return
+              onOpen()
+              onClose()
             }}
             aria-label={copy.home.openLabel(title)}
             className="mt-auto flex h-12 flex-none items-center justify-center rounded-[14px] bg-brand text-[17px] leading-[1.252] font-semibold text-on-brand hover:opacity-90"

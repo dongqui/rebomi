@@ -1,7 +1,7 @@
 import type { ResurfacingCard } from '@rebomi/api-contract'
 import { useState } from 'react'
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
-import { formatSaved, summaryViewOf } from '../library/labels'
+import { formatSavedAgo, summaryViewOf } from '../library/labels'
 import { useTheme } from '../theme'
 import { ChevronIcon } from '../ui/icons'
 import { useStrings } from '../use-strings'
@@ -52,7 +52,7 @@ export function ResurfacingCardView({
       ? t.labelPartial
       : t.aiSummary
   const openedLabel = justOpened ? t.justOpened : card.openedAt !== null ? t.opened : null
-  const facts = [content.domain, formatSaved(content.savedAt, now, strings)]
+  const facts = [content.domain, formatSavedAgo(content.savedAt, now, strings)]
   if (openedLabel !== null) facts.push(openedLabel)
 
   return (

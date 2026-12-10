@@ -3,7 +3,7 @@
 import { SEARCH_MAX_TERMS, type SearchMatch, type SearchResult } from '@rebomi/api-contract'
 import { useEffect, useRef, useState } from 'react'
 import { ContentFacts } from '@/library/content-meta'
-import { ContentSummary } from '@/library/content-summary'
+import { ContentSummary, summaryViewOf } from '@/library/content-summary'
 import { ContentThumb } from '@/library/content-thumb'
 import { useCopy } from '@/shell/locale-context'
 import { Button, IconButton } from '@/ui/buttons'
@@ -34,7 +34,8 @@ function Highlighted({ match }: { match: SearchMatch }) {
  * 왜 이 콘텐츠가 나왔는지 (search.md SRCH-4, 디자인의 "인용 문장").
  *
  * 근거는 하나만 보인다. 본문·설명에서 일치했으면 그 글을, 제목에서만 일치했으면 어떤
- * 단어인지를, 주소에서만 일치했으면 주소를 보인다.
+ * 단어인지를, 주소에서만 일치했으면 주소를 보인다. 글자는 달라도 뜻이 가까워 찾은 구절
+ * (`kind: 'semantic'`)은 "뜻이 비슷한 문장"이라고 적는다 — 강조할 글자가 없다.
  */
 function Evidence({ matches }: { matches: SearchMatch[] }) {
   const copy = useCopy()
@@ -50,7 +51,9 @@ function Evidence({ matches }: { matches: SearchMatch[] }) {
           ? copy.search.noteMatch
           : match.field === 'summary'
             ? copy.search.summaryMatch
-            : copy.search.related
+            : match.kind === 'semantic'
+              ? copy.search.similar
+              : copy.search.related
   const words = match.field === 'title' ? matchedWords(match) : []
 
   return (
@@ -67,7 +70,10 @@ function Evidence({ matches }: { matches: SearchMatch[] }) {
   )
 }
 
-/** 결과 하나의 더 보기 메뉴. 지금은 삭제 하나다 (디자인 RbActions `search`). */
+/**
+ * 결과 하나의 더 보기 메뉴. 삭제 하나다. 디자인(RbActions)은 원문이 사라진 콘텐츠에서 "원문
+ * 보기" 대신 삭제를 버튼으로 앞에 둔다 — 검색 결과에 그렇게 할지는 제품 결정을 기다린다.
+ */
 function RowMenu({ onDelete }: { onDelete: () => void }) {
   const copy = useCopy()
   const [open, setOpen] = useState(false)
@@ -198,7 +204,9 @@ const SKELETON_ROWS = [
 /**
  * 검색 화면 (search.md SRCH-4~6, 디자인 RebomiWeb의 검색).
  *
- * 지금은 키워드 검색뿐이라 "뜻이 비슷해요" 근거는 없다 — 그 기능이 생길 때 붙인다.
+ * 뜻으로 찾은 근거는 "뜻이 비슷한 문장"으로 보인다 (`Evidence`). 요약이 아직 준비 중인
+ * 결과가 섞여 있으면 제목 옆에 그것은 제목과 주소로 찾았다고 알린다. 디자인의 다른 근거
+ * 보기("일치한 단어" 칩, "뜻이 비슷해요" 배지)와 입력 전 화면의 예시 검색어는 없다.
  */
 export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Date }) {
   const copy = useCopy()
@@ -207,6 +215,10 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
   // 저장일 표기의 기준 시각. 화면이 뜰 때 한 번 정한다.
   const [now] = useState(clock)
   const [deleting, setDeleting] = useState<SearchResult | null>(null)
+  // 받은 결과 가운데 요약을 아직 만드는 것이 있을 때만 그 안내를 붙인다 — 없는데 말하지 않는다.
+  const somePending =
+    view.kind === 'results' &&
+    view.items.some((result) => summaryViewOf(result.content).kind === 'pending')
 
   return (
     <section aria-label={copy.search.results} className="max-w-[880px]">
@@ -270,12 +282,17 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
 
       {view.kind === 'results' && (
         <>
-          <h1 className="mt-3 mb-1 text-[17px] font-semibold text-strong">
-            {/* 전체 개수는 서버가 주지 않는다. 다 받았을 때만 센다. */}
-            {search.hasMore || view.items.length === 0
-              ? copy.search.results
-              : copy.search.found(view.items.length)}
-          </h1>
+          <div className="mt-3 mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="text-[17px] font-semibold text-strong">
+              {/* 전체 개수는 서버가 주지 않는다. 다 받았을 때만 센다. */}
+              {search.hasMore || view.items.length === 0
+                ? copy.search.results
+                : copy.search.found(view.items.length)}
+            </h1>
+            {somePending && (
+              <span className="text-[13px] text-muted">{copy.search.pendingNote}</span>
+            )}
+          </div>
 
           {view.items.map((result, index) => (
             <ResultRow

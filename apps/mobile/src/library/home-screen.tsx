@@ -2,7 +2,6 @@ import type { Content } from '@rebomi/api-contract'
 import {
   ActivityIndicator,
   FlatList,
-  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -18,9 +17,10 @@ import { useResurfacing } from '../resurfacing/use-resurfacing'
 import type { Strings } from '../strings'
 import { useTheme, type Theme } from '../theme'
 import { IconButton } from '../ui/icon-button'
-import { SettingsIcon } from '../ui/icons'
+import { ChevronIcon, SettingsIcon } from '../ui/icons'
 import { useStrings } from '../use-strings'
 import { ContentRow } from './content-row'
+import { homeViewOf } from './home-view'
 import type { FailReason } from './labels'
 import type { RecentStore } from './recent-store'
 import { useRecent } from './use-recent'
@@ -34,6 +34,8 @@ type Props = {
   openUrl(url: string): void
   /** 머리의 버튼이 마이페이지를 연다. */
   onOpenAccount(): void
+  /** "전체 보기"와 "보관함 보기"가 보관함 탭으로 간다. */
+  onOpenLibrary(): void
   now?: () => Date
 }
 
@@ -43,9 +45,11 @@ const reasonText = (reason: FailReason, strings: Strings) =>
 /**
  * 홈: 오늘의 재발견과 최근 저장 (resurfacing.md RES-4·RES-5, library.md LIB-1, capture.md CAP-7).
  *
- * 디자인(RebomiMobile)의 홈은 "오늘의 재발견" 아래에 최근 저장이 온다. 목록은 끝에 닿으면
- * 다음 쪽을 이어 받고, 당기면 재노출 피드와 목록을 함께 새로 받는다. 회차를 처음 보는 기기에서는
- * "오늘의 재발견" 위에 메일로도 받을지 한 번 권한다 (resurfacing.md §5 이메일) — 디자인에 없다.
+ * 디자인(RebomiMobile)의 홈은 "오늘의 재발견" 아래에 최근 저장이 온다. 오늘의 카드를 넘겨
+ * 보는 동안에는 최근 저장을 보이지 않고, 저장한 것이 하나도 없으면 저장하는 법을 알리는 카드
+ * 하나만 보인다 (`homeViewOf`). 목록은 끝에 닿으면 다음 쪽을 이어 받고, 당기면 재노출 피드와
+ * 목록을 함께 새로 받는다. 회차를 처음 보는 기기에서는 "오늘의 재발견" 위에 메일로도 받을지 한 번
+ * 권한다 (resurfacing.md §5 이메일). 이 권유는 모바일 디자인에는 없다 — 웹 디자인에만 있다.
  */
 export function HomeScreen({
   store,
@@ -53,6 +57,7 @@ export function HomeScreen({
   mailAsk,
   openUrl,
   onOpenAccount,
+  onOpenLibrary,
   now: clock = () => new Date(),
 }: Props) {
   const theme = useTheme()
@@ -62,12 +67,12 @@ export function HomeScreen({
   // 저장일 표기의 기준 시각. 목록이 바뀔 때마다 다시 잡는다.
   const now = clock()
 
-  const ready = recent.load.kind === 'ready'
+  const view = homeViewOf(feed, recent)
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.bg }]}>
       <FlatList<Content>
-        data={recent.items}
+        data={view.showRecent ? recent.items : []}
         keyExtractor={(content) => content.id}
         renderItem={({ item }) => (
           <ContentRow content={item} now={now} onOpen={(content) => openUrl(content.url)} />
@@ -88,7 +93,7 @@ export function HomeScreen({
         onEndReachedThreshold={0.4}
         onEndReached={() => {
           // 실패한 뒤에는 사용자가 누를 때만 다시 받는다 — 끝에 닿아 있는 동안 계속 묻지 않는다.
-          if (recent.moreError === null) void store.loadMore()
+          if (view.showRecent && recent.moreError === null) void store.loadMore()
         }}
         ListHeaderComponent={
           <View>
@@ -109,10 +114,16 @@ export function HomeScreen({
               hasRound={feed.load.kind === 'ready' && feed.round !== null}
             />
 
-            <ResurfacingSection store={resurfacing} state={feed} openUrl={openUrl} now={now} />
+            <ResurfacingSection
+              store={resurfacing}
+              state={feed}
+              first={view.first}
+              openUrl={openUrl}
+              onOpenLibrary={onOpenLibrary}
+              now={now}
+            />
 
-            {/* 저장한 것이 하나도 없으면 목록 제목 대신 안내만 보인다. */}
-            {!(ready && recent.items.length === 0) && (
+            {view.showRecent && (
               <View style={styles.sectionHead}>
                 <Text
                   accessibilityRole="header"
@@ -120,6 +131,18 @@ export function HomeScreen({
                 >
                   {strings.home.recent}
                 </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={strings.home.seeAll}
+                  hitSlop={10}
+                  onPress={onOpenLibrary}
+                  style={({ pressed }) => [styles.seeAll, { opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <Text style={[styles.seeAllLabel, { color: theme.textSub }]}>
+                    {strings.home.seeAll}
+                  </Text>
+                  <ChevronIcon color={theme.textSub} size={16} />
+                </Pressable>
               </View>
             )}
 
@@ -132,14 +155,20 @@ export function HomeScreen({
             )}
           </View>
         }
-        ListEmptyComponent={<Empty load={recent.load} onRetry={store.retry} theme={theme} />}
+        ListEmptyComponent={
+          view.showRecent ? (
+            <Empty load={recent.load} onRetry={store.retry} theme={theme} />
+          ) : undefined
+        }
         ListFooterComponent={
-          <Footer
-            loading={recent.loadingMore}
-            error={recent.moreError}
-            onMore={() => void store.loadMore()}
-            theme={theme}
-          />
+          view.showRecent ? (
+            <Footer
+              loading={recent.loadingMore}
+              error={recent.moreError}
+              onMore={() => void store.loadMore()}
+              theme={theme}
+            />
+          ) : undefined
         }
       />
       <ResurfacingSnackbar store={resurfacing} state={feed} />
@@ -147,7 +176,10 @@ export function HomeScreen({
   )
 }
 
-/** 목록이 비어 있을 때: 불러오는 중, 받지 못함, 저장한 것이 없음을 서로 다르게 보인다. */
+/**
+ * 목록이 비어 있을 때: 불러오는 중과 받지 못함을 서로 다르게 보인다. 저장한 것이 없을 때는
+ * 최근 저장 자체가 없다 — "오늘의 재발견" 자리의 카드가 알린다.
+ */
 function Empty({
   load,
   onRetry,
@@ -186,17 +218,7 @@ function Empty({
     )
   }
 
-  return (
-    <View style={[styles.card, { backgroundColor: theme.surface }]}>
-      <Text accessibilityRole="header" style={[styles.cardTitle, { color: theme.textStrong }]}>
-        {strings.home.firstTitle}
-      </Text>
-      <Text style={[styles.body, { color: theme.textSub }]}>
-        {/* 공유 메뉴로 저장하는 것은 아직 Android에만 있다 (#68, iOS는 #69). */}
-        {Platform.OS === 'android' ? strings.home.firstDescShare : strings.home.firstDesc}
-      </Text>
-    </View>
-  )
+  return null
 }
 
 /** 목록의 끝: 다음 쪽을 받는 중이거나, 받지 못해 다시 누를 수 있다. */
@@ -254,8 +276,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   wordmark: { fontSize: 20, fontWeight: '700', letterSpacing: -0.2 },
-  sectionHead: { minHeight: 44, paddingHorizontal: 24, marginTop: 28, justifyContent: 'center' },
+  sectionHead: {
+    minHeight: 44,
+    paddingHorizontal: 24,
+    marginTop: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   heading: { fontSize: 17, fontWeight: '600' },
+  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  seeAllLabel: { fontSize: 15, fontWeight: '500' },
   notice: { fontSize: 14, lineHeight: 21, paddingHorizontal: 24, paddingBottom: 10 },
   body: { fontSize: 15, lineHeight: 22.5 },
   skeletonRow: {
@@ -274,8 +306,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  card: { marginHorizontal: 16, marginTop: 8, padding: 24, borderRadius: 24, gap: 4 },
-  cardTitle: { fontSize: 17, fontWeight: '600', lineHeight: 25.5 },
   footer: { paddingVertical: 20 },
   moreButton: { paddingHorizontal: 24 },
   moreFailed: { paddingTop: 14, alignItems: 'flex-start' },

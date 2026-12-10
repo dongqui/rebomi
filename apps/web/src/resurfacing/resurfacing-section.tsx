@@ -1,11 +1,11 @@
 'use client'
 
 import type { ResurfacingCard } from '@rebomi/api-contract'
-import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import { LIBRARY_PATH } from '@/library/library-query'
 import { RESURFACING_SETTINGS_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
-import { Button, IconButton } from '@/ui/buttons'
+import { ArrowLink, Button, ButtonLink, IconButton } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
 import { Bone, Loading, TextBone } from '@/ui/skeleton'
 import { DetailPanel } from './detail-panel'
@@ -455,16 +455,49 @@ function MailAskCard({
   )
 }
 
+/** "오늘의 재발견" 구역의 너비. 첫 사용 안내(`home-screen.tsx`)도 같은 자리에 놓인다. */
+export const RESURFACING_SECTION_CLASS = 'mx-auto mt-3 max-w-[560px] wide:mx-0 wide:max-w-[600px]'
+
+/**
+ * "오늘의 재발견" 머리: 제목, 지금 몇 번째 카드인지(카드를 넘기는 동안만), 재노출 설정으로
+ * 가는 링크 (RES-6). 저장한 것이 없는 첫 사용 화면에도 같은 머리가 있다.
+ */
+export function ResurfacingHeading({ position }: { position?: { index: number; total: number } }) {
+  const t = useCopy().resurfacing
+
+  return (
+    <div className="mb-5 flex items-baseline gap-3">
+      <h1 id="resurfacing-heading" className="text-2xl leading-[1.35] font-bold text-strong">
+        {t.today}
+      </h1>
+      {position && (
+        <span
+          aria-label={t.position(position.index, position.total)}
+          className="text-sm text-muted tabular-nums"
+        >
+          {position.index} / {position.total}
+        </span>
+      )}
+      <span className="ml-auto flex-none">
+        <ArrowLink href={RESURFACING_SETTINGS_PATH}>{t.settings}</ArrowLink>
+      </span>
+    </div>
+  )
+}
+
 /**
  * 홈의 "오늘의 재발견" (resurfacing.md RES-4~5, 디자인 RebomiWeb의 홈).
  *
- * - 회차가 없으면 안내를, 모두 처리했거나 끝까지 넘겼으면 마쳤다는 화면을 보인다.
+ * - 회차가 없으면 안내와 "가져온 폴더 고르기"(재노출 설정으로 간다)를, 모두 처리했거나 끝까지
+ *   넘겼으면 마쳤다는 화면을 보인다. 마친 화면에는 "보관함 보기"가 있다.
  * - 피드를 받지 못한 것을 회차가 없는 것처럼 보이게 하지 않는다.
  *
- * 머리의 "재노출 설정"은 설정 화면으로 간다 (RES-6). 회차를 처음 보는 브라우저에서는 카드 위에
- * 메일로도 받을지 한 번 권한다 (§5 이메일, `use-mail-ask.ts`) — 이 권유는 디자인에 없다.
+ * 회차를 처음 보는 브라우저에서는 카드 위에 메일로도 받을지 한 번 권한다 (§5 이메일,
+ * `use-mail-ask.ts`, 디자인의 같은 카드).
  *
- * 디자인의 "목록으로 보기"·"보관함 보기"·"가져온 폴더 고르기"는 그 화면들이 생길 때 붙인다.
+ * 디자인의 "목록으로 보기"는 없다 — 카드를 하나씩 넘기는 보기만 있다. 디자인은 "나중에"와
+ * "재노출 중단"의 알림에도 "되돌리기"를 두지만, 처리한 카드를 피드로 되돌리는 API가 없어
+ * 붙이지 않았다.
  */
 export function ResurfacingSection({ now }: { now: Date }) {
   const copy = useCopy()
@@ -499,29 +532,10 @@ export function ResurfacingSection({ now }: { now: Date }) {
   ).filter(([count]) => count > 0)
 
   return (
-    <section
-      aria-labelledby="resurfacing-heading"
-      className="mx-auto mt-3 max-w-[560px] wide:mx-0 wide:max-w-[600px]"
-    >
-      <div className="mb-5 flex items-baseline gap-3">
-        <h1 id="resurfacing-heading" className="text-2xl leading-[1.35] font-bold text-strong">
-          {t.today}
-        </h1>
-        {current && (
-          <span
-            aria-label={t.position(index + 1, cards.length)}
-            className="text-sm text-muted tabular-nums"
-          >
-            {index + 1} / {cards.length}
-          </span>
-        )}
-        <Link
-          href={RESURFACING_SETTINGS_PATH}
-          className="ml-auto flex-none text-sm text-link hover:underline"
-        >
-          {t.settings}
-        </Link>
-      </div>
+    <section aria-labelledby="resurfacing-heading" className={RESURFACING_SECTION_CLASS}>
+      <ResurfacingHeading
+        position={current ? { index: index + 1, total: cards.length } : undefined}
+      />
 
       {mailAsk.visible && <MailAskCard mailAsk={mailAsk} />}
 
@@ -553,11 +567,14 @@ export function ResurfacingSection({ now }: { now: Date }) {
       {load.kind === 'ready' && round === null && (
         <div className="rounded-3xl bg-surface p-8">
           <h2 className="mb-1 text-lg font-semibold text-strong">{t.noneTitle}</h2>
-          <p className="text-sub">
+          <p className="mb-4 text-sub">
             {t.noneDesc}
             <br />
             {t.noneDesc2}
           </p>
+          <ButtonLink href={RESURFACING_SETTINGS_PATH} variant="weak">
+            {t.chooseFolders}
+          </ButtonLink>
         </div>
       )}
 
@@ -587,13 +604,16 @@ export function ResurfacingSection({ now }: { now: Date }) {
               ))}
             </dl>
           )}
-          {cards.length > 0 && (
-            <div className="mt-4">
+          <div className="mt-4 flex flex-wrap gap-2">
+            {cards.length > 0 && (
               <Button variant="weak" size="M" onClick={resurfacing.restart}>
                 {t.reviewSkipped}
               </Button>
-            </div>
-          )}
+            )}
+            <ButtonLink href={LIBRARY_PATH} variant="weak">
+              {t.openLibrary}
+            </ButtonLink>
+          </div>
         </div>
       )}
 

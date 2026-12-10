@@ -31,7 +31,7 @@ const rejected = (code: 'too_small' | 'too_big'): FakeResponse => ({
 async function setup(
   handler: (request: FakeRequest) => FakeResponse = () => created,
   options: { client?: 'ios' | 'android'; appVersion?: string | null } = {},
-): Promise<{ store: ContactStore; sent: () => FakeRequest[] }> {
+): Promise<{ store: ContactStore; sent: () => FakeRequest[]; requests: () => FakeRequest[] }> {
   const app = fakeApp((request) => (request.path === '/auth/login' ? loggedIn : handler(request)))
   await app.session.signIn('google', 'provider-id-token')
   const store = createContactStore({
@@ -42,6 +42,7 @@ async function setup(
   return {
     store,
     sent: () => app.requests.filter((request) => request.path === '/inquiries'),
+    requests: () => app.requests,
   }
 }
 
@@ -68,7 +69,13 @@ describe('보낸 클라이언트', () => {
 describe('보내기', () => {
   it('처음에는 빈 입력란이다', async () => {
     const { store } = await setup()
-    expect(store.getState()).toEqual({ draft: '', sending: false, failure: null, sent: false })
+    expect(store.getState()).toEqual({
+      draft: '',
+      sending: false,
+      failure: null,
+      sent: false,
+      email: null,
+    })
   })
 
   it('보내면 앞뒤 공백을 뗀 내용과 클라이언트 종류·앱 버전이 서버에 간다', async () => {
@@ -107,7 +114,13 @@ describe('보내기', () => {
     const { store } = await setup()
     store.setDraft('저장이 안 돼요')
     await store.send()
-    expect(store.getState()).toEqual({ draft: '', sending: false, failure: null, sent: true })
+    expect(store.getState()).toEqual({
+      draft: '',
+      sending: false,
+      failure: null,
+      sent: true,
+      email: null,
+    })
   })
 
   it('다른 문의 쓰기를 누르면 빈 입력란으로 돌아간다', async () => {
@@ -115,7 +128,13 @@ describe('보내기', () => {
     store.setDraft('첫 문의')
     await store.send()
     store.writeAnother()
-    expect(store.getState()).toEqual({ draft: '', sending: false, failure: null, sent: false })
+    expect(store.getState()).toEqual({
+      draft: '',
+      sending: false,
+      failure: null,
+      sent: false,
+      email: null,
+    })
 
     store.setDraft('둘째 문의')
     await store.send()
@@ -157,11 +176,11 @@ describe('보내기', () => {
     expect(sent()).toEqual([])
     expect(store.getState()).toMatchObject({ draft: long, sending: false, sent: false })
     expect(contactHint(long, stringsFor('ko'))).toEqual({
-      text: '2,000자까지 쓸 수 있어요.',
+      text: '2,000자 안으로 줄여 주세요.',
       bad: true,
     })
     expect(contactHint(long, stringsFor('en'))).toEqual({
-      text: 'Up to 2,000 characters.',
+      text: 'Keep it within 2,000 characters.',
       bad: true,
     })
   })
@@ -220,6 +239,7 @@ describe('보내지 못했을 때', () => {
       sending: false,
       failure: 'unreachable',
       sent: false,
+      email: null,
     })
     expect(text(store)).toBe(stringsFor('ko').unreachable)
   })
@@ -238,7 +258,8 @@ describe('보내지 못했을 때', () => {
   it('서버가 내용을 거부하면 그 이유를 알리고 쓴 내용은 남는다', async () => {
     const long = await failing(rejected('too_big'))
     expect(long.store.getState()).toMatchObject({ draft: '저장이 안 돼요', failure: 'too_long' })
-    expect(text(long.store)).toBe('2,000자까지 쓸 수 있어요.')
+    expect(text(long.store)).toBe('2,000자 안으로 줄여 주세요.')
+    expect(text(long.store, 'en')).toBe('Keep it within 2,000 characters.')
 
     const empty = await failing(rejected('too_small'))
     expect(empty.store.getState()).toMatchObject({ draft: '저장이 안 돼요', failure: 'empty' })
@@ -249,8 +270,8 @@ describe('보내지 못했을 때', () => {
   it('그 밖의 실패는 보내지 못했다고 알리고 쓴 내용은 남는다', async () => {
     const { store } = await failing({ status: 500, body: errorBody('INTERNAL') })
     expect(store.getState()).toMatchObject({ draft: '저장이 안 돼요', failure: 'failed' })
-    expect(text(store)).toBe('보내지 못했어요. 다시 시도해 주세요.')
-    expect(text(store, 'en')).toBe('Couldn’t send. Please try again.')
+    expect(text(store)).toBe('문의를 보내지 못했어요. 다시 시도해 주세요.')
+    expect(text(store, 'en')).toBe('We couldn’t send your message. Please try again.')
   })
 
   it('실패가 없으면 알릴 말도 없다', () => {
@@ -270,15 +291,25 @@ describe('보내지 못했을 때', () => {
     online = true
     await store.send()
     expect(sent()).toHaveLength(2)
-    expect(store.getState()).toEqual({ draft: '', sending: false, failure: null, sent: true })
+    expect(store.getState()).toEqual({
+      draft: '',
+      sending: false,
+      failure: null,
+      sent: true,
+      email: null,
+    })
   })
 })
 
 describe('입력 아래의 안내와 글자 수', () => {
-  it('규칙 안에서는 길이 안내가 보통 색이다 — 빈 입력란도 붉지 않다', () => {
-    const hint = { text: '2,000자까지 쓸 수 있어요.', bad: false }
+  it('규칙 안에서는 무엇을 적으면 좋은지를 보통 색으로 알린다 — 빈 입력란도 붉지 않다', () => {
+    const hint = { text: '안 되는 것이 있으면 링크나 화면을 함께 적어 주세요.', bad: false }
     expect(contactHint('', stringsFor('ko'))).toEqual(hint)
     expect(contactHint('안녕하세요', stringsFor('ko'))).toEqual(hint)
+    expect(contactHint('hello', stringsFor('en'))).toEqual({
+      text: 'Include the link or screen if something isn’t working.',
+      bad: false,
+    })
   })
 
   it('글자 수는 앞뒤 공백을 뗀 길이이고 천 단위로 끊는다', () => {
@@ -287,5 +318,64 @@ describe('입력 아래의 안내와 글자 수', () => {
     expect(contactCounter('가'.repeat(1234))).toEqual({ text: '1,234 / 2,000', over: false })
     expect(contactCounter('가'.repeat(2000))).toEqual({ text: '2,000 / 2,000', over: false })
     expect(contactCounter('가'.repeat(2001))).toEqual({ text: '2,001 / 2,000', over: true })
+  })
+})
+
+describe('답을 받을 계정 이메일', () => {
+  const me: FakeResponse = {
+    status: 200,
+    body: {
+      id: '7b0c9f0e-3c0f-4d4f-8a57-2f5a1b1f8a23',
+      email: 'mina.park@example.com',
+      name: '박민아',
+      plan: 'free',
+      locale: 'ko',
+    },
+  }
+  const withAccount = (account: FakeResponse) =>
+    setup((request) => (request.path === '/me' ? account : created))
+  const emailOf = (store: ContactStore) => store.getState().email
+
+  it('화면을 열 때 한 번 받아 안내에 그 주소를 적는다', async () => {
+    const { store, requests } = await withAccount(me)
+    expect(emailOf(store)).toBeNull()
+
+    store.start()
+    store.start()
+    await vi.waitFor(() => expect(emailOf(store)).toBe('mina.park@example.com'))
+
+    expect(requests().filter((request) => request.path === '/me')).toHaveLength(1)
+    const ko = stringsFor('ko').contact
+    const en = stringsFor('en').contact
+    expect(ko.replyTo(emailOf(store))).toBe('mina.park@example.com 주소로 답해 드려요.')
+    expect(ko.sentDesc(emailOf(store))).toBe('mina.park@example.com 주소로 답해 드릴게요.')
+    expect(en.replyTo(emailOf(store))).toBe('We’ll reply to mina.park@example.com.')
+    expect(en.sentDesc(emailOf(store))).toBe('We’ll reply to mina.park@example.com.')
+  })
+
+  it('받지 못하면 주소 없이 적고, 문의는 그대로 보낼 수 있다', async () => {
+    const { store, sent } = await withAccount({ status: 500, body: errorBody('INTERNAL') })
+    store.start()
+    store.setDraft('저장이 안 돼요')
+    await store.send()
+
+    expect(sent()).toHaveLength(1)
+    expect(store.getState()).toMatchObject({ sent: true, failure: null, email: null })
+    expect(stringsFor('ko').contact.replyTo(null)).toBe('답은 계정 이메일로 드려요.')
+    expect(stringsFor('ko').contact.sentDesc(null)).toBe('계정 이메일로 답해 드릴게요.')
+    expect(stringsFor('en').contact.replyTo(null)).toBe('We’ll reply to your account email.')
+  })
+
+  it('보낸 뒤에도, 다른 문의를 쓸 때도 주소는 남는다', async () => {
+    const { store } = await withAccount(me)
+    store.start()
+    await vi.waitFor(() => expect(emailOf(store)).not.toBeNull())
+
+    store.setDraft('저장이 안 돼요')
+    await store.send()
+    expect(store.getState()).toMatchObject({ sent: true, email: 'mina.park@example.com' })
+
+    store.writeAnother()
+    expect(store.getState()).toMatchObject({ sent: false, email: 'mina.park@example.com' })
   })
 })

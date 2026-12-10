@@ -523,8 +523,12 @@ describe('마이페이지', () => {
     expect(screen.getByRole('radiogroup', { name: 'Appearance' })).toBeDefined()
     expect(screen.getByRole('radio', { name: 'System' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined()
-    expect(screen.getByRole('heading', { level: 2, name: 'Support' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: 'Help' })).toBeDefined()
     expect(screen.getByRole('link', { name: 'Contact us' })).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe('/terms')
+    expect(screen.getByRole('link', { name: 'Privacy Policy' }).getAttribute('href')).toBe(
+      '/privacy',
+    )
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
     await userEvent.clear(screen.getByLabelText('Name'))
@@ -533,13 +537,41 @@ describe('마이페이지', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDefined()
   })
 
-  it('디자인에 있지만 아직 만들지 않은 것은 보이지 않는다', async () => {
+  it('디자인에 있지만 만들지 않은 것은 보이지 않는다', async () => {
     server(account()).open()
     await shownName()
 
-    for (const name of [/도움말/, /이용약관/, /구독 계속하기/, /Rebomi Plus/]) {
+    for (const name of [/도움말/, /구독 계속하기/, /Rebomi Plus/, /로그인함/]) {
       expect(screen.queryByText(name)).toBeNull()
     }
+  })
+
+  it('고객센터 묶음에 문의하기, 이용약관, 개인정보 처리방침이 차례로 있다', async () => {
+    server(account()).open()
+    await shownName()
+
+    const heading = screen.getByRole('heading', { level: 2, name: '고객센터' })
+    const links = within(heading.closest('section')!).getAllByRole('link')
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['문의하기', '/app/contact'],
+      ['이용약관', '/terms'],
+      ['개인정보 처리방침', '/privacy'],
+    ])
+    // 한 줄짜리 줄은 56px이다 (디자인 `.rba-row`).
+    for (const link of links) expect(link.className).toContain('min-h-14')
+  })
+
+  it('로그아웃과 계정 삭제는 세로로 쌓이고 계정 삭제가 아래다', async () => {
+    server(account()).open()
+    await shownName()
+
+    const signOut = screen.getByRole('button', { name: '로그아웃' })
+    const remove = screen.getByRole('button', { name: '계정 삭제' })
+    const box = signOut.parentElement!
+    expect(remove.parentElement).toBe(box)
+    expect(box.className).toContain('flex-col')
+    expect(box.className).toContain('items-start')
+    expect([...box.children].indexOf(signOut)).toBeLessThan([...box.children].indexOf(remove))
   })
 
   describe('내 데이터 — 데이터 내보내기 (ACC-4)', () => {

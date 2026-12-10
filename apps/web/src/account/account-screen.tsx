@@ -11,6 +11,7 @@ import {
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSession } from '@/auth/session'
+import { LEGAL_PATHS } from '@/legal/copy'
 import { CONTACT_PATH, IMPORT_PATH, PLAN_PATH, RESURFACING_SETTINGS_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
 import type { AppCopy } from '@/shell/copy'
@@ -108,10 +109,13 @@ const cardClass = 'overflow-hidden rounded-[20px] border border-line bg-surface'
  * (해지 예약을 되돌리기)는 없다. 요금제 이름은 디자인의 "Rebomi Plus"가 아니라 mypage.md의
  * 이름(무료·체험·유료)이다.
  *
- * 디자인에 있지만 아직 없는 것: 고객센터 묶음의 약관·개인정보 처리방침 줄, 로그인 수단 표기. 계정 삭제는 디자인대로 로그아웃 옆의 조용한 붉은 글자 버튼이고,
- * 확인 대화상자에 계정 이메일 입력이 더 있다 (account.md ACC-5). 고객센터 묶음에는 문의하기 줄만 있다 (MY-6). 디자인에 없지만 있는 것: "화면" 묶음(테마) — 설정 자리의 메뉴에서 옮겼다. "내 데이터" 묶음(북마크
- * 가져오기로 가는 줄, 데이터 내보내기 — account.md ACC-4)도 디자인에 없다. "재노출" 묶음의 재노출 설정 줄도 디자인(RebomiAccount)에는 없다 —
- * 재노출 설정(RebomiSettings)이 마이페이지에서 들어온다고 적어 둔 것을 따랐다.
+ * 묶음은 디자인과 같은 순서다: 구독, 재노출(재노출 설정으로 가는 줄), 화면(테마), 내 데이터
+ * (북마크 가져오기, 데이터 내보내기 — account.md ACC-4), 고객센터(문의하기 — MY-6, 이용약관,
+ * 개인정보 처리방침). 디자인의 고객센터 묶음에 있는 "도움말" 줄은 만들지 않는다 (mypage.md §2).
+ * 로그아웃 아래에 조용한 붉은 글자의 계정 삭제가 있고, 확인 대화상자에서 계정 이메일을 써야
+ * 한다 (account.md ACC-5).
+ *
+ * 디자인에 있지만 없는 것: 로그인 수단 표기("Google로 로그인함").
  */
 export function AccountScreen({ client }: { client: Client }) {
   const copy = useCopy()
@@ -240,11 +244,13 @@ export function AccountScreen({ client }: { client: Client }) {
         {() => (
           <div className={cardClass}>
             <LinkRow href={CONTACT_PATH} label={copy.account.contact} />
+            <LinkRow href={LEGAL_PATHS.terms} label={copy.account.terms} />
+            <LinkRow href={LEGAL_PATHS.privacy} label={copy.account.privacy} />
           </div>
         )}
       </Section>
 
-      <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2">
+      <div className="mt-8 flex flex-col items-start gap-1.5">
         <Button
           variant="weak"
           disabled={signingOut}
@@ -371,7 +377,7 @@ function LinkRow({ href, label }: { href: string; label: string }) {
   return (
     <Link
       href={href}
-      className="flex min-h-16 items-center justify-between gap-3 px-5 py-2 text-strong transition-[background-color] duration-[120ms] hover:bg-fill"
+      className="flex min-h-14 items-center justify-between gap-3 border-t border-line py-2 pr-4 pl-5 text-strong transition-[background-color] duration-[120ms] first:border-t-0 hover:bg-fill"
     >
       <span>{label}</span>
       <svg
@@ -586,7 +592,7 @@ function DeleteAccount({
           setTyped('')
           setFailure(null)
         }}
-        className="min-h-12 cursor-pointer px-1 text-[15px] text-danger hover:underline"
+        className="min-h-11 cursor-pointer px-1 text-[15px] text-danger hover:underline"
       >
         {copy.account.deleteAccount}
       </button>

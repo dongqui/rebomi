@@ -3,7 +3,7 @@ import { ERROR_CODES, INQUIRY_MESSAGE_MAX_LENGTH, type InquiryClient } from '@re
 import { failReasonOf, type FailReason } from '../library/labels'
 import type { Strings } from '../strings'
 
-export type ContactClient = Pick<ApiClient, 'sendInquiry'>
+export type ContactClient = Pick<ApiClient, 'sendInquiry' | 'getAccount'>
 
 /** 앱이 보내는 문의의 클라이언트 종류. 웹은 여기서 보내지 않는다. */
 export type AppInquiryClient = Exclude<InquiryClient, 'web'>
@@ -51,11 +51,18 @@ export type ContactState = {
   failure: ContactFailure | null
   /** 보냈다는 확인을 보이는 중. */
   sent: boolean
+  /** 답을 받을 계정 이메일. 아직 받지 못했거나 받지 못했으면 null이다. */
+  email: string | null
 }
 
 export type ContactStore = {
   getState(): ContactState
   subscribe(listener: () => void): () => void
+  /**
+   * 답을 받을 계정 이메일을 받는다 (`GET /me`). 여러 번 불러도 한 번만 한다. 받지 못해도
+   * 알리지 않는다 — 문의는 그대로 보낼 수 있고, 안내는 주소 없이 적힌다.
+   */
+  start(): void
   /** 보내는 중에는 바꾸지 않는다. */
   setDraft(draft: string): void
   /** 쓴 문의를 보낸다. 규칙에 맞지 않으면 서버에 보내지 않는다. */
@@ -75,9 +82,13 @@ export function contactCounter(draft: string): { text: string; over: boolean } {
   }
 }
 
-/** 입력 아래 왼쪽의 길이 안내. 2000자를 넘으면 붉게 보인다. 빈 입력란은 붉지 않다. */
+/**
+ * 입력 아래 왼쪽의 안내. 평소에는 무엇을 적으면 좋은지를, 2000자를 넘으면 줄여 달라는 말을
+ * 붉게 보인다. 빈 입력란은 붉지 않다.
+ */
 export function contactHint(draft: string, strings: Strings): { text: string; bad: boolean } {
-  return { text: strings.contact.hint, bad: inquiryProblem(draft) === 'too_long' }
+  const tooLong = inquiryProblem(draft) === 'too_long'
+  return { text: tooLong ? strings.contact.tooLong : strings.contact.hint, bad: tooLong }
 }
 
 /** 보내지 못했을 때 알릴 말. 실패가 없으면 null이다. */
@@ -91,7 +102,7 @@ export function contactFailureText(
     case 'empty':
       return strings.contact.empty
     case 'too_long':
-      return strings.contact.hint
+      return strings.contact.tooLong
     case 'rate_limited':
       return strings.contact.rateLimited
     case 'unreachable':
@@ -116,8 +127,15 @@ export function createContactStore({
   inquiryClient: AppInquiryClient
   appVersion: string | null
 }): ContactStore {
-  const empty: ContactState = { draft: '', sending: false, failure: null, sent: false }
+  const empty: ContactState = {
+    draft: '',
+    sending: false,
+    failure: null,
+    sent: false,
+    email: null,
+  }
   let state = empty
+  let started = false
   const listeners = new Set<() => void>()
 
   const set = (next: ContactState) => {
@@ -130,6 +148,14 @@ export function createContactStore({
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    start() {
+      if (started) return
+      started = true
+      client.getAccount().then(
+        (account) => set({ ...state, email: account.email }),
+        () => {},
+      )
     },
     setDraft(draft) {
       if (state.sending || state.sent) return
@@ -145,13 +171,13 @@ export function createContactStore({
           client: inquiryClient,
           ...(appVersion ? { appVersion } : {}),
         })
-        set({ ...empty, sent: true })
+        set({ ...empty, sent: true, email: state.email })
       } catch (error) {
         set({ ...state, sending: false, failure: failureOf(error) })
       }
     },
     writeAnother() {
-      if (state.sent) set(empty)
+      if (state.sent) set({ ...empty, email: state.email })
     },
   }
 }

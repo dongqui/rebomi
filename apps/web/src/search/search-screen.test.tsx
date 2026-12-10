@@ -367,6 +367,65 @@ describe('결과', () => {
     expect(marks).toEqual(['커피'])
   })
 
+  it('뜻이 가까워 찾은 구절은 "뜻이 비슷한 문장"이라고 적는다', async () => {
+    const passage = '잠을 줄이면 다음 날 집중이 흐려진다.'
+    await setup({
+      search: () =>
+        found([
+          result({ title: '쉬는 법' }, [
+            { field: 'body', text: passage, ranges: [], kind: 'semantic' },
+          ]),
+        ]),
+    })
+
+    await search('피곤할 때')
+
+    const article = await screen.findByRole('article')
+    expect(within(article).getByText('뜻이 비슷한 문장')).toBeDefined()
+    expect(within(article).queryByText('관련 문장')).toBeNull()
+    expect(article.textContent).toContain(passage)
+    expect(article.querySelectorAll('mark')).toHaveLength(0)
+  })
+
+  it('영어 화면에서는 "Sentence with a similar meaning"이다', async () => {
+    await setup(
+      {
+        search: () =>
+          found([
+            result({ title: 'Rest' }, [
+              { field: 'description', text: 'Sleep comes first.', ranges: [], kind: 'semantic' },
+            ]),
+          ]),
+      },
+      { locale: 'en' },
+    )
+
+    const field = screen.getByRole('searchbox', { name: 'What are you looking for?' })
+    await userEvent.type(field, 'tired{Enter}')
+
+    const article = await screen.findByRole('article')
+    expect(within(article).getByText('Sentence with a similar meaning')).toBeDefined()
+  })
+
+  it('요약을 준비 중인 결과가 있을 때만 제목과 주소로 찾았다고 알린다', async () => {
+    const NOTE = '요약을 준비 중인 콘텐츠는 제목과 주소로 찾았어요.'
+    let items = [
+      result({ title: '커피 하나', summaryStatus: 'done', summary: '요약이 있다.' }),
+      result({ title: '커피 둘', summaryStatus: 'pending', summary: null }),
+    ]
+    await setup({ search: () => found(items) })
+
+    await search('커피')
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2))
+    expect(screen.getByText(NOTE)).toBeDefined()
+
+    // 다 준비된 결과뿐이면 말하지 않는다.
+    items = [result({ title: '차 하나', summaryStatus: 'done', summary: '요약이 있다.' })]
+    await search('차')
+    await screen.findByText('차 하나')
+    expect(screen.queryByText(NOTE)).toBeNull()
+  })
+
   it('본문에 없고 설명에서 일치하면 설명을 보여준다', async () => {
     await setup({
       search: () =>

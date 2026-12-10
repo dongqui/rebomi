@@ -210,8 +210,16 @@ describe('목록', () => {
   it('저장한 것이 없으면 빈 목록이 아니라 첫 사용 안내를 보이고, 거기서 링크 저장을 연다', async () => {
     await setup({ list: () => page([]) })
 
-    expect(await screen.findByRole('heading', { name: FIRST_USE })).toBeDefined()
+    // 안내는 "오늘의 재발견" 머리 아래의 카드다 (디자인 RebomiWeb의 첫 사용 상태).
+    expect(await screen.findByRole('heading', { level: 2, name: FIRST_USE })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 1, name: '오늘의 재발견' })).toBeDefined()
+    expect(screen.getByRole('link', { name: '재노출 설정' }).getAttribute('href')).toBe(
+      '/app/resurfacing',
+    )
     expect(screen.queryByRole('heading', { name: '최근 저장' })).toBeNull()
+    expect(screen.getByRole('link', { name: '북마크 가져오기' }).getAttribute('href')).toBe(
+      '/app/import',
+    )
 
     await userEvent.click(screen.getByRole('button', { name: '링크 저장하기' }))
 
@@ -233,41 +241,37 @@ describe('목록', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('다음 페이지가 있으면 더 보기로 이어서 받고, 끝나면 더 보기가 사라진다', async () => {
+  it('최근 저장은 처음 다섯 줄만 보이고, 전부는 "전체 보기"로 보관함에서 본다', async () => {
     const { requests } = await setup({
-      list: (request) =>
-        request.search.includes('cursor=next-1')
-          ? page([content({ title: '둘째 쪽' })])
-          : page([content({ title: '첫째 쪽' })], 'next-1'),
+      list: () =>
+        page(
+          Array.from({ length: 7 }, (_, index) => content({ title: `저장 ${index + 1}` })),
+          'next-1',
+        ),
     })
 
-    await userEvent.click(await screen.findByRole('button', { name: '더 보기' }))
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    expect(rows()[0]!.textContent).toContain('저장 1')
+    expect(rows()[4]!.textContent).toContain('저장 5')
+    expect(screen.queryByText('저장 6')).toBeNull()
 
-    await waitFor(() => expect(rows()).toHaveLength(2))
-    expect(rows()[0]!.textContent).toContain('첫째 쪽')
-    expect(rows()[1]!.textContent).toContain('둘째 쪽')
+    expect(screen.getByRole('link', { name: '전체 보기' }).getAttribute('href')).toBe(
+      '/app/library',
+    )
+    // 홈에서는 다음 쪽을 받지 않는다.
     expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull()
-    expect(lists(requests)).toHaveLength(2)
+    expect(lists(requests)).toHaveLength(1)
   })
 
-  it('다음 페이지가 없으면 더 보기가 없다', async () => {
-    await setup({ list: () => page([content()]) })
+  it('영어 화면의 전체 보기와 첫 사용 안내', async () => {
+    await setup({ list: () => page([]) }, { locale: 'en' })
 
-    await screen.findByRole('listitem')
-    expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull()
-  })
-
-  it('다음 페이지를 받지 못하면 오류를 알리고 이미 받은 항목은 남긴다', async () => {
-    await setup({
-      list: (request) =>
-        request.search.includes('cursor=') ? 'offline' : page([content({ title: '첫째 쪽' })], 'n'),
-    })
-
-    await userEvent.click(await screen.findByRole('button', { name: '더 보기' }))
-
-    expect((await screen.findByRole('alert')).textContent).toContain('서버에 연결할 수 없어요')
-    expect(screen.getByText('첫째 쪽')).toBeDefined()
-    expect(screen.getByRole('button', { name: '더 보기' })).toBeDefined()
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Nothing saved yet' }),
+    ).toBeDefined()
+    expect(screen.getByRole('link', { name: 'Import bookmarks' }).getAttribute('href')).toBe(
+      '/app/import',
+    )
   })
 })
 

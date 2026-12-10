@@ -11,7 +11,10 @@ import { Button } from '@/ui/buttons'
 import { Bone } from '@/ui/skeleton'
 import { useCopy } from './locale-context'
 
-/** 디자인의 경계: 860px 이하에서는 사이드바 대신 상단 바를 쓴다. */
+/**
+ * 디자인(RebomiWeb)은 내비를 사이드바와 상단 바 두 가지로 그린다. 여기서는 860px 이하에서
+ * 사이드바 대신 상단 바를 쓴다.
+ */
 const WIDE_QUERY = '(min-width: 861px)'
 
 function subscribeWide(listener: () => void) {
@@ -77,8 +80,9 @@ const Brand = () => <div className="text-xl font-bold tracking-[-0.01em] text-st
  * 상단 검색창은 어느 화면에서나 보인다. 내비는 홈·검색·보관함이다 (디자인 RebomiLibrary).
  * 휴지통은 보관함 화면 안의 보기라서 항목이 따로 없다.
  *
- * 디자인의 "설정" 자리는 마이페이지로 가는 링크다 (mypage.md MY-1). 테마와 로그아웃은 그
- * 화면에 있다. 넓은 화면에서는 사이드바 맨 아래의 줄, 좁은 화면에서는 상단 바의 아이콘이다.
+ * 내비 끝의 줄은 마이페이지로 가는 링크다 (디자인 RebomiLibrary의 내비, mypage.md MY-1.
+ * RebomiWeb에는 같은 자리가 아직 "설정"으로 적혀 있다). 테마와 로그아웃은 그 화면에 있다.
+ * 넓은 화면에서는 사이드바 맨 아래의 줄, 좁은 화면에서는 상단 바의 아이콘이다.
  */
 
 /** 머리와 본문이 함께 쓰는 축. 넓은 화면에서 이 너비를 넘지 않고 가운데에 놓인다. */

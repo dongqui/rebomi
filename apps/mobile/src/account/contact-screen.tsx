@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -38,13 +38,18 @@ type Props = {
  * 문의 폼 (디자인 RebomiContact의 앱 화면, mypage.md MY-6).
  *
  * 화면을 열 때마다 상태를 새로 만든다 — 다시 열면 빈 입력란이다. 보낸 문의를 다시 보는 곳은
- * 없고(2026-11-30 결정), 보낸 뒤에는 계정 이메일로 답한다고 알린다.
+ * 없고(2026-11-30 결정), 답은 계정 이메일로 간다고 그 주소와 함께 알린다. 주소는 화면을 열 때
+ * 받는다 — 받기 전이나 받지 못했을 때는 주소 없이 적는다.
  */
 export function ContactScreen({ client, inquiryClient, appVersion, onBack }: Props) {
   const theme = useTheme()
   const strings = useStrings()
   const [store] = useState(() => createContactStore({ client, inquiryClient, appVersion }))
   const state = useSyncExternalStore(store.subscribe, store.getState)
+
+  useEffect(() => {
+    store.start()
+  }, [store])
 
   const hint = contactHint(state.draft, strings)
   const counter = contactCounter(state.draft)
@@ -78,7 +83,9 @@ export function ContactScreen({ client, inquiryClient, appVersion, onBack }: Pro
             <Text style={[styles.sentTitle, { color: theme.textStrong }]}>
               {strings.contact.sentTitle}
             </Text>
-            <Text style={[styles.body, { color: theme.textSub }]}>{strings.contact.sentDesc}</Text>
+            <Text style={[styles.body, styles.centered, { color: theme.textSub }]}>
+              {strings.contact.sentDesc(state.email)}
+            </Text>
           </View>
           <View style={styles.sentButtons}>
             <Button label={strings.contact.backToAccount} variant="weak" onPress={onBack} />
@@ -103,7 +110,9 @@ export function ContactScreen({ client, inquiryClient, appVersion, onBack }: Pro
             keyboardDismissMode="interactive"
           >
             <Text style={[styles.body, { color: theme.textSub }]}>{strings.contact.sub}</Text>
-            <Text style={[styles.body, { color: theme.textSub }]}>{strings.contact.replyNote}</Text>
+            <Text style={[styles.body, { color: theme.textSub }]}>
+              {strings.contact.replyTo(state.email)}
+            </Text>
 
             <Text style={[styles.label, { color: theme.textMuted }]}>{strings.contact.label}</Text>
             {/* 길이를 2000자로 막지 않는다 — 막으면 왜 더 써지지 않는지 알 수 없다. */}
@@ -111,6 +120,8 @@ export function ContactScreen({ client, inquiryClient, appVersion, onBack }: Pro
               value={state.draft}
               onChangeText={store.setDraft}
               accessibilityLabel={strings.contact.label}
+              placeholder={strings.contact.placeholder}
+              placeholderTextColor={theme.textMuted}
               multiline
               textAlignVertical="top"
               editable={!state.sending}
@@ -200,6 +211,7 @@ const styles = StyleSheet.create({
   sent: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
   sentMessage: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   sentTitle: { fontSize: 22, lineHeight: 28.6, fontWeight: '700', textAlign: 'center' },
+  centered: { textAlign: 'center' },
   sentButtons: { gap: 4 },
   another: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   anotherLabel: { fontSize: 15, fontWeight: '600' },

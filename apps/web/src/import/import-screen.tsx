@@ -5,7 +5,7 @@ import { ERROR_CODES, IMPORT_HTML_MAX_LENGTH, type Import } from '@rebomi/api-co
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { libraryHref } from '@/library/library-query'
-import { ACCOUNT_PATH, PLAN_PATH } from '@/shell/app-shell'
+import { ACCOUNT_PATH, PLAN_PATH, RESURFACING_SETTINGS_PATH } from '@/shell/app-shell'
 import type { AppCopy } from '@/shell/copy'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
@@ -121,8 +121,7 @@ const fillLinkClass =
  * 디자인과 다른 것: 디자인의 화면은 워드마크와 "마이페이지로"만 있는 상단 바를 따로 갖지만
  * 여기서는 `/app` 의 다른 화면처럼 앱 틀 안에 놓고 돌아가는 링크를 제목 위에 둔다. 안내의
  * "플랜 보기"는 요금제 화면(`/app/plan`)으로 간다 — 결제하고 돌아오면 이 화면이 요금제를
- * 다시 받아 파일을 받는다. "이어서 할 일"의 "다시 보여줄 폴더 고르기" 줄은 없다 — 웹에 그
- * 화면이 아직 없다.
+ * 다시 받아 파일을 받는다.
  */
 export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pollMs?: number }) {
   const copy = useCopy()
@@ -531,7 +530,10 @@ const NextRow = ({
   </Link>
 )
 
-/** 다 읽었다. 정리 화면과 보관함으로 이끈다 (import.md §4). */
+/**
+ * 다 읽었다. 재노출 설정(다시 보여줄 폴더 고르기), 정리 화면, 보관함으로 이끈다
+ * (import.md §4, 디자인 RebomiImport의 "이어서 할 일" 세 줄).
+ */
 function Done({ result, onAgain }: { result: Import; onAgain: () => void }) {
   const copy = useCopy()
   const nextId = useId()
@@ -555,6 +557,9 @@ function Done({ result, onAgain }: { result: Import; onAgain: () => void }) {
         aria-labelledby={nextId}
         className="overflow-hidden rounded-[20px] border border-line bg-surface"
       >
+        <NextRow href={RESURFACING_SETTINGS_PATH} label={copy.imports.folders}>
+          {copy.imports.foldersDesc}
+        </NextRow>
         <NextRow href={libraryHref({ view: 'tidy' })} label={copy.imports.tidy}>
           {copy.imports.tidyDesc}
         </NextRow>

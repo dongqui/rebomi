@@ -287,24 +287,46 @@ describe('마이페이지의 구독 카드', () => {
     })
   })
 
-  it('유료는 다음 갱신일과 조용한 구독 관리 버튼이다', () => {
+  it('유료는 해까지 적은 다음 갱신일과 조용한 구독 관리 버튼이다', () => {
     expect(planSummary('paid', paid(), ko)).toEqual({
       name: '유료',
-      line: '1월 4일에 갱신돼요.',
+      line: '2027년 1월 4일에 갱신돼요.',
       usage: '이번 달 AI 요약 1,240 / 3,000',
       button: '구독 관리',
       emphasized: false,
     })
+    expect(planSummary('paid', paid(), en).line).toBe('Renews on Jan 4, 2027.')
+  })
+
+  it('결제에 문제가 있으면 갱신일 대신 그것을 알리고 구독 관리로 보낸다', () => {
+    expect(planSummary('paid', paid({ billingIssue: true }), ko)).toEqual({
+      name: '유료',
+      line: '결제에 문제가 있어요. 결제 수단을 확인해 주세요.',
+      usage: '이번 달 AI 요약 1,240 / 3,000',
+      button: '구독 관리',
+      emphasized: false,
+    })
+    expect(planSummary('paid', paid({ billingIssue: true }), en)).toMatchObject({
+      line: 'There’s a problem with your payment. Please check your payment method.',
+      button: 'Manage subscription',
+    })
+    // 끝나는 날을 모르는 구독이어도 문제는 알린다.
+    expect(planSummary('paid', paid({ billingIssue: true, expiresAt: null }), ko).line).toBe(
+      '결제에 문제가 있어요. 결제 수단을 확인해 주세요.',
+    )
   })
 
   it('해지를 예약한 유료는 끝나는 날과 구독 계속하기다', () => {
     expect(planSummary('paid', paid({ willRenew: false }), ko)).toEqual({
       name: '유료',
-      line: '1월 4일에 끝나요. 더 결제되지 않아요.',
+      line: '2027년 1월 4일에 끝나요. 더 결제되지 않아요.',
       usage: '이번 달 AI 요약 1,240 / 3,000',
       button: '구독 계속하기',
       emphasized: false,
     })
+    expect(planSummary('paid', paid({ willRenew: false }), en).line).toBe(
+      'Ends on Jan 4, 2027. You won’t be charged again.',
+    )
   })
 
   it('구독 없는 유료는 날짜 없이 보인다', () => {

@@ -4,8 +4,8 @@ import type { ResurfacingCard } from '@rebomi/api-contract'
 import { useState } from 'react'
 import { summaryViewOf } from '@/library/content-summary'
 import { ContentThumb } from '@/library/content-thumb'
-import { formatSaved } from '@/library/labels'
-import { useCopy, useLocale } from '@/shell/locale-context'
+import { formatSavedAgo } from '@/library/labels'
+import { useCopy } from '@/shell/locale-context'
 
 const Dot = () => <span aria-hidden="true">·</span>
 
@@ -14,7 +14,7 @@ const TWO_LINES = 'flex flex-col'
 /**
  * 재노출 카드 한 장 (디자인 RbCard).
  *
- * 제목 → 출처 → 요약 → 메모 → 자세히 보기 → 원문 보기. 이미지가 없으면 글자를 한 단계
+ * 제목 → 출처와 저장일("3주 전 저장") → 요약 → 메모 → 자세히 보기 → 원문 보기. 이미지가 없으면 글자를 한 단계
  * 키워 카드를 채운다. `onOpen`·`onDetail` 이 없으면 뒤에 깔린 카드다 — 누를 것이 없다.
  */
 export function ResurfacingCardView({
@@ -31,7 +31,6 @@ export function ResurfacingCardView({
   onDetail?: () => void
 }) {
   const copy = useCopy()
-  const locale = useLocale()
   const { content } = card
   const t = copy.resurfacing
   const [imageFailed, setImageFailed] = useState(false)
@@ -74,7 +73,7 @@ export function ResurfacingCardView({
         <div className="flex flex-wrap gap-x-1.5 gap-y-0.5 text-[13px] text-muted">
           <span>{content.domain}</span>
           <Dot />
-          <time dateTime={content.savedAt}>{formatSaved(content.savedAt, now, locale, copy)}</time>
+          <time dateTime={content.savedAt}>{formatSavedAgo(content.savedAt, now, copy)}</time>
           {openedLabel !== null && (
             <>
               <Dot />
