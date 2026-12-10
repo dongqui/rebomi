@@ -31,6 +31,21 @@ describe('디자인의 문구', () => {
     expect([ko.search.open, en.search.open]).toEqual(['원문 보기', 'Open'])
   })
 
+  it('검색: 입력 전 안내는 요금제에 따라 다르고, 체험·유료에는 예시 검색어가 있다', () => {
+    expect([ko.search.idleDesc, en.search.idleDesc]).toEqual([
+      '제목이나 주소, 본문에 있던 단어로 찾아요.',
+      'Search by words from the title, URL, or text.',
+    ])
+    expect([ko.search.idleDescSemantic, en.search.idleDescSemantic]).toEqual([
+      '제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요.',
+      'You don’t need the title. Describe what you remember in a sentence.',
+    ])
+    expect([ko.search.exampleQuery, en.search.exampleQuery]).toEqual([
+      'Next.js에서 여러 서비스를 독립적으로 배포하는 방법에 관한 글',
+      'that article about deploying several services independently with Next.js',
+    ])
+  })
+
   it('문의 폼', () => {
     expect(ko.contact.sub).toBe('불편한 점이나 바라는 점을 알려 주세요. 메일로 답해 드려요.')
     expect(en.contact.sub).toBe(

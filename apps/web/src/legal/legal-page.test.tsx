@@ -80,13 +80,39 @@ describe('LegalPage — 개인정보처리방침', () => {
     expect(text()).toContain('unsubscribe link at the bottom of the email')
   })
 
-  it('운영 주체와 연락처가 없으면 준비 중이라고 보인다', () => {
-    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+  it.each(['ko', 'en'] as const)(
+    '운영 주체와 연락처가 둘 다 없으면 아래 묶음을 그리지 않는다 (%s)',
+    (locale) => {
+      render(<LegalPage doc="privacy" locale={locale} operator={UNSET} />)
+
+      expect(screen.queryByRole('contentinfo')).toBeNull()
+      expect(text()).not.toMatch(/운영 주체:|연락처:|Operator:|Contact:/)
+      expect(text()).not.toMatch(/운영자 정보 준비 중|연락처 준비 중|details coming soon/)
+    },
+  )
+
+  it('운영 주체만 있으면 연락처 줄은 없다', () => {
+    render(
+      <LegalPage doc="privacy" locale="ko" operator={{ operator: '시험 운영자', contact: null }} />,
+    )
 
     const footer = screen.getByRole('contentinfo')
-    expect(footer.textContent).toContain('운영 주체: (운영자 정보 준비 중)')
-    expect(footer.textContent).toContain('연락처: (연락처 준비 중)')
-    expect(within(footer).queryByRole('link')).toBeNull()
+    expect(footer.textContent).toBe('운영 주체: 시험 운영자')
+    expect(within(footer).queryAllByRole('paragraph')).toHaveLength(1)
+  })
+
+  it('연락처만 있으면 운영 주체 줄은 없다', () => {
+    render(
+      <LegalPage
+        doc="terms"
+        locale="ko"
+        operator={{ operator: null, contact: 'help@example.com' }}
+      />,
+    )
+
+    const footer = screen.getByRole('contentinfo')
+    expect(footer.textContent).toBe('연락처: help@example.com')
+    expect(within(footer).queryAllByRole('paragraph')).toHaveLength(1)
   })
 
   it('운영 주체와 연락처가 있으면 그 값을 보인다', () => {

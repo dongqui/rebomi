@@ -77,7 +77,22 @@ type Routes = {
   search?: (request: FakeRequest) => FakeResponse
   action?: (id: string, action: string) => FakeResponse
   list?: () => FakeResponse
+  /** `GET /me`. 없으면 404라서 화면은 요금제를 모른다. */
+  me?: () => FakeResponse
+  /** `POST /contents/:id/link-check`. 없으면 404다. */
+  linkCheck?: (id: string) => FakeResponse
 }
+
+const account = (plan: 'free' | 'trial' | 'paid'): FakeResponse => ({
+  status: 200,
+  body: {
+    id: '00000000-0000-4000-8000-00000000aaaa',
+    email: 'me@example.com',
+    name: null,
+    plan,
+    locale: null,
+  },
+})
 
 type Options = { at?: string; locale?: Locale; narrow?: boolean; withHome?: boolean }
 
@@ -94,6 +109,11 @@ async function setup(routes: Routes, options: Options = {}) {
     }
     if (request.path === '/contents' && request.method === 'GET') {
       return routes.list ? routes.list() : { status: 200, body: { items: [], nextCursor: null } }
+    }
+    if (request.path === '/me' && request.method === 'GET' && routes.me) return routes.me()
+    const recheck = /^\/contents\/([^/]+)\/link-check$/.exec(request.path)
+    if (recheck && request.method === 'POST' && routes.linkCheck) {
+      return routes.linkCheck(recheck[1]!)
     }
     const action = /^\/contents\/([^/]+)\/(trash|restore)$/.exec(request.path)
     if (action && request.method === 'POST') {
@@ -264,6 +284,102 @@ describe('화면의 상태', () => {
     expect(screen.getByRole('heading', { name: PLACEHOLDER })).toBeDefined()
     expect(screen.getByText('제목이나 주소, 본문에 있던 단어로 찾아요.')).toBeDefined()
     expect(searches(requests)).toHaveLength(0)
+  })
+
+  describe('입력 전 안내는 요금제를 따른다', () => {
+    const KEYWORD = '제목이나 주소, 본문에 있던 단어로 찾아요.'
+    const SEMANTIC = '제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요.'
+    const EXAMPLE = 'Next.js에서 여러 서비스를 독립적으로 배포하는 방법에 관한 글'
+    const section = () => within(screen.getByRole('region', { name: '검색 결과' }))
+    const mes = (requests: FakeRequest[]) => requests.filter((r) => r.path === '/me')
+
+    it.each(['trial', 'paid'] as const)(
+      '%s: 문장으로 적어 보라고 하고 예시 검색어를 보인다',
+      async (plan) => {
+        await setup({ me: () => account(plan) })
+
+        expect(await screen.findByText(SEMANTIC)).toBeDefined()
+        expect(section().getByRole('button', { name: EXAMPLE })).toBeDefined()
+        expect(screen.queryByText(KEYWORD)).toBeNull()
+      },
+    )
+
+    it('무료: 단어로 찾는다는 안내만 있고 예시 검색어가 없다', async () => {
+      const { requests } = await setup({ me: () => account('free') })
+
+      await waitFor(() => expect(mes(requests)).toHaveLength(1))
+      // 응답이 화면에 닿을 틈을 준다.
+      await act(async () => {})
+      expect(screen.getByText(KEYWORD)).toBeDefined()
+      expect(screen.queryByText(SEMANTIC)).toBeNull()
+      expect(section().queryByRole('button')).toBeNull()
+    })
+
+    it('요금제를 받기 전에는 무료의 안내를 보인다', async () => {
+      await setup({ me: () => account('paid') })
+
+      // 아직 응답이 오지 않은 첫 화면.
+      expect(screen.getByText(KEYWORD)).toBeDefined()
+      expect(section().queryByRole('button')).toBeNull()
+      expect(await screen.findByText(SEMANTIC)).toBeDefined()
+    })
+
+    it('요금제를 받지 못하면 무료의 안내를 보인다', async () => {
+      const { requests } = await setup({
+        me: () => ({ status: 500, body: errorBody('INTERNAL') }),
+      })
+
+      await waitFor(() => expect(mes(requests).length).toBeGreaterThan(0))
+      await act(async () => {})
+      expect(screen.getByText(KEYWORD)).toBeDefined()
+      expect(screen.queryByText(SEMANTIC)).toBeNull()
+      expect(section().queryByRole('button')).toBeNull()
+    })
+
+    it('예시 검색어를 누르면 그 문장이 검색창에 들어가고 찾는다', async () => {
+      const { requests } = await setup({
+        me: () => account('trial'),
+        search: () => found([result({ title: '모노레포 배포' })]),
+      })
+
+      await userEvent.click(await screen.findByRole('button', { name: EXAMPLE }))
+
+      expect(await screen.findByRole('heading', { name: '모노레포 배포' })).toBeDefined()
+      expect(searches(requests)).toHaveLength(1)
+      expect(searches(requests)[0]!.body).toEqual({ query: EXAMPLE })
+      expect(box().value).toBe(EXAMPLE)
+      expect(new URLSearchParams(window.location.hash.slice(1)).get('q')).toBe(EXAMPLE)
+    })
+
+    it('영어 화면에서는 영어 설명과 예시다', async () => {
+      const example = 'that article about deploying several services independently with Next.js'
+      const { requests } = await setup({ me: () => account('paid') }, { locale: 'en' })
+
+      expect(
+        await screen.findByText(
+          'You don’t need the title. Describe what you remember in a sentence.',
+        ),
+      ).toBeDefined()
+      await userEvent.click(screen.getByRole('button', { name: example }))
+      await waitFor(() => expect(searches(requests)).toHaveLength(1))
+      expect(searches(requests)[0]!.body).toEqual({ query: example })
+    })
+
+    it('요금제는 화면에 들어설 때 한 번 묻고, 입력하는 동안에는 묻지 않는다', async () => {
+      const { requests } = await setup({ me: () => account('trial') })
+      await screen.findByText(SEMANTIC)
+
+      await userEvent.type(box(), '커피 내리는 법')
+
+      expect(mes(requests)).toHaveLength(1)
+    })
+
+    it('검색 화면이 아닌 곳에서는 요금제를 묻지 않는다', async () => {
+      const { requests } = await setup({ me: () => account('trial') }, { at: '/app' })
+
+      await act(async () => {})
+      expect(mes(requests)).toHaveLength(0)
+    })
   })
 
   it('찾는 동안에는 찾는 중이라고 알린다', async () => {
@@ -650,6 +766,73 @@ describe('계측 — 결과에서 원문 열기', () => {
     await waitFor(() => expect(events(fake.requests)).toHaveLength(1))
     expect(articles()).toHaveLength(1)
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('링크 소멸인 결과 (import §5)', () => {
+  const rechecks = (requests: FakeRequest[]) =>
+    requests.filter((r) => r.path.endsWith('/link-check')).map((r) => `${r.method} ${r.path}`)
+  const events = (requests: FakeRequest[]) => requests.filter((r) => r.path === '/events')
+
+  it('원문 보기가 그대로 있고, 열면 생존을 다시 확인해 달라고 청한다', async () => {
+    const dead = result({ title: '사라진 글', linkState: 'dead' })
+    const fake = await setup({
+      search: () => found([dead]),
+      linkCheck: () => ({ status: 200, body: dead.content }),
+    })
+    await search('글')
+
+    const link = await screen.findByRole('link', { name: '원문 보기: 사라진 글' })
+    expect(link.getAttribute('href')).toBe(dead.content.url)
+    fireEvent.click(link)
+
+    await waitFor(() =>
+      expect(rechecks(fake.requests)).toEqual([`POST /contents/${dead.content.id}/link-check`]),
+    )
+    // 원문을 열었다는 기록도 그대로 남긴다.
+    expect(events(fake.requests)).toHaveLength(1)
+  })
+
+  it('가운데 클릭으로 열어도 청한다', async () => {
+    const dead = result({ title: '사라진 글', linkState: 'dead' })
+    const fake = await setup({
+      search: () => found([dead]),
+      linkCheck: () => ({ status: 200, body: dead.content }),
+    })
+    await search('글')
+
+    fireEvent(
+      await screen.findByRole('link', { name: /사라진 글/ }),
+      new MouseEvent('auxclick', { bubbles: true, button: 1 }),
+    )
+
+    await waitFor(() => expect(rechecks(fake.requests)).toHaveLength(1))
+  })
+
+  it('살아 있는 링크는 청하지 않는다', async () => {
+    const fake = await setup({ search: () => found([result({ title: '멀쩡한 글' })]) })
+    await search('글')
+
+    fireEvent.click(await screen.findByRole('link', { name: /멀쩡한 글/ }))
+
+    await waitFor(() => expect(events(fake.requests)).toHaveLength(1))
+    expect(rechecks(fake.requests)).toEqual([])
+  })
+
+  it('청하지 못해도 화면에는 아무것도 알리지 않는다', async () => {
+    const fake = await setup({
+      search: () => found([result({ title: '사라진 글', linkState: 'dead' })]),
+      linkCheck: () => ({ status: 500, body: errorBody('INTERNAL') }),
+    })
+    await search('글')
+
+    fireEvent.click(await screen.findByRole('link', { name: /사라진 글/ }))
+
+    await waitFor(() => expect(rechecks(fake.requests)).toHaveLength(1))
+    await act(async () => {})
+    expect(articles()).toHaveLength(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })
 

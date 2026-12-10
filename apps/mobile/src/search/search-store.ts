@@ -4,7 +4,7 @@ import { failReasonOf, type FailReason } from '../library/labels'
 
 export type SearchClient = Pick<
   ApiClient,
-  'searchContents' | 'trashContent' | 'restoreContent' | 'recordEvent'
+  'searchContents' | 'trashContent' | 'restoreContent' | 'recordEvent' | 'requestLinkCheck'
 >
 
 /** 검색하지 못한 이유. `invalid` 는 서버가 검색어를 받지 않은 것이라 다시 보내도 같다. */
@@ -45,7 +45,11 @@ export type SearchStore = {
   /** 방금 휴지통으로 보낸 것을 되돌린다. */
   undo(): Promise<void>
   dismissNotice(): void
-  /** 결과에서 원문을 열었다고 알린다. `position` 은 보이는 목록에서의 순위(1부터)다. */
+  /**
+   * 결과에서 원문을 열었다고 알린다. `position` 은 보이는 목록에서의 순위(1부터)다. 링크가 끊긴
+   * 것으로 알고 있던 콘텐츠면 다시 확인해 달라고도 한다 — 사용자가 열어 본다는 것은 살아났을
+   * 수 있다는 신호다.
+   */
   opened(result: SearchResult, position: number): void
 }
 
@@ -214,6 +218,8 @@ export function createSearchStore({ client, onTrashed, onRestored }: Options): S
       client
         .recordEvent({ type: 'search_result_opened', contentId: content.id, position })
         .catch(() => {})
+      // 끊긴 링크만 다시 확인한다. 결과는 다음에 받을 때 보이고, 실패해도 알리지 않는다.
+      if (content.linkState === 'dead') client.requestLinkCheck(content.id).catch(() => {})
     },
   }
 }

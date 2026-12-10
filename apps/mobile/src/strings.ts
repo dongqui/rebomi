@@ -359,9 +359,12 @@ const ko = {
     placeholder: '어떤 내용을 찾고 있나요?',
     clear: '검색어 지우기',
     results: '검색 결과',
-    // 디자인은 "제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요."다. 뜻으로
-    // 찾는 검색은 체험·유료에만 있어(search.md) 누구에게나 맞는 이 문구를 그대로 둔다.
+    /** 입력 전 안내 — 무료이거나 요금제를 아직 모를 때. 글자로 찾는 검색에 맞는 말이다. */
     idleDesc: '제목이나 주소, 본문에 있던 단어로 찾아요.',
+    /** 입력 전 안내 — 체험·유료. 뜻으로 찾는 검색은 이 요금제에만 있다 (search.md). */
+    idleDescSemantic: '제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요.',
+    /** 체험·유료의 입력 전 화면에 보이는 예시 검색어. 누르면 이 문장으로 찾는다. */
+    exampleQuery: 'Next.js에서 여러 서비스를 독립적으로 배포하는 방법에 관한 글',
     searching: '찾고 있어요',
     found: (count: number) => `${count}개를 찾았어요`,
     /** 결과 제목 아래 — 요약을 기다리는 콘텐츠가 결과에 있을 때만 보인다. */
@@ -772,6 +775,8 @@ const en: Strings = {
     clear: 'Clear search',
     results: 'Search results',
     idleDesc: 'Search by words from the title, URL, or text.',
+    idleDescSemantic: 'You don’t need the title. Describe what you remember in a sentence.',
+    exampleQuery: 'that article about deploying several services independently with Next.js',
     searching: 'Searching',
     found: (count) => `${count} found`,
     pendingNote: 'Items still being summarized were matched by title and URL.',

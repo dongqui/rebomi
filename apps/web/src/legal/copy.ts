@@ -5,7 +5,8 @@ import type { Locale } from '@/lib/locale'
  *
  * **초안이다.** 법률 검토를 받지 않았다. 문서(docs)에 정해진 사실만 적었고, 정해지지 않은
  * 것(시행일, 나이, 책임 범위, 준거법, 가격과 결제 조건, 호스팅 업체)은 지어내지 않고 "준비 중"
- * 이라고 적었다. 운영 주체와 연락처는 여기 없다 — 환경변수에서 온다 (`operator.ts`).
+ * 이라고 적었다. 운영 주체와 연락처는 여기 없다 — 환경변수에서 온다 (`operator.ts`). 값이
+ * 없으면 그 줄을 그리지 않아서 "준비 중" 문구도 두지 않는다 (2026-12-10 결정).
  *
  * 각 문단의 근거:
  * - 본문 수집: capture.md §5 "본문 저장 고지", architecture.md §8
@@ -36,8 +37,6 @@ export type LegalCopy = {
   sections: Record<LegalDoc, LegalSection[]>
   operator: string
   contact: string
-  operatorPending: string
-  contactPending: string
 }
 
 /** 로그인 화면의 약관 문구 (디자인 RebomiLogin). `terms` 와 `privacy` 가 링크다. */
@@ -171,8 +170,6 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
     },
     operator: '운영 주체',
     contact: '연락처',
-    operatorPending: '(운영자 정보 준비 중)',
-    contactPending: '(연락처 준비 중)',
   },
   en: {
     toHome: 'Rebomi home',
@@ -280,7 +277,5 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
     },
     operator: 'Operator',
     contact: 'Contact',
-    operatorPending: '(operator details coming soon)',
-    contactPending: '(contact details coming soon)',
   },
 }

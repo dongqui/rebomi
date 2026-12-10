@@ -160,7 +160,7 @@ Supabase의 연결 방식은 셋이고, **API·워커·마이그레이션은 트
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | 자리 채움 값 → 실제 웹 클라이언트 ID | 아니오 | `GOOGLE_CLIENT_IDS` 에 같은 값 |
 | `NEXT_PUBLIC_APPLE_CLIENT_ID` | 자리 채움 값 그대로 둘 수 있다 | 아니오 | Apple 로그인은 Service ID와 Return URL이 준비된 뒤 |
 | `DATABASE_URL` | 그대로 둔다 | 예 | 전환 뒤에는 쓰이지 않지만, 되돌릴 때 웹의 `/api` 가 다시 쓴다([§7](#7-되돌리기)) |
-| `NEXT_PUBLIC_LEGAL_OPERATOR`, `NEXT_PUBLIC_LEGAL_CONTACT` | 선택 | 아니오 | 없으면 문서에 "준비 중" |
+| `NEXT_PUBLIC_LEGAL_OPERATOR`, `NEXT_PUBLIC_LEGAL_CONTACT` | 선택 | 아니오 | 없으면 문서에서 그 줄이 빠진다 |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1` 그대로 | 아니오 | — |
 
 ### 도메인·쿠키·CORS (architecture.md §3)
