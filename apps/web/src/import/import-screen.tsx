@@ -9,6 +9,7 @@ import { ACCOUNT_PATH, PLAN_PATH } from '@/shell/app-shell'
 import type { AppCopy } from '@/shell/copy'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
+import { Loading, TextBone } from '@/ui/skeleton'
 
 type Client = Pick<ApiClient, 'getAccount' | 'createImport' | 'getImport'>
 
@@ -251,9 +252,9 @@ export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pol
       <p className="text-sub">{copy.imports.sub}</p>
 
       {phase.step === 'loading' && (
-        <p role="status" className="mt-7 text-muted">
-          {copy.home.loading}
-        </p>
+        <Loading label={copy.home.loading}>
+          <PickSkeleton />
+        </Loading>
       )}
 
       {phase.step === 'paywall' && (
@@ -287,6 +288,45 @@ export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pol
         ) : (
           <Running result={phase.result} stale={phase.stale} />
         ))}
+    </div>
+  )
+}
+
+/**
+ * 불러오는 동안의 화면. 뒤에 올 수 있는 것(유료 안내, 파일 올리기, 진행 상태) 가운데 가장 흔한
+ * 파일 올리기(`Pick`)와 같은 상자를 쓴다 — 유료 사용자가 읽는 중인 가져오기 없이 들어온 때다.
+ */
+function PickSkeleton() {
+  const copy = useCopy()
+
+  return (
+    <div>
+      <section className="mt-7">
+        <h2 className={sectionTitleClass}>
+          <TextBone className="w-48 max-w-full" />
+        </h2>
+        <div className={cardClass}>
+          <ol className="pl-[22px] text-base leading-[1.6]">
+            {copy.imports.steps.map((step, index) => (
+              <li key={step} className="py-0.5">
+                <TextBone className={index % 2 === 0 ? 'w-56 max-w-full' : 'w-72 max-w-full'} />
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="mt-7">
+        <h2 className={sectionTitleClass}>
+          <TextBone className="w-20" />
+        </h2>
+        {/* 올리는 자리는 통째로 채움색이라 그 안에는 줄의 높이만 둔다: 안내 한 줄, 버튼, 작은 글 한 줄. */}
+        <div className="flex flex-col items-center gap-3 rounded-[20px] border-2 border-dashed border-line bg-fill px-5 py-8">
+          <div>&nbsp;</div>
+          <div className="h-12" />
+          <div className="text-sm leading-normal">&nbsp;</div>
+        </div>
+      </section>
     </div>
   )
 }

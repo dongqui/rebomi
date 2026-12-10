@@ -10,7 +10,14 @@ import { useSession } from './session'
  *
  * 브라우저에서 판단한다. 갱신 쿠키는 API의 `/auth` 경로에만 붙어 Next 서버에는 보이지 않는다.
  */
-export function RequireSession({ children }: { children: ReactNode }) {
+export function RequireSession({
+  children,
+  pending,
+}: {
+  children: ReactNode
+  /** 로그인 여부를 확인하는 동안 보일 것. 없으면 글 한 줄이다. */
+  pending?: ReactNode
+}) {
   const { status, retry } = useSession()
   const router = useRouter()
 
@@ -27,6 +34,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
       </div>
     )
   }
+  if (pending !== undefined) return <>{pending}</>
   return (
     <div className="rb-plain">
       <p>확인 중…</p>

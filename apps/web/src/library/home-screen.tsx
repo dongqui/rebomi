@@ -4,10 +4,50 @@ import { useState } from 'react'
 import { ResurfacingSection } from '@/resurfacing/resurfacing-section'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
+import { Bone, Loading, TextBone } from '@/ui/skeleton'
 import { ContentMeta } from './content-meta'
 import { ContentSummary } from './content-summary'
 import { ContentThumb } from './content-thumb'
 import { useLibraryContext } from './library-provider'
+
+/** 불러오는 동안 보일 줄들의 제목·요약 너비. 줄마다 달라 진짜 목록처럼 보인다. */
+const SKELETON_ROWS = [
+  ['w-[52%]', 'w-[72%]'],
+  ['w-[68%]', 'w-[48%]'],
+  ['w-[44%]', 'w-[80%]'],
+  ['w-[60%]', 'w-[56%]'],
+] as const
+
+/** 불러오는 동안의 최근 저장. 목록의 줄과 같은 상자를 쓴다: 대표 이미지, 제목과 정보, 요약 두 줄, 열기. */
+function RecentSkeleton() {
+  return (
+    <div>
+      {SKELETON_ROWS.map(([title, summary]) => (
+        <div
+          key={title}
+          className="grid items-center gap-x-6 gap-y-1 border-t border-line py-3.5 roomy:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_auto]"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <Bone className="size-11 flex-none rounded-[10px]" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">
+                <TextBone className={title} />
+              </div>
+              <div className="text-[13px]">
+                <TextBone className="w-40 max-w-full" />
+              </div>
+            </div>
+          </div>
+          <div className="min-w-0 text-sm">
+            <TextBone className="w-full" />
+            <TextBone className={summary} />
+          </div>
+          <Bone className="h-8 w-10 justify-self-start rounded-lg roomy:justify-self-end" />
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /**
  * 홈: 오늘의 재발견과 최근 저장 (resurfacing.md RES-4, library.md LIB-1, capture.md CAP-7).
@@ -45,11 +85,17 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
           {copy.home.recent}
         </h2>
 
-        {library.load.kind === 'loading' && (
-          <p role="status" className="border-t border-line py-3.5 text-sub">
-            {copy.home.loading}
-          </p>
-        )}
+        {/* 처음 받는 동안에는 줄의 자리를 잡아 둔다. 보이던 목록을 다시 받는 동안에는 한 줄로 알린다. */}
+        {library.load.kind === 'loading' &&
+          (library.items.length === 0 ? (
+            <Loading label={copy.home.loading}>
+              <RecentSkeleton />
+            </Loading>
+          ) : (
+            <p role="status" className="border-t border-line py-3.5 text-sub">
+              {copy.home.loading}
+            </p>
+          ))}
 
         {/* 받지 못한 것을 빈 목록처럼 보이게 하지 않는다. */}
         {library.load.kind === 'failed' && (

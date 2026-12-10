@@ -9,6 +9,7 @@ import { LocaleProvider } from '@/shell/locale-context'
 import {
   errorBody,
   fakeApi,
+  holdRequests,
   refreshRejected,
   refreshed,
   type FakeRequest,
@@ -364,5 +365,22 @@ describe('이메일 수신 (RES-8)', () => {
       '저장하지 못했어요. 다시 시도해 주세요.',
     )
     expect((await mailSwitch()).checked).toBe(false)
+  })
+})
+
+describe('불러오는 동안 (Issue #197)', () => {
+  it('설정을 받는 동안에는 자리를 잡아 둔 뼈대를 보이고, 받으면 뼈대가 없다', async () => {
+    const { open } = server()
+    const release = holdRequests((path) => path === '/resurfacing/settings')
+    open()
+
+    const loading = await screen.findByRole('status')
+    expect(loading.textContent).toContain('불러오는 중이에요')
+    expect(loading.querySelector('[aria-hidden="true"] .bg-fill')).not.toBeNull()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+
+    release()
+    expect((await radio('주 3회')).checked).toBe(true)
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })

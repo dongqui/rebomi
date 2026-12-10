@@ -75,3 +75,20 @@ export const loggedIn: FakeResponse = {
     user: { id: '2f1c1c5e-6f0b-4c0e-9d57-0b5a1b1f8a11', email: 'user@example.com' },
   },
 }
+
+/**
+ * `fakeApi` 가 세운 가짜 `fetch` 앞에서 `match` 에 맞는 경로의 요청을 붙잡아 둔다. 돌려받은
+ * 함수를 부르면 놓아준다 — 불러오는 동안의 화면을 볼 때 쓴다. `fakeApi` 다음에 부른다.
+ */
+export function holdRequests(match: (path: string) => boolean): () => void {
+  const answer = globalThis.fetch as (input: string, init?: RequestInit) => Promise<Response>
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+    match(new URL(input).pathname) ? gate.then(() => answer(input, init)) : answer(input, init),
+  )
+  return release
+}

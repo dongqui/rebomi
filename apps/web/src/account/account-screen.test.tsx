@@ -9,6 +9,7 @@ import { LocaleProvider } from '@/shell/locale-context'
 import {
   errorBody,
   fakeApi,
+  holdRequests,
   refreshRejected,
   refreshed,
   type FakeRequest,
@@ -867,5 +868,52 @@ describe('마이페이지', () => {
       expect(within(dialog).getByRole('button', { name: 'Delete account' })).toBeDefined()
       expect(screen.getByRole('button', { name: 'Cancel' })).toBeDefined()
     })
+  })
+})
+
+describe('마이페이지 — 불러오는 동안 (Issue #197)', () => {
+  it('계정 정보를 받는 동안 뼈대를 보이고, 받으면 뼈대는 사라진다', async () => {
+    const app = server(account())
+    const release = holdRequests((path) => path === '/me')
+    app.open()
+
+    // 뼈대는 "불러오는 중"으로 읽힌다. 아래 묶음들은 이미 제자리에 있다.
+    const status = await screen.findByRole('status')
+    expect(within(status).getByText('불러오는 중이에요')).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: '재노출' })).toBeDefined()
+    expect(screen.queryByTestId('account-name')).toBeNull()
+
+    release()
+
+    expect(await shownName()).toBe('박민아')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getAllByRole('heading', { level: 2, name: '구독' })).toHaveLength(1)
+  })
+
+  it('요금제 상태를 받는 동안 설명 줄의 자리를 잡아 두고, 받으면 그 자리에 설명이 온다', async () => {
+    const app = server(account({ plan: 'free' }), {
+      planStatus: { plan: 'free', trial: null, ai: null, subscription: null },
+    })
+    const release = holdRequests((path) => path === '/me/plan')
+    app.open()
+
+    const plan = await screen.findByTestId('account-plan')
+    const card = plan.parentElement!
+    expect(screen.queryByTestId('account-plan-line')).toBeNull()
+    // 요금제 이름 아래에 자리만 있는 줄이 하나 있다.
+    expect(card.children).toHaveLength(2)
+    expect(card.children[1]!.getAttribute('aria-hidden')).toBe('true')
+
+    release()
+
+    expect(await screen.findByTestId('account-plan-line')).toBeDefined()
+    expect(card.children).toHaveLength(2)
+  })
+
+  it('요금제 상태를 받지 못하면 잡아 둔 자리를 거둔다', async () => {
+    server(account()).open()
+
+    const plan = await screen.findByTestId('account-plan')
+    await waitFor(() => expect(plan.parentElement!.children).toHaveLength(1))
   })
 })

@@ -8,7 +8,14 @@ import { ResurfacingProvider } from '@/resurfacing/resurfacing-provider'
 import { AppShell } from '@/shell/app-shell'
 import { LocaleProvider } from '@/shell/locale-context'
 import { SearchProvider } from '@/search/search-provider'
-import { errorBody, fakeApi, refreshed, type FakeRequest, type FakeResponse } from '@/test/fake-api'
+import {
+  errorBody,
+  fakeApi,
+  holdRequests,
+  refreshed,
+  type FakeRequest,
+  type FakeResponse,
+} from '@/test/fake-api'
 import { ToastProvider } from '@/ui/toast'
 import { HomeScreen } from './home-screen'
 import { LibraryProvider } from './library-provider'
@@ -62,9 +69,13 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * 로그인된 상태의 앱 틀 + 홈. 폴링 간격은 테스트가 기다릴 수 있게 짧다.
- * `narrow` 면 좁은 화면(860px 이하)이다.
+ * `narrow` 면 좁은 화면(860px 이하)이다. `hold` 에 맞는 경로의 요청은 `release` 를 부를 때까지
+ * 답이 오지 않는다.
  */
-async function setup(routes: Routes, options: { locale?: Locale; narrow?: boolean } = {}) {
+async function setup(
+  routes: Routes,
+  options: { locale?: Locale; narrow?: boolean; hold?: (path: string) => boolean } = {},
+) {
   const fake = fakeApi((request) => {
     if (request.path === '/auth/refresh') return refreshed
     // 재노출은 이 파일이 보는 것이 아니다. 회차가 없는 것으로 둔다.
@@ -84,6 +95,7 @@ async function setup(routes: Routes, options: { locale?: Locale; narrow?: boolea
     return { status: 404, body: errorBody('NOT_FOUND') }
   })
   await fake.tokens.set({ accessToken: 'access-1', refreshToken: null })
+  const release = options.hold ? holdRequests(options.hold) : () => {}
 
   if (options.narrow) {
     vi.stubGlobal('matchMedia', () => ({
@@ -110,7 +122,7 @@ async function setup(routes: Routes, options: { locale?: Locale; narrow?: boolea
       </SessionProvider>
     </LocaleProvider>,
   )
-  return fake
+  return { ...fake, release }
 }
 
 const FIRST_USE = '저장한 콘텐츠가 아직 없어요'
@@ -663,5 +675,23 @@ describe('앱 틀', () => {
     expect(row.getByText('Just now')).toBeDefined()
     expect(row.getByText('Full text')).toBeDefined()
     expect(screen.getByRole('button', { name: 'Save link' })).toBeDefined()
+  })
+})
+
+describe('불러오는 동안 (Issue #197)', () => {
+  it('최근 저장을 받는 동안에는 줄의 자리를 잡아 둔 뼈대를 보이고, 받으면 뼈대가 없다', async () => {
+    const { release } = await setup(
+      { list: () => page([content({ title: '읽을 글' })]) },
+      { hold: (path) => path === '/contents' },
+    )
+
+    const loading = await screen.findByRole('status')
+    expect(loading.textContent).toContain('불러오는 중이에요')
+    expect(loading.querySelector('[aria-hidden="true"] .bg-fill')).not.toBeNull()
+    expect(rows()).toHaveLength(0)
+
+    release()
+    expect(await screen.findByText('읽을 글')).toBeDefined()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })

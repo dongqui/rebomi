@@ -6,7 +6,14 @@ import { RequireSession } from '@/auth/require-session'
 import { SessionProvider } from '@/auth/session'
 import type { Locale } from '@/lib/locale'
 import { LocaleProvider } from '@/shell/locale-context'
-import { errorBody, fakeApi, refreshed, type FakeRequest, type FakeResponse } from '@/test/fake-api'
+import {
+  errorBody,
+  fakeApi,
+  holdRequests,
+  refreshed,
+  type FakeRequest,
+  type FakeResponse,
+} from '@/test/fake-api'
 import { IMPORT_STORAGE_KEY, ImportScreen } from './import-screen'
 
 const replace = vi.fn()
@@ -434,5 +441,22 @@ describe('북마크 가져오기 화면', () => {
       expect(await screen.findByText('Importing is a paid feature')).toBeTruthy()
       expect(screen.getByRole('link', { name: 'See plans' }).getAttribute('href')).toBe('/app/plan')
     })
+  })
+})
+
+describe('불러오는 동안 (Issue #197)', () => {
+  it('요금제를 받는 동안에는 파일 올리기 자리를 잡아 둔 뼈대를 보이고, 받으면 뼈대가 없다', async () => {
+    const { open } = server()
+    const release = holdRequests((path) => path === '/me')
+    open()
+
+    const loading = await screen.findByRole('status')
+    expect(loading.textContent).toContain('불러오는 중이에요')
+    expect(loading.querySelector('[aria-hidden="true"] .bg-fill')).not.toBeNull()
+    expect(screen.queryByTestId('import-drop')).toBeNull()
+
+    release()
+    expect(await screen.findByTestId('import-drop')).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })
