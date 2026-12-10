@@ -7,6 +7,7 @@ import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from
 import { ACCOUNT_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
+import { Bone, Loading, TextBone } from '@/ui/skeleton'
 import { createSettingsStore, type SettingsClient } from './settings-store'
 
 type Client = SettingsClient & Pick<ApiClient, 'getAccount'>
@@ -82,9 +83,9 @@ export function ResurfacingSettingsScreen({ client }: { client: Client }) {
       <p className="text-sub">{t.sub}</p>
 
       {load.kind === 'loading' && (
-        <p role="status" className="mt-8 text-muted">
-          {copy.home.loading}
-        </p>
+        <Loading label={copy.home.loading}>
+          <SettingsSkeleton />
+        </Loading>
       )}
 
       {load.kind === 'failed' && (
@@ -194,6 +195,56 @@ export function ResurfacingSettingsScreen({ client }: { client: Client }) {
         </>
       )}
     </div>
+  )
+}
+
+/**
+ * 불러오는 동안의 설정. 늘 있는 두 묶음(얼마나 자주, 알림)과 같은 상자를 쓴다. 가져온 폴더가
+ * 있는 계정은 그 사이에 폴더 묶음이 더 있다.
+ */
+function SettingsSkeleton() {
+  const t = useCopy().settings
+  const titleClass = 'mb-2.5 text-sm leading-[1.4] font-semibold text-muted'
+  const row =
+    'flex min-h-[60px] items-center gap-3.5 border-t border-line px-5 py-2.5 first:border-t-0'
+  const lines = (label: string, desc: string) => (
+    <span className="min-w-0 flex-1">
+      <span className="block leading-[1.4]">
+        <TextBone className={label} />
+      </span>
+      <span className="mt-px block text-sm leading-[1.45]">
+        <TextBone className={`${desc} max-w-full`} />
+      </span>
+    </span>
+  )
+
+  return (
+    <>
+      <section className="mt-8">
+        <h2 className={titleClass}>{t.freqTitle}</h2>
+        <div className={cardClass}>
+          {resurfacingFrequencySchema.options.map((frequency) => (
+            <div key={frequency} className={row}>
+              <Bone className="size-6 flex-none rounded-full" />
+              {lines('w-14', 'w-28')}
+            </div>
+          ))}
+        </div>
+        <p className={noteClass}>
+          <TextBone className="w-64 max-w-full" />
+        </p>
+      </section>
+
+      <section className="mt-8">
+        <h2 className={titleClass}>{t.alertTitle}</h2>
+        <div className={cardClass}>
+          <div className={row}>
+            {lines('w-24', 'w-60')}
+            <Bone className="h-[30px] w-[50px] flex-none rounded-full" />
+          </div>
+        </div>
+      </section>
+    </>
   )
 }
 

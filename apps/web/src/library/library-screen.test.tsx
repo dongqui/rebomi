@@ -9,7 +9,14 @@ import { ResurfacingProvider } from '@/resurfacing/resurfacing-provider'
 import { SearchProvider } from '@/search/search-provider'
 import { AppShell } from '@/shell/app-shell'
 import { LocaleProvider } from '@/shell/locale-context'
-import { errorBody, fakeApi, refreshed, type FakeRequest, type FakeResponse } from '@/test/fake-api'
+import {
+  errorBody,
+  fakeApi,
+  holdRequests,
+  refreshed,
+  type FakeRequest,
+  type FakeResponse,
+} from '@/test/fake-api'
 import { ToastProvider } from '@/ui/toast'
 import { LibraryProvider } from './library-provider'
 import { libraryHref } from './library-query'
@@ -63,6 +70,8 @@ type Options = {
   pageSize?: number
   /** 이 요청은 받지 못한 것으로 한다. */
   fail?: (request: FakeRequest) => boolean
+  /** 이 경로의 요청은 `release` 를 부를 때까지 답이 오지 않는다. */
+  hold?: (path: string) => boolean
 }
 
 /**
@@ -181,6 +190,7 @@ async function setup(initial: Stored[], options: Options = {}) {
     return { status: 404, body: errorBody('NOT_FOUND') }
   })
   await fake.tokens.set({ accessToken: 'access-1', refreshToken: null })
+  const release = options.hold ? holdRequests(options.hold) : () => {}
 
   if (options.narrow) {
     vi.stubGlobal('matchMedia', () => ({
@@ -213,7 +223,7 @@ async function setup(initial: Stored[], options: Options = {}) {
     rendered.unmount()
     rendered = render(tree)
   }
-  return { ...fake, store, remount }
+  return { ...fake, store, remount, release }
 }
 
 const saved = (overrides: Partial<Content> = {}, folder?: string): Stored => ({
@@ -1246,5 +1256,22 @@ describe('내비게이션', () => {
 
     const nav = within(screen.getByRole('navigation', { name: '주요 메뉴' }))
     expect(nav.getByRole('link', { name: '보관함' }).getAttribute('aria-current')).toBe('page')
+  })
+})
+
+describe('불러오는 동안 (Issue #197)', () => {
+  it('목록을 받는 동안에는 줄의 자리를 잡아 둔 뼈대를 보이고, 받으면 뼈대가 없다', async () => {
+    const { release } = await setup([saved({ title: '읽을 글' })], {
+      hold: (path) => path === '/contents',
+    })
+
+    const loading = await main().findByRole('status')
+    expect(loading.textContent).toContain('불러오는 중이에요')
+    expect(loading.querySelector('[aria-hidden="true"] .bg-fill')).not.toBeNull()
+    expect(rows()).toHaveLength(0)
+
+    release()
+    await rowOf('읽을 글')
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })

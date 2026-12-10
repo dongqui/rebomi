@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { ACCOUNT_PATH, CONTACT_PATH } from '@/shell/app-shell'
 import { useCopy, useLocale } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
+import { Bone, Loading, TextBone } from '@/ui/skeleton'
 import type { CheckoutGateway, CheckoutSignal } from './checkout'
 
 type Client = Pick<
@@ -310,9 +311,9 @@ export function PlanScreen({
       <p className="text-sub">{t.sub}</p>
 
       {load.status === 'loading' && (
-        <p role="status" className="mt-7 text-muted">
-          {copy.home.loading}
-        </p>
+        <Loading label={copy.home.loading}>
+          <PlanSkeleton />
+        </Loading>
       )}
 
       {load.status === 'failed' && (
@@ -361,6 +362,100 @@ export function PlanScreen({
         </>
       )}
     </div>
+  )
+}
+
+/**
+ * 불러오는 동안의 요금제 화면. 유료가 아닌 사용자가 보는 세 묶음(지금 요금제·구독하기·비교)과
+ * 같은 상자를 쓴다 — 지금 요금제에는 AI 처리 수가, 구독하기에는 가격이 있는 모양이다.
+ * 유료면 구독하기 묶음이 없고 구독 정보가 붙어 높이가 다르다.
+ */
+function PlanSkeleton() {
+  const t = useCopy().plan
+  const cell = 'border-t border-line py-3'
+
+  return (
+    <>
+      <section className="mt-7">
+        <h2 className={sectionTitleClass}>{t.nowTitle}</h2>
+        <div className={cardClass}>
+          <p className="text-[22px] leading-[1.3] font-bold">
+            <TextBone className="w-16" />
+          </p>
+          <p className={lineClass}>
+            <TextBone className="w-72 max-w-full" />
+          </p>
+          <Bone className="mt-4 h-2 rounded-full" />
+          <div className="mt-2 flex justify-between gap-3 text-sm leading-normal">
+            <span>
+              <TextBone className="w-28" />
+            </span>
+            <span>
+              <TextBone className="w-16" />
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-7">
+        <h2 className={sectionTitleClass}>
+          <TextBone className="w-16" />
+        </h2>
+        <div className={cardClass}>
+          <p className="text-[28px] leading-[1.2] font-bold">
+            <TextBone className="w-28" />
+          </p>
+          <p className={lineClass}>
+            <TextBone className="w-56 max-w-full" />
+          </p>
+          <div className="mt-[18px] flex">
+            <Bone className="h-12 flex-1 rounded-[14px]" />
+          </div>
+          <p className={noteClass}>
+            <TextBone className="w-36" />
+          </p>
+        </div>
+      </section>
+
+      <section className="mt-7">
+        <h2 className={sectionTitleClass}>{t.cmpTitle}</h2>
+        <div className={cardClass}>
+          <table className="w-full border-collapse text-[15px] leading-normal">
+            <thead>
+              <tr className="text-sm">
+                <td className="pb-3" />
+                <td className="pb-3">
+                  <TextBone className="w-8" />
+                </td>
+                <td className="pb-3">
+                  <TextBone className="w-8" />
+                </td>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.keys(t.rows).map((row) => (
+                <tr key={row}>
+                  <td className={`${cell} w-[44%]`}>
+                    <TextBone className="w-20" />
+                  </td>
+                  <td className={cell}>
+                    <TextBone className="w-12" />
+                  </td>
+                  <td className={cell}>
+                    <TextBone className="w-16" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {/* 비교표 아래의 안내는 넓은 화면에서 두 줄이다. */}
+          <p className={noteClass}>
+            <TextBone className="w-full" />
+            <TextBone className="w-1/2" />
+          </p>
+        </div>
+      </section>
+    </>
   )
 }
 

@@ -1,5 +1,5 @@
 import type { Content, ResurfacingFeed } from '@rebomi/api-contract'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionProvider } from '@/auth/session'
@@ -9,7 +9,14 @@ import { LibraryProvider } from '@/library/library-provider'
 import { SearchProvider } from '@/search/search-provider'
 import { AppShell } from '@/shell/app-shell'
 import { LocaleProvider } from '@/shell/locale-context'
-import { errorBody, fakeApi, refreshed, type FakeRequest, type FakeResponse } from '@/test/fake-api'
+import {
+  errorBody,
+  fakeApi,
+  holdRequests,
+  refreshed,
+  type FakeRequest,
+  type FakeResponse,
+} from '@/test/fake-api'
 import { ToastProvider } from '@/ui/toast'
 import { ResurfacingProvider } from './resurfacing-provider'
 
@@ -67,7 +74,11 @@ type Routes = {
   list?: Content[]
 }
 
-async function setup(routes: Routes, options: { locale?: Locale } = {}) {
+async function setup(
+  routes: Routes,
+  /** `hold` 에 맞는 경로의 요청은 `release` 를 부를 때까지 답이 오지 않는다. */
+  options: { locale?: Locale; hold?: (path: string) => boolean } = {},
+) {
   const known = new Map<string, Content>()
   const remember = (response: FakeResponse) => {
     if (response !== 'offline' && response.status === 200) {
@@ -99,6 +110,7 @@ async function setup(routes: Routes, options: { locale?: Locale } = {}) {
   // 최근 저장이 피드보다 먼저 와도 피드의 콘텐츠가 목록에 있게 한다.
   remember(routes.feed())
   await fake.tokens.set({ accessToken: 'access-1', refreshToken: null })
+  const release = options.hold ? holdRequests(options.hold) : () => {}
 
   render(
     <LocaleProvider locale={options.locale ?? 'ko'}>
@@ -117,7 +129,7 @@ async function setup(routes: Routes, options: { locale?: Locale } = {}) {
       </SessionProvider>
     </LocaleProvider>,
   )
-  return fake
+  return { ...fake, release }
 }
 
 const CARD = '지금 콘텐츠. 왼쪽으로 밀면 삭제하고 오른쪽으로 밀면 나중에 다시 봐요'
@@ -555,5 +567,46 @@ describe('원문 열기와 자세히 보기 (RES-5)', () => {
 
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: '자세히' })).toBeNull()
+  })
+})
+
+describe('불러오는 동안 (Issue #197)', () => {
+  it('피드를 받는 동안에는 카드의 자리를 잡아 둔 뼈대를 보이고, 받으면 뼈대가 없다', async () => {
+    const { release } = await setup(
+      { feed: () => ({ status: 200, body: feedOf([content({ title: '쉬는 법' })]) }) },
+      { hold: (path) => path === '/resurfacing/feed' },
+    )
+
+    const loading = await screen.findByRole('status')
+    expect(loading.textContent).toContain('불러오는 중이에요')
+    expect(loading.querySelector('[aria-hidden="true"] .bg-fill')).not.toBeNull()
+    expect(screen.queryByRole('group', { name: CARD })).toBeNull()
+
+    release()
+    expect(within(await card()).getByText('쉬는 법')).toBeDefined()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('뼈대는 지난번에 본 모양을 따른다 — 처음에는 작은 카드, 카드 덱을 본 뒤로는 덱', async () => {
+    const first = await setup(
+      { feed: () => ({ status: 200, body: feedOf([content({ title: '쉬는 법' })]) }) },
+      { hold: (path) => path === '/resurfacing/feed' },
+    )
+    await screen.findByRole('status')
+    expect(screen.queryByTestId('resurfacing-skeleton-card')).not.toBeNull()
+
+    first.release()
+    await card()
+    await waitFor(() =>
+      expect(window.localStorage.getItem('rebomi.resurfacing.shape')).toBe('deck'),
+    )
+    cleanup()
+
+    await setup(
+      { feed: () => ({ status: 200, body: feedOf([content({ title: '쉬는 법' })]) }) },
+      { hold: (path) => path === '/resurfacing/feed' },
+    )
+    await screen.findByRole('status')
+    expect(screen.queryByTestId('resurfacing-skeleton-card')).toBeNull()
   })
 })

@@ -49,6 +49,23 @@ describe('RequireSession', () => {
     expect(replace).not.toHaveBeenCalled()
   })
 
+  it('확인하는 동안 보일 것을 받았으면 그것을 보이고, 확인이 끝나면 앱 화면으로 바꾼다', async () => {
+    const fake = fakeApi(() => refreshed)
+    render(
+      <SessionProvider client={fake.api} tokens={fake.tokens}>
+        <RequireSession pending={<p>틀의 뼈대</p>}>
+          <p>앱 화면</p>
+        </RequireSession>
+      </SessionProvider>,
+    )
+
+    expect(screen.getByText('틀의 뼈대')).toBeTruthy()
+    expect(screen.queryByText('앱 화면')).toBeNull()
+
+    expect(await screen.findByText('앱 화면')).toBeTruthy()
+    expect(screen.queryByText('틀의 뼈대')).toBeNull()
+  })
+
   it('확인이 끝나기 전에는 앱 화면을 보이지 않는다', () => {
     setup(() => refreshed)
 

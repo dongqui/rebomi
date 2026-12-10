@@ -6,7 +6,7 @@ import { api } from '@/lib/api'
 import { LibraryProvider } from '@/library/library-provider'
 import { ResurfacingProvider } from '@/resurfacing/resurfacing-provider'
 import { SearchProvider } from '@/search/search-provider'
-import { AppShell } from '@/shell/app-shell'
+import { AppShell, AppShellSkeleton } from '@/shell/app-shell'
 import { ToastProvider } from '@/ui/toast'
 
 /**
@@ -18,7 +18,7 @@ import { ToastProvider } from '@/ui/toast'
  */
 export function AppFrame({ children }: { children: ReactNode }) {
   return (
-    <RequireSession>
+    <RequireSession pending={<AppShellSkeleton />}>
       <ToastProvider>
         <LibraryProvider client={api}>
           <ResurfacingProvider client={api}>

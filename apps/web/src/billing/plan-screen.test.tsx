@@ -4,7 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Locale } from '@/lib/locale'
 import { LocaleProvider } from '@/shell/locale-context'
-import { errorBody, fakeApi, type FakeRequest, type FakeResponse } from '@/test/fake-api'
+import {
+  errorBody,
+  fakeApi,
+  holdRequests,
+  type FakeRequest,
+  type FakeResponse,
+} from '@/test/fake-api'
 import type { CheckoutGateway, CheckoutRequest, CheckoutSignal } from './checkout'
 import { PENDING_STORAGE_KEY, PlanScreen } from './plan-screen'
 
@@ -572,5 +578,22 @@ describe('요금제 화면', () => {
     expect([...paths].sort()).toEqual(
       ['GET /billing/config', 'GET /me', 'GET /me/plan', 'POST /billing/sync'].sort(),
     )
+  })
+})
+
+describe('불러오는 동안 (Issue #197)', () => {
+  it('요금제를 받는 동안에는 자리를 잡아 둔 뼈대를 보이고, 받으면 뼈대가 없다', async () => {
+    const { open } = server({ plan: TRIAL })
+    const release = holdRequests((path) => path === '/me/plan')
+    open()
+
+    const loading = await screen.findByRole('status')
+    expect(loading.textContent).toContain('불러오는 중이에요')
+    expect(loading.querySelector('[aria-hidden="true"] .bg-fill')).not.toBeNull()
+    expect(screen.queryByTestId('plan-current')).toBeNull()
+
+    release()
+    expect(await planName()).toBe('체험')
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })

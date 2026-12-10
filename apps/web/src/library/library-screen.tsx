@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
+import { Bone, Loading, TextBone } from '@/ui/skeleton'
 import { useToast } from '@/ui/toast'
 import { ContentFacts } from './content-meta'
 import { ContentSummary, summaryViewOf } from './content-summary'
@@ -127,6 +128,44 @@ function RowAction({
     >
       {children}
     </button>
+  )
+}
+
+/** 불러오는 동안 보일 줄들의 제목·요약 너비. */
+const SKELETON_ROWS = [
+  ['w-[46%]', 'w-[70%]'],
+  ['w-[62%]', 'w-[54%]'],
+  ['w-[38%]', 'w-[82%]'],
+  ['w-[54%]', 'w-[64%]'],
+] as const
+
+/** 불러오는 동안의 목록. 줄과 같은 상자를 쓴다: 제목, 한 줄 정보, 요약 두 줄, 줄 끝의 버튼들. */
+function ListSkeleton() {
+  return (
+    <div>
+      {SKELETON_ROWS.map(([title, summary]) => (
+        <div
+          key={title}
+          className="flex items-start gap-3.5 border-t border-line py-5 first:border-t-0"
+        >
+          <div className="flex min-w-0 flex-1 flex-col gap-x-3.5 gap-y-1 roomy:flex-row roomy:items-start">
+            <div className="min-w-0 flex-1">
+              <div className="text-[17px] leading-[1.4] font-semibold">
+                <TextBone className={title} />
+              </div>
+              <div className="mt-[3px] text-[13px]">
+                <TextBone className="w-48 max-w-full" />
+              </div>
+              <div className="mt-2">
+                <TextBone className="w-full" />
+                <TextBone className={summary} />
+              </div>
+            </div>
+            <Bone className="h-9 w-28 flex-none rounded-[10px]" />
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -551,9 +590,9 @@ export function LibraryScreen({
       )}
 
       {load.kind === 'loading' && (
-        <p role="status" className="mt-3 py-5 text-sub">
-          {copy.home.loading}
-        </p>
+        <Loading label={copy.home.loading} className="mt-3">
+          <ListSkeleton />
+        </Loading>
       )}
 
       {/* 받지 못한 것을 빈 목록처럼 보이게 하지 않는다. */}

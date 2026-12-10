@@ -7,6 +7,7 @@ import { RESURFACING_SETTINGS_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
 import { Button, IconButton } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
+import { Bone, Loading, TextBone } from '@/ui/skeleton'
 import { DetailPanel } from './detail-panel'
 import { ResurfacingCardView } from './resurfacing-card'
 import { useResurfacingContext } from './resurfacing-provider'
@@ -330,6 +331,87 @@ function Deck({
 }
 
 /**
+ * 불러오는 동안의 자리. 뒤에 올 수 있는 것(회차가 없다는 안내, 카드, 마쳤다는 화면) 가운데
+ * 카드 넘기기(`Deck`)와 같은 상자를 쓴다: 카드 한 장, 버튼 줄, 안내 한 줄. 회차가 없거나 다
+ * 본 날에는 뒤에 오는 것이 이보다 낮다.
+ */
+/**
+ * 지난번에 이 자리에 무엇이 있었는지 — 카드 덱인지, 안내·마침 카드인지. 둘의 높이가 300px 넘게
+ * 달라서, 불러오는 동안의 뼈대를 지난번 모양으로 잡아야 아래 "최근 저장"이 밀리지 않는다.
+ * 처음 온 브라우저는 회차가 없을 때의 작은 카드로 본다.
+ */
+export const RESURFACING_SHAPE_STORAGE_KEY = 'rebomi.resurfacing.shape'
+type Shape = 'deck' | 'card'
+
+function rememberedShape(): Shape {
+  try {
+    return window.localStorage.getItem(RESURFACING_SHAPE_STORAGE_KEY) === 'deck' ? 'deck' : 'card'
+  } catch {
+    return 'card'
+  }
+}
+
+function rememberShape(shape: Shape) {
+  try {
+    window.localStorage.setItem(RESURFACING_SHAPE_STORAGE_KEY, shape)
+  } catch {
+    // 저장소를 못 쓰는 브라우저에서는 늘 작은 카드로 잡는다.
+  }
+}
+
+/** 회차가 없을 때의 안내 카드와 같은 자리. */
+function CardSkeleton() {
+  return (
+    <div data-testid="resurfacing-skeleton-card" className="rounded-3xl bg-surface p-8">
+      <div className="mb-1 text-lg">
+        <TextBone className="w-56" />
+      </div>
+      <div>
+        <TextBone className="w-[70%]" />
+      </div>
+      <div>
+        <TextBone className="w-[58%]" />
+      </div>
+    </div>
+  )
+}
+
+function DeckSkeleton() {
+  const t = useCopy().resurfacing
+
+  return (
+    <>
+      <div className="relative h-[clamp(500px,calc(100dvh-340px),600px)]">
+        <div className="absolute inset-0 bottom-5 flex flex-col gap-2 rounded-3xl border border-line bg-surface px-5 pt-6 pb-5 text-[15px] leading-[1.5]">
+          <div className="text-[22px] leading-[1.4] font-bold">
+            <TextBone className="w-[78%]" />
+          </div>
+          <div className="text-[13px]">
+            <TextBone className="w-36" />
+          </div>
+          <div className="mt-1 text-[17px] leading-[1.55]">
+            <TextBone className="w-full" />
+            <TextBone className="w-full" />
+            <TextBone className="w-[62%]" />
+          </div>
+          <Bone className="mt-auto h-12 rounded-[14px]" />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 pt-3 pb-1">
+        <Bone className="size-12 flex-none rounded-2xl" />
+        <Bone className="h-12 flex-1 rounded-[14px]" />
+        <Bone className="h-12 flex-1 rounded-[14px]" />
+        <Bone className="h-12 flex-1 rounded-[14px]" />
+        <Bone className="size-12 flex-none rounded-2xl" />
+      </div>
+      {/* 안내 글은 늘 같다. 보이지 않게 두어 줄이 넘어가는 좁은 화면에서도 같은 높이를 잡는다. */}
+      <p className="invisible mt-1.5 text-center text-[13px]">{t.hint}</p>
+    </>
+  )
+}
+
+/**
  * 홈의 "오늘의 재발견" (resurfacing.md RES-4~5, 디자인 RebomiWeb의 홈).
  *
  * - 회차가 없으면 안내를, 모두 처리했거나 끝까지 넘겼으면 마쳤다는 화면을 보인다.
@@ -352,6 +434,14 @@ export function ResurfacingSection({ now }: { now: Date }) {
   const hasRound = load.kind === 'ready' && round !== null
   const checkMailAsk = mailAsk.check
   useEffect(() => checkMailAsk(hasRound), [checkMailAsk, hasRound])
+
+  // 뼈대는 지난번 모양으로 잡고, 이번에 받은 모양을 다음을 위해 남긴다.
+  const [skeletonShape] = useState(rememberedShape)
+  const ready = load.kind === 'ready'
+  const showsDeck = hasRound && current !== undefined
+  useEffect(() => {
+    if (ready) rememberShape(showsDeck ? 'deck' : 'card')
+  }, [ready, showsDeck])
 
   const doneRows = (
     [
@@ -411,9 +501,9 @@ export function ResurfacingSection({ now }: { now: Date }) {
       )}
 
       {load.kind === 'loading' && (
-        <p role="status" className="rounded-3xl bg-surface p-8 text-sub">
-          {copy.home.loading}
-        </p>
+        <Loading label={copy.home.loading}>
+          {skeletonShape === 'deck' ? <DeckSkeleton /> : <CardSkeleton />}
+        </Loading>
       )}
 
       {load.kind === 'failed' && (

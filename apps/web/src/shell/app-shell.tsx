@@ -8,6 +8,7 @@ import { useLibraryContext } from '@/library/library-provider'
 import { SEARCH_PATH } from '@/search/query'
 import { SearchField } from '@/search/search-field'
 import { Button } from '@/ui/buttons'
+import { Bone } from '@/ui/skeleton'
 import { useCopy } from './locale-context'
 
 /** 디자인의 경계: 860px 이하에서는 사이드바 대신 상단 바를 쓴다. */
@@ -192,6 +193,68 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="flex-1 px-4 pt-3 pb-16 wide:px-8">
           <div className="mx-auto max-w-[984px]">{children}</div>
         </main>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 로그인 여부를 확인하는 동안의 틀 (Issue #197). `AppShell` 과 같은 자리에 같은 크기의 상자를
+ * 둔다 — 확인이 끝나 진짜 틀로 바뀔 때 아무것도 움직이지 않게 한다.
+ *
+ * 서버에서도 그려지므로 화면 너비는 CSS로 가른다(`AppShell` 은 브라우저에서만 그려져 JS로
+ * 가른다). 통째로 `aria-hidden` 이라 같은 것이 두 번 있어도 보조 기술에는 보이지 않는다.
+ */
+export function AppShellSkeleton() {
+  const copy = useCopy()
+  return (
+    <div role="status" className="flex min-h-dvh text-[15px] leading-normal">
+      <span className="sr-only">{copy.home.loading}</span>
+      <div
+        aria-hidden="true"
+        className="sticky top-0 hidden h-dvh w-56 flex-none flex-col gap-0.5 border-r border-line px-3 pt-5 pb-3 wide:flex"
+      >
+        <div className="px-3 pt-1 pb-5">
+          <Brand />
+        </div>
+        {['w-10', 'w-10', 'w-14'].map((width, index) => (
+          <div key={index} className="flex h-11 items-center gap-3 px-3">
+            <Bone className="size-[22px] flex-none" />
+            <Bone className={`h-3.5 ${width}`} />
+          </div>
+        ))}
+        <div className="flex-1" />
+        <div className="flex h-11 items-center gap-3 px-3">
+          <Bone className="size-[22px] flex-none" />
+          <Bone className="h-3.5 w-16" />
+        </div>
+      </div>
+
+      <div aria-hidden="true" className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 pb-3 wide:gap-x-4 wide:px-8">
+          <div className="wide:hidden">
+            <Brand />
+          </div>
+          {/* 글자 수가 너비를 정하고, 너비가 줄바꿈을 정한다. 진짜 글자를 보이지 않게 넣는다. */}
+          <div className="mx-1 flex gap-1 wide:hidden">
+            {[copy.nav.home, copy.nav.library].map((label) => (
+              <span
+                key={label}
+                className="flex h-10 items-center rounded-xl bg-fill px-3.5 font-medium text-transparent"
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+          <Bone className="order-last h-11 basis-full rounded-xl roomy:order-none roomy:max-w-[560px] roomy:flex-1 roomy:basis-0" />
+          <div className="ml-auto flex items-center gap-2">
+            <span className="inline-flex h-[38px] items-center rounded-xl bg-fill px-3.5 text-[15px] font-semibold text-transparent">
+              {copy.saveLink}
+            </span>
+            <Bone className="size-[38px] flex-none rounded-[13px] wide:hidden" />
+          </div>
+        </div>
+        <div className="flex-1 px-4 pt-3 pb-16 wide:px-8" />
       </div>
     </div>
   )

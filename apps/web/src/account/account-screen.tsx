@@ -17,6 +17,7 @@ import type { AppCopy } from '@/shell/copy'
 import { THEMES, useTheme } from '@/theme/theme'
 import { Button } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
+import { Bone, Loading, TextBone } from '@/ui/skeleton'
 
 type Client = Pick<
   ApiClient,
@@ -119,14 +120,20 @@ export function AccountScreen({ client }: { client: Client }) {
   const [signingOut, setSigningOut] = useState(false)
   // 구독 카드의 설명 줄에 쓴다. 받지 못해도 요금제 이름과 링크는 보인다.
   const [planStatus, setPlanStatus] = useState<PlanStatus | null>(null)
+  // 받는 중에는 설명 줄의 자리를 잡아 둔다. 받았거나 받지 못했으면 true다.
+  const [planSettled, setPlanSettled] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     client.getPlanStatus().then(
       (status) => {
-        if (!cancelled) setPlanStatus(status)
+        if (cancelled) return
+        setPlanStatus(status)
+        setPlanSettled(true)
       },
-      () => {},
+      () => {
+        if (!cancelled) setPlanSettled(true)
+      },
     )
     return () => {
       cancelled = true
@@ -159,9 +166,15 @@ export function AccountScreen({ client }: { client: Client }) {
       </h1>
 
       {load.status === 'loading' && (
-        <p role="status" className="text-muted">
-          {copy.home.loading}
-        </p>
+        <Loading label={copy.home.loading}>
+          <IdentitySkeleton />
+          <section className="mt-8">
+            <h2 className="mb-2.5 text-sm leading-[1.4] font-semibold text-muted">
+              {copy.account.subTitle}
+            </h2>
+            <PlanCardSkeleton />
+          </section>
+        </Loading>
       )}
 
       {load.status === 'failed' && (
@@ -195,7 +208,13 @@ export function AccountScreen({ client }: { client: Client }) {
           />
 
           <Section title={copy.account.subTitle}>
-            {() => <PlanCard plan={planStatus?.plan ?? load.account.plan} status={planStatus} />}
+            {() => (
+              <PlanCard
+                plan={planStatus?.plan ?? load.account.plan}
+                status={planStatus}
+                pending={!planSettled}
+              />
+            )}
           </Section>
         </>
       )}
@@ -256,7 +275,16 @@ function planLine(status: PlanStatus | null, copy: AppCopy): string | null {
  * 구독 카드 (디자인 RebomiAccount): 요금제 이름, 한 줄 설명, 요금제 화면으로 가는 링크.
  * 유료가 아니면 링크를 채워서 강조하고, 유료면 조용한 모양으로 둔다.
  */
-function PlanCard({ plan, status }: { plan: Account['plan']; status: PlanStatus | null }) {
+function PlanCard({
+  plan,
+  status,
+  pending = false,
+}: {
+  plan: Account['plan']
+  status: PlanStatus | null
+  /** 요금제 상태를 아직 받는 중이다. 설명 줄의 자리를 잡아 둔다. */
+  pending?: boolean
+}) {
   const copy = useCopy()
   const line = planLine(status, copy)
   const paid = plan === 'paid'
@@ -276,6 +304,11 @@ function PlanCard({ plan, status }: { plan: Account['plan']; status: PlanStatus 
               {line}
             </div>
           )}
+          {line === null && pending && (
+            <div aria-hidden="true" className="mt-0.5 text-[15px] leading-[1.45]">
+              <TextBone className="w-44 max-w-full" />
+            </div>
+          )}
         </div>
         <Link
           href={PLAN_PATH}
@@ -287,6 +320,42 @@ function PlanCard({ plan, status }: { plan: Account['plan']; status: PlanStatus 
         >
           {paid ? copy.account.manageSub : copy.account.seePlans}
         </Link>
+      </div>
+    </div>
+  )
+}
+
+/** 불러오는 동안의 구독 카드. 설명 줄이 있는 카드와 같은 높이다. */
+function PlanCardSkeleton() {
+  return (
+    <div className={cardClass}>
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3.5 px-5 py-[18px]">
+        <div className="min-w-0 flex-[1_1_220px]">
+          <div className="text-xl leading-[1.3] font-bold">
+            <TextBone className="w-20" />
+          </div>
+          <div className="mt-0.5 text-[15px] leading-[1.45]">
+            <TextBone className="w-44 max-w-full" />
+          </div>
+        </div>
+        <Bone className="h-[38px] w-24 flex-none rounded-xl" />
+      </div>
+    </div>
+  )
+}
+
+/** 불러오는 동안의 머리글자·이름·이메일. `Identity` 와 같은 상자를 쓴다. */
+function IdentitySkeleton() {
+  return (
+    <div className="flex items-start gap-4">
+      <Bone className="size-[60px] flex-none rounded-full" />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-h-8 items-center text-[22px] leading-[1.3] font-bold">
+          <TextBone className="w-32" />
+        </div>
+        <div className="text-base">
+          <TextBone className="w-48 max-w-full" />
+        </div>
       </div>
     </div>
   )
