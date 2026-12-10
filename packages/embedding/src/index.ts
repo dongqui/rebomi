@@ -26,7 +26,10 @@ export {
   DEFAULT_GEMINI_EMBEDDING_MODEL,
   createGeminiEmbedder,
   embeddingCostMicroUsdOf,
+  geminiEmbedRequestOf,
   geminiEmbeddingTextOf,
+  parseGeminiBatchEmbedding,
+  type GeminiEmbedRequest,
   type GeminiEmbedderOptions,
 } from './gemini.js'
 export { DEFAULT_BGE_M3_MODEL, createBgeM3Embedder, type BgeM3EmbedderOptions } from './bge-m3.js'

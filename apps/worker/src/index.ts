@@ -10,6 +10,7 @@ import {
 // pg-boss 12는 순수 ESM이고 default export가 없다.
 import { PgBoss, type JobWithMetadata } from 'pg-boss'
 import type { AiBacklogHandler } from './jobs/ai-backlog.js'
+import type { AiBatchHandler } from './jobs/ai-batch.js'
 import type { BillingReconcileHandler } from './jobs/billing-reconcile.js'
 import type { ContentEmbedHandler } from './jobs/content-embed.js'
 import type { ContentProcessHandler } from './jobs/content-process.js'
@@ -32,6 +33,23 @@ export {
   type AiBacklogHandler,
   type AiBacklogResult,
 } from './jobs/ai-backlog.js'
+export {
+  AI_BATCH_DEFAULTS,
+  createAiBatchHandler,
+  type AiBatchConfig,
+  type AiBatchDeps,
+  type AiBatchHandler,
+  type AiBatchResult,
+} from './jobs/ai-batch.js'
+export {
+  BatchClientError,
+  type BatchResult,
+  type BatchSnapshot,
+  type BatchState,
+  type GeminiBatchClient,
+} from './batch/types.js'
+export { createGeminiBatchClient, type GeminiBatchClientOptions } from './batch/gemini-batch.js'
+export { createFakeBatchClient, type FakeBatch, type FakeBatchClient } from './batch/fake.js'
 export {
   createContentSummarizeHandler,
   type ContentSummarizeDeps,
@@ -161,6 +179,17 @@ export type StartWorkerOptions = {
     schedule?: boolean
   }
   /**
+   * 가져온 콘텐츠의 요약·임베딩을 배치로 보내고 결과를 반영하는 주기 실행 (billing.md BILL-6).
+   * 넘기지 않으면 돌지 않는다 — Gemini 키가 없는 환경이다.
+   */
+  aiBatch?: {
+    handler: AiBatchHandler
+    /** 기본은 `QUEUES.AI_BATCH`. */
+    queue?: string
+    /** 5분 주기 스케줄 등록 여부. 기본 true. 테스트는 끄고 `sendAiBatch` 로 직접 부른다. */
+    schedule?: boolean
+  }
+  /**
    * 재노출 회차를 만드는 주기 실행. 넘기지 않으면 돌지 않는다 — 운영(`main.ts`)은 항상 넘긴다.
    */
   resurfacingRounds?: {
@@ -229,6 +258,12 @@ const RESURFACING_ROUNDS_CRON = '*/15 * * * *'
 const AI_BACKLOG_CRON = '5 * * * *'
 
 /**
+ * 가져온 콘텐츠의 배치를 보는 주기: 5분마다(2·7·12…분). 배치는 몇 분에서 몇 시간 뒤에 끝나므로
+ * 더 자주 볼 까닭이 없다. 다른 주기 잡이 도는 분(0·5·10·15…)을 피했다.
+ */
+export const AI_BATCH_CRON = '2-59/5 * * * *'
+
+/**
  * 끝난 구독을 다시 읽는 주기: 매시 50분. 여기서 읽기 전용이 된 계정은 15분 뒤(매시 5분)의
  * AI 대기 실행이 "유료 기능"으로 다시 표시한다. 다른 주기 잡이 도는 분을 피했다.
  */
@@ -253,6 +288,8 @@ export type Worker = {
   sendContentEmbed(payload: ContentEmbedPayload, retry?: RetryOptions): Promise<string | null>
   /** AI 대기 콘텐츠를 다시 보는 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
   sendAiBacklog(): Promise<string | null>
+  /** 가져온 콘텐츠의 배치를 보는 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
+  sendAiBatch(): Promise<string | null>
   /** 재노출 회차 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
   sendResurfacingRounds(): Promise<string | null>
   /** 1년 지난 문의를 지우는 잡을 지금 한 번 넣는다. 테스트와 수동 실행을 위한 것이다. */
@@ -423,6 +460,31 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
     }
   }
 
+  const aiBatchQueue = options.aiBatch ? (options.aiBatch.queue ?? QUEUES.AI_BATCH) : null
+  if (options.aiBatch && aiBatchQueue) {
+    const handleBatch = options.aiBatch.handler
+
+    await boss.createQueue(aiBatchQueue)
+    await boss.work(aiBatchQueue, { pollingIntervalSeconds, batchSize: 1 }, async (jobs) => {
+      // 밀린 잡이 여럿이어도 한 번만 돈다 — 핸들러는 "지금" 할 일을 전부 한다. 컨슈머가 하나라
+      // 두 실행이 겹치지 않는다(같은 배치를 두 번 보내거나 반영하지 않는다).
+      if (jobs.length === 0) return
+      try {
+        await handleBatch()
+      } catch (error) {
+        log('worker: job failed', {
+          queue: aiBatchQueue,
+          error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        })
+        throw error
+      }
+    })
+
+    if (options.aiBatch.schedule ?? true) {
+      await boss.schedule(aiBatchQueue, AI_BATCH_CRON, {})
+    }
+  }
+
   const resurfacingRoundsQueue = options.resurfacingRounds
     ? (options.resurfacingRounds.queue ?? QUEUES.RESURFACING_ROUNDS)
     : null
@@ -567,6 +629,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (!aiBacklogQueue) throw new Error('AI 대기 큐를 소비하지 않는 워커입니다')
       return boss.send(aiBacklogQueue, {})
     },
+    sendAiBatch: () => {
+      if (!aiBatchQueue) throw new Error('AI 배치 큐를 소비하지 않는 워커입니다')
+      return boss.send(aiBatchQueue, {})
+    },
     sendResurfacingRounds: () => {
       if (!resurfacingRoundsQueue) throw new Error('재노출 회차 큐를 소비하지 않는 워커입니다')
       return boss.send(resurfacingRoundsQueue, {})
@@ -589,6 +655,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<Worker> 
       if (aiBacklogQueue) {
         await boss.unschedule(aiBacklogQueue).catch(() => {})
         await boss.deleteQueue(aiBacklogQueue)
+      }
+      if (aiBatchQueue) {
+        await boss.unschedule(aiBatchQueue).catch(() => {})
+        await boss.deleteQueue(aiBatchQueue)
       }
       if (resurfacingRoundsQueue) {
         await boss.unschedule(resurfacingRoundsQueue).catch(() => {})

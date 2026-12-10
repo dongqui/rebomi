@@ -18,6 +18,14 @@ const PRICES_USD_PER_MILLION: Record<string, { input: number; output: number }> 
   'gemini-3.5-flash-lite': { input: 0.3, output: 2.5 },
 }
 
+/**
+ * Batch API의 가격: 표준의 절반 (2026-12-10 공식 가격표). 가져온 콘텐츠의 요약이 이 가격으로
+ * 나간다 (billing.md BILL-6).
+ */
+const BATCH_PRICES_USD_PER_MILLION: Record<string, { input: number; output: number }> = {
+  'gemini-3.5-flash-lite': { input: 0.15, output: 1.25 },
+}
+
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 
 const LANGUAGE_NAMES: Record<Locale, string> = { ko: 'Korean', en: 'English' }
@@ -33,8 +41,13 @@ const REQUEST_TIMEOUT_MS = 30_000
  */
 const VIDEO_REQUEST_TIMEOUT_MS = 300_000
 
-export function costMicroUsdOf(model: string, inputTokens: number, outputTokens: number): number {
-  const price = PRICES_USD_PER_MILLION[model]
+export function costMicroUsdOf(
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+  options: { batch?: boolean } = {},
+): number {
+  const price = (options.batch ? BATCH_PRICES_USD_PER_MILLION : PRICES_USD_PER_MILLION)[model]
   if (!price) return 0
   return Math.round(inputTokens * price.input + outputTokens * price.output)
 }
@@ -97,6 +110,103 @@ type GeminiResponse = {
   }
 }
 
+/** `generateContent` 요청의 본문. 바로 부를 때와 배치로 보낼 때 같은 것을 쓴다. */
+export type GeminiGenerateRequest = {
+  systemInstruction: { parts: Array<{ text: string }> }
+  contents: Array<{ role: 'user'; parts: unknown[] }>
+  generationConfig: Record<string, unknown>
+}
+
+function requestOf(request: {
+  systemInstruction: string
+  parts: unknown[]
+  generationConfig?: Record<string, unknown>
+}): GeminiGenerateRequest {
+  return {
+    systemInstruction: { parts: [{ text: request.systemInstruction }] },
+    contents: [{ role: 'user', parts: request.parts }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseJsonSchema: RESPONSE_SCHEMA,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      ...request.generationConfig,
+    },
+  }
+}
+
+/**
+ * 글 요약의 요청 본문. 바로 부르는 호출(`summarize`)과 Batch API(가져온 콘텐츠)가 이 함수
+ * 하나로 만든다 — 두 길이 글자 하나 다르지 않은 요청을 보낸다.
+ */
+export function geminiSummaryRequestOf(
+  input: Pick<SummarizeInput, 'title' | 'text' | 'language' | 'withPoints'>,
+): GeminiGenerateRequest {
+  const page = input.title ? `Title: ${input.title}\n\n${input.text}` : input.text
+  return requestOf({
+    systemInstruction: systemInstructionOf(input.language, input.withPoints),
+    parts: [{ text: page }],
+  })
+}
+
+/**
+ * `generateContent` 의 답(`GenerateContentResponse`)을 요약으로 읽는다. 바로 받은 답과 배치의
+ * 항목마다 온 답을 같은 규칙으로 본다: 막힌 입력, 끝난 이유, JSON, 빈 요약.
+ *
+ * `video` 면 모델이 입력을 읽지 못한 경우를 `unreadable` 로 올린다 — 글에서는 `permanent` 다.
+ * `batch` 면 비용을 배치 가격으로 셈한다. 핵심 포인트를 청하지 않았으면(`withPoints` 가
+ * false) 모델이 줬어도 버린다.
+ */
+export function parseGeminiSummary(
+  data: unknown,
+  options: { model: string; withPoints: boolean; video?: boolean; batch?: boolean },
+): SummarizeResult {
+  const { model } = options
+  const refused = options.video ? 'unreadable' : 'permanent'
+  const answer = (data ?? {}) as GeminiResponse
+
+  if (answer.promptFeedback?.blockReason) {
+    throw new SummarizerError(refused, `blocked_${answer.promptFeedback.blockReason}`)
+  }
+  const candidate = answer.candidates?.[0]
+  const finishReason = candidate?.finishReason
+  if (finishReason && finishReason !== 'STOP') {
+    // 잘린 답(MAX_TOKENS)은 다시 하면 될 수 있다. 정책으로 막힌 답은 아니다.
+    throw new SummarizerError(
+      finishReason === 'MAX_TOKENS' ? 'transient' : refused,
+      `finish_${finishReason}`,
+    )
+  }
+
+  const text = candidate?.content?.parts?.map((part) => part.text ?? '').join('') ?? ''
+  let parsed: { summary?: unknown; points?: unknown }
+  try {
+    parsed = JSON.parse(text) as { summary?: unknown; points?: unknown }
+  } catch {
+    throw new SummarizerError('transient', 'invalid_output')
+  }
+  const summary = typeof parsed?.summary === 'string' ? parsed.summary.trim() : ''
+  if (summary === '') throw new SummarizerError('transient', 'empty_summary')
+  const points =
+    options.withPoints && Array.isArray(parsed.points)
+      ? parsed.points.filter((point): point is string => typeof point === 'string')
+      : []
+
+  const inputTokens = answer.usageMetadata?.promptTokenCount ?? 0
+  // 생각에 쓴 토큰도 출력 값으로 청구된다.
+  const outputTokens =
+    (answer.usageMetadata?.candidatesTokenCount ?? 0) +
+    (answer.usageMetadata?.thoughtsTokenCount ?? 0)
+
+  return {
+    summary,
+    points,
+    model,
+    inputTokens,
+    outputTokens,
+    costMicroUsd: costMicroUsdOf(model, inputTokens, outputTokens, { batch: options.batch }),
+  }
+}
+
 export type GeminiSummarizerOptions = {
   apiKey: string
   model?: string
@@ -136,29 +246,17 @@ export function createGeminiSummarizer(options: GeminiSummarizerOptions): Summar
    * `unreadable` 로 올린다 — 글에서는 같은 경우가 `permanent` 다.
    */
   async function call(request: {
-    systemInstruction: string
-    parts: unknown[]
-    generationConfig?: Record<string, unknown>
+    body: GeminiGenerateRequest
     timeoutMs: number
     video: boolean
+    withPoints: boolean
   }): Promise<SummarizeResult> {
-    const refused = request.video ? 'unreadable' : 'permanent'
-
     let response: Response
     try {
       response = await doFetch(`${ENDPOINT}/${model}:generateContent`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': options.apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: request.systemInstruction }] },
-          contents: [{ role: 'user', parts: request.parts }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseJsonSchema: RESPONSE_SCHEMA,
-            maxOutputTokens: MAX_OUTPUT_TOKENS,
-            ...request.generationConfig,
-          },
-        }),
+        body: JSON.stringify(request.body),
         signal: AbortSignal.timeout(request.timeoutMs),
       })
     } catch {
@@ -179,65 +277,28 @@ export function createGeminiSummarizer(options: GeminiSummarizerOptions): Summar
       throw new SummarizerError('permanent', reason)
     }
 
-    let data: GeminiResponse
+    let data: unknown
     try {
-      data = (await response.json()) as GeminiResponse
+      data = await response.json()
     } catch {
       throw new SummarizerError('transient', 'invalid_json')
     }
 
-    if (data.promptFeedback?.blockReason) {
-      throw new SummarizerError(refused, `blocked_${data.promptFeedback.blockReason}`)
-    }
-    const candidate = data.candidates?.[0]
-    const finishReason = candidate?.finishReason
-    if (finishReason && finishReason !== 'STOP') {
-      // 잘린 답(MAX_TOKENS)은 다시 하면 될 수 있다. 정책으로 막힌 답은 아니다.
-      throw new SummarizerError(
-        finishReason === 'MAX_TOKENS' ? 'transient' : refused,
-        `finish_${finishReason}`,
-      )
-    }
-
-    const text = candidate?.content?.parts?.map((part) => part.text ?? '').join('') ?? ''
-    let parsed: { summary?: unknown; points?: unknown }
-    try {
-      parsed = JSON.parse(text) as { summary?: unknown; points?: unknown }
-    } catch {
-      throw new SummarizerError('transient', 'invalid_output')
-    }
-    const summary = typeof parsed.summary === 'string' ? parsed.summary.trim() : ''
-    if (summary === '') throw new SummarizerError('transient', 'empty_summary')
-    const points = Array.isArray(parsed.points)
-      ? parsed.points.filter((point): point is string => typeof point === 'string')
-      : []
-
-    const inputTokens = data.usageMetadata?.promptTokenCount ?? 0
-    // 생각에 쓴 토큰도 출력 값으로 청구된다.
-    const outputTokens =
-      (data.usageMetadata?.candidatesTokenCount ?? 0) +
-      (data.usageMetadata?.thoughtsTokenCount ?? 0)
-
-    return {
-      summary,
-      points,
+    return parseGeminiSummary(data, {
       model,
-      inputTokens,
-      outputTokens,
-      costMicroUsd: costMicroUsdOf(model, inputTokens, outputTokens),
-    }
+      withPoints: request.withPoints,
+      video: request.video,
+    })
   }
 
   return {
-    async summarize(input: SummarizeInput): Promise<SummarizeResult> {
-      const page = input.title ? `Title: ${input.title}\n\n${input.text}` : input.text
-      const result = await call({
-        systemInstruction: systemInstructionOf(input.language, input.withPoints),
-        parts: [{ text: page }],
+    summarize(input: SummarizeInput): Promise<SummarizeResult> {
+      return call({
+        body: geminiSummaryRequestOf(input),
         timeoutMs: REQUEST_TIMEOUT_MS,
         video: false,
+        withPoints: input.withPoints,
       })
-      return input.withPoints ? result : { ...result, points: [] }
     },
 
     summarizeVideo(input: SummarizeVideoInput): Promise<SummarizeResult> {
@@ -247,17 +308,21 @@ export function createGeminiSummarizer(options: GeminiSummarizerOptions): Summar
       ].filter((line) => line !== null)
 
       return call({
-        systemInstruction: videoSystemInstructionOf(input.language),
-        parts: [
-          {
-            fileData: { fileUri: input.url },
-            videoMetadata: { endOffset: `${input.maxSeconds}s`, fps: input.fps },
-          },
-          { text: ['Summarize this video.', ...about].join('\n') },
-        ],
-        generationConfig: { mediaResolution: 'MEDIA_RESOLUTION_LOW' },
+        body: requestOf({
+          systemInstruction: videoSystemInstructionOf(input.language),
+          parts: [
+            {
+              fileData: { fileUri: input.url },
+              videoMetadata: { endOffset: `${input.maxSeconds}s`, fps: input.fps },
+            },
+            { text: ['Summarize this video.', ...about].join('\n') },
+          ],
+          generationConfig: { mediaResolution: 'MEDIA_RESOLUTION_LOW' },
+        }),
         timeoutMs: VIDEO_REQUEST_TIMEOUT_MS,
         video: true,
+        // 영상은 길이를 미리 알 수 없어 핵심 포인트를 만들지를 모델이 정한다.
+        withPoints: true,
       })
     },
   }

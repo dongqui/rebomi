@@ -20,6 +20,11 @@ export const QUEUES = {
    */
   AI_BACKLOG: 'ai-backlog',
   /**
+   * 가져온 콘텐츠의 요약·임베딩을 Gemini Batch API로 묶어 보내고 결과를 반영하는 주기 실행
+   * (billing.md BILL-6). 한 번에 하나만 돈다: 복구 → 결과 확인·반영 → 새 배치 제출.
+   */
+  AI_BATCH: 'ai-batch',
+  /**
    * 끝날 시각이 지났는데 아직 유료로 남은 구독을 RevenueCat에서 다시 읽는 주기 실행
    * (billing.md BILL-4). 만료 웹훅을 놓쳐도 구독이 끝나면 읽기 전용이 되게 한다.
    */
@@ -58,6 +63,11 @@ export const CONTENT_PROCESS_RETRY = {
 /** `QUEUES.CONTENT_SUMMARIZE` 의 페이로드. 콘텐츠 처리와 같은 이유로 ID만 싣는다. */
 export type ContentSummarizePayload = {
   contentId: string
+  /**
+   * 배치로 보내지 않고 바로 처리한다 (billing.md BILL-6). 가져온 콘텐츠가 배치에서 두 번
+   * 실패했거나 배치가 꺼졌을 때 `ai-batch` 잡이 붙인다. 직접 저장한 콘텐츠에는 뜻이 없다.
+   */
+  immediate?: boolean
 }
 
 /**
@@ -73,6 +83,8 @@ export const CONTENT_SUMMARIZE_RETRY = {
 /** `QUEUES.CONTENT_EMBED` 의 페이로드. 콘텐츠 처리와 같은 이유로 ID만 싣는다. */
 export type ContentEmbedPayload = {
   contentId: string
+  /** 배치로 보내지 않고 바로 처리한다. 요약의 `immediate` 와 같다. */
+  immediate?: boolean
 }
 
 /**

@@ -225,6 +225,13 @@
       "when": 1796619830386,
       "tag": "0031_requeue_stuck_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796908741420,
+      "tag": "0032_ai_batches",
+      "breakpoints": true
     }
   ]
 }
