@@ -11,6 +11,7 @@ import { Bone, Loading, TextBone } from '@/ui/skeleton'
 import { DetailPanel } from './detail-panel'
 import { ResurfacingCardView } from './resurfacing-card'
 import { useResurfacingContext } from './resurfacing-provider'
+import type { MailAsk } from './use-mail-ask'
 import type { Resurfacing } from './use-resurfacing'
 
 /** 이만큼 넘게 끌고 놓으면 그 방향의 동작을 한다. */
@@ -381,7 +382,10 @@ function DeckSkeleton() {
 
   return (
     <>
-      <div className="relative h-[clamp(500px,calc(100dvh-340px),600px)]">
+      <div
+        data-testid="resurfacing-skeleton-deck"
+        className="relative h-[clamp(500px,calc(100dvh-340px),600px)]"
+      >
         <div className="absolute inset-0 bottom-5 flex flex-col gap-2 rounded-3xl border border-line bg-surface px-5 pt-6 pb-5 text-[15px] leading-[1.5]">
           <div className="text-[22px] leading-[1.4] font-bold">
             <TextBone className="w-[78%]" />
@@ -412,6 +416,46 @@ function DeckSkeleton() {
 }
 
 /**
+ * 메일로도 받을지 권하는 카드 (`use-mail-ask.ts`). `placeholder` 면 같은 크기의 빈 카드다 —
+ * 권할지 정해지기 전에 자리를 잡아 둔다.
+ */
+function MailAskCard({
+  mailAsk,
+  placeholder = false,
+}: {
+  mailAsk: MailAsk
+  placeholder?: boolean
+}) {
+  const t = useCopy().resurfacing
+  const hidden = placeholder ? 'invisible' : ''
+
+  return (
+    <div
+      role={placeholder ? undefined : 'group'}
+      aria-labelledby={placeholder ? undefined : 'resurfacing-mail-ask'}
+      inert={placeholder}
+      className="mb-5 rounded-3xl border border-line bg-surface p-5"
+    >
+      <h2
+        id={placeholder ? undefined : 'resurfacing-mail-ask'}
+        className={`text-[17px] font-semibold text-strong ${hidden}`}
+      >
+        {t.mailAskTitle}
+      </h2>
+      <p className={`mt-1 text-[15px] text-sub ${hidden}`}>{t.mailAskDesc}</p>
+      <div className={`mt-3.5 flex flex-wrap gap-2 ${hidden}`}>
+        <Button size="M" disabled={mailAsk.busy} aria-busy={mailAsk.busy} onClick={mailAsk.accept}>
+          {t.mailAskAccept}
+        </Button>
+        <Button variant="weak" size="M" disabled={mailAsk.busy} onClick={mailAsk.dismiss}>
+          {t.mailAskDismiss}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/**
  * 홈의 "오늘의 재발견" (resurfacing.md RES-4~5, 디자인 RebomiWeb의 홈).
  *
  * - 회차가 없으면 안내를, 모두 처리했거나 끝까지 넘겼으면 마쳤다는 화면을 보인다.
@@ -437,7 +481,9 @@ export function ResurfacingSection({ now }: { now: Date }) {
 
   // 뼈대는 지난번 모양으로 잡고, 이번에 받은 모양을 다음을 위해 남긴다.
   const [skeletonShape] = useState(rememberedShape)
-  const ready = load.kind === 'ready'
+  // 회차는 왔지만 메일 권유를 보일지 아직 모른다. 그동안은 뼈대를 둔다 (`MailAsk.settled`).
+  const askPending = hasRound && !mailAsk.settled
+  const ready = load.kind === 'ready' && !askPending
   const showsDeck = hasRound && current !== undefined
   useEffect(() => {
     if (ready) rememberShape(showsDeck ? 'deck' : 'card')
@@ -453,7 +499,10 @@ export function ResurfacingSection({ now }: { now: Date }) {
   ).filter(([count]) => count > 0)
 
   return (
-    <section aria-labelledby="resurfacing-heading" className="mx-auto mt-3 max-w-[560px] wide:mx-0 wide:max-w-[600px]">
+    <section
+      aria-labelledby="resurfacing-heading"
+      className="mx-auto mt-3 max-w-[560px] wide:mx-0 wide:max-w-[600px]"
+    >
       <div className="mb-5 flex items-baseline gap-3">
         <h1 id="resurfacing-heading" className="text-2xl leading-[1.35] font-bold text-strong">
           {t.today}
@@ -474,35 +523,19 @@ export function ResurfacingSection({ now }: { now: Date }) {
         </Link>
       </div>
 
-      {mailAsk.visible && (
-        <div
-          role="group"
-          aria-labelledby="resurfacing-mail-ask"
-          className="mb-5 rounded-3xl border border-line bg-surface p-5"
-        >
-          <h2 id="resurfacing-mail-ask" className="text-[17px] font-semibold text-strong">
-            {t.mailAskTitle}
-          </h2>
-          <p className="mt-1 text-[15px] text-sub">{t.mailAskDesc}</p>
-          <div className="mt-3.5 flex flex-wrap gap-2">
-            <Button
-              size="M"
-              disabled={mailAsk.busy}
-              aria-busy={mailAsk.busy}
-              onClick={mailAsk.accept}
-            >
-              {t.mailAskAccept}
-            </Button>
-            <Button variant="weak" size="M" disabled={mailAsk.busy} onClick={mailAsk.dismiss}>
-              {t.mailAskDismiss}
-            </Button>
-          </div>
-        </div>
-      )}
+      {mailAsk.visible && <MailAskCard mailAsk={mailAsk} />}
 
       {load.kind === 'loading' && (
         <Loading label={copy.home.loading}>
           {skeletonShape === 'deck' ? <DeckSkeleton /> : <CardSkeleton />}
+        </Loading>
+      )}
+
+      {askPending && (
+        <Loading label={copy.home.loading}>
+          {/* 권유가 뜰 자리. 답한 적 없는 브라우저에서만 여기 오고, 그때는 대개 권한다. */}
+          <MailAskCard mailAsk={mailAsk} placeholder />
+          {current ? <DeckSkeleton /> : <CardSkeleton />}
         </Loading>
       )}
 
@@ -528,7 +561,7 @@ export function ResurfacingSection({ now }: { now: Date }) {
         </div>
       )}
 
-      {load.kind === 'ready' && round !== null && current && (
+      {ready && round !== null && current && (
         <Deck
           resurfacing={resurfacing}
           now={now}
@@ -540,7 +573,7 @@ export function ResurfacingSection({ now }: { now: Date }) {
         />
       )}
 
-      {load.kind === 'ready' && round !== null && !current && (
+      {ready && round !== null && !current && (
         <div className="rounded-3xl border border-line bg-surface p-6">
           <h2 className="mb-1.5 text-xl leading-[1.4] font-bold text-strong">{t.doneTitle}</h2>
           <p className="text-base text-sub">{cards.length > 0 ? t.doneSkipped : t.nextTime}</p>
