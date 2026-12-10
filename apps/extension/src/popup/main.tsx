@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createExtensionApi } from '../auth/api.js'
-import { loginUrl } from '../auth/login-url.js'
+import { appUrl, loginUrl } from '../auth/login-url.js'
 import { createTabCapture, type CaptureChromeApi } from '../capture/capture-tab.js'
 // 빌드된 추출 스크립트의 경로. 페이지에 넣을 수 있게 한 파일(IIFE)로 묶인다.
 import contentScript from '../capture/content.ts?script&iife'
@@ -40,6 +40,9 @@ createRoot(container).render(
       capture={capture}
       openLogin={() => {
         void chrome.tabs.create({ url: login })
+      }}
+      openApp={() => {
+        void chrome.tabs.create({ url: appUrl(webBaseUrl) })
       }}
     />
   </StrictMode>,

@@ -1,109 +1,218 @@
 import { ApiError, type ApiClient } from '@rebomi/api-client'
-import {
-  ERROR_CODES,
-  type Content,
-  type CreateContentStatus,
-  type ExtractionLevel,
-} from '@rebomi/api-contract'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { ERROR_CODES, type Content, type CreateContentStatus } from '@rebomi/api-contract'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSession } from '../auth/session.js'
 import type { ObservableTokenStore } from '../auth/token-store.js'
 import { toSaveRequest, type Capture } from '../capture/capture-tab.js'
+import { COPY, popupLocale, type PopupLocale } from './copy.js'
+import './popup.css'
+
+type Client = Pick<ApiClient, 'refresh' | 'saveContent' | 'trashContent'>
 
 type Props = {
-  client: Pick<ApiClient, 'refresh' | 'saveContent'>
+  client: Client
   tokens: Pick<ObservableTokenStore, 'subscribe'>
   /** 웹 로그인 페이지를 새 탭으로 연다. */
   openLogin: () => void
+  /** 웹 앱을 새 탭으로 연다. */
+  openApp: () => void
   /** 지금 보고 있는 탭을 캡처한다. */
   capture: () => Promise<Capture>
+  /** 글의 언어. 주지 않으면 브라우저의 언어를 따른다. */
+  locale?: PopupLocale
 }
 
-const text: CSSProperties = { margin: 0, fontSize: '0.875rem' }
-const sub: CSSProperties = { margin: '0.25rem 0 0', fontSize: '0.75rem', color: '#666' }
-const button: CSSProperties = { marginTop: '0.75rem', font: 'inherit', fontSize: '0.875rem' }
+/** 저장하는(한) 페이지를 한 줄로 보이는 데 필요한 것. */
+type Item = { title: string; site: string; imageUrl: string | null }
 
-/** 추출 수준의 표기. 웹(`apps/web/src/library/labels.ts`)과 같다. */
-/** 저장 결과. 새로 저장 / 이미 저장함 / 휴지통에서 되살림을 구분해 알린다 (capture.md §5). */
-const SAVED_LABEL: Record<CreateContentStatus, string> = {
-  created: '저장했습니다',
-  duplicate: '이미 저장한 페이지예요. 맨 위로 올렸어요.',
-  restored: '휴지통에 있던 페이지를 되살렸어요.',
+function siteOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
 }
 
-const EXTRACTION_LABEL: Record<ExtractionLevel, string> = {
-  full: '본문',
-  partial: '일부',
-  metadata_only: '메타데이터만',
+function itemOfCapture(capture: Extract<Capture, { kind: 'page' }>): Item {
+  return {
+    title: capture.page?.title ?? capture.tabTitle ?? capture.url,
+    site: siteOf(capture.url),
+    imageUrl: capture.page?.imageUrl ?? null,
+  }
 }
+
+function itemOfContent(content: Content): Item {
+  return {
+    title: content.title ?? content.url,
+    site: content.domain,
+    imageUrl: content.imageUrl,
+  }
+}
+
+const codeOf = (error: unknown): string => (error instanceof ApiError ? error.code : 'UNKNOWN')
 
 /**
- * 확장의 팝업. 열면 바로 지금 페이지를 저장한다 (capture.md CAP-2) — 캡처 전에 안내로
- * 막지 않고, 결과에 추출 수준을 함께 보여 본문이 저장됐음을 알린다.
+ * 확장의 팝업 (디자인 RebomiExtension). 열면 바로 지금 페이지를 저장한다 (capture.md CAP-2) —
+ * 캡처 전에 안내로 막지 않고, 결과에 추출 수준을 함께 보여 본문이 저장됐음을 알린다. 잘못
+ * 눌렀으면 "실행 취소"로 휴지통에 보낸다.
  *
  * 확장에는 로그인 화면이 없다(account ACC-9). 로그인돼 있지 않으면 저장하지 않고 알리며,
  * 버튼으로 웹 로그인 페이지를 연다 — 열자마자 탭을 띄우면 팝업이 닫혀 이유를 알 수 없다.
  */
-export function Popup({ client, tokens, openLogin, capture }: Props) {
+export function Popup({ client, tokens, openLogin, openApp, capture, locale }: Props) {
   const session = useSession(client, tokens)
+  const [language] = useState(() => locale ?? popupLocale(globalThis.navigator?.language))
+  const t = COPY[language]
 
   return (
-    <main
-      style={{
-        width: 300,
-        padding: '1rem 1.25rem',
-        fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif',
-        lineHeight: 1.5,
-      }}
-    >
-      <h1 style={{ fontSize: '1rem', margin: '0 0 0.75rem' }}>Rebomi</h1>
+    <main className="rbx-pop" lang={language}>
+      <div className="rbx-head">
+        <h1 className="rbx-brand">Rebomi</h1>
+        {/* 로그인하지 않았으면 웹 앱을 열어도 로그인 화면이다. 로그인 버튼 하나만 둔다. */}
+        {session.status !== 'signed-out' && (
+          <button type="button" className="rbx-text-button rbx-small" onClick={openApp}>
+            {t.open}
+            <Chevron />
+          </button>
+        )}
+      </div>
 
-      {session.status === 'checking' && <p style={text}>확인 중…</p>}
+      {session.status === 'checking' && <Status busy title={t.checking} />}
 
-      {session.status === 'signed-in' && <SavePage client={client} capture={capture} />}
+      {session.status === 'signed-in' && <SavePage client={client} capture={capture} t={t} />}
 
       {session.status === 'signed-out' && (
         <>
-          <p style={text}>로그인이 필요합니다. 웹에서 로그인하면 확장도 로그인됩니다.</p>
-          <button type="button" style={button} onClick={openLogin}>
-            로그인하기
-          </button>
+          <Status title={t.signin} sub={t.signinSub} />
+          <div className="rbx-foot">
+            <button type="button" className="rbx-button" onClick={openLogin}>
+              {t.signinButton}
+            </button>
+          </div>
         </>
       )}
 
       {session.status === 'unreachable' && (
         <>
-          <p role="alert" style={{ ...text, color: '#b00' }}>
-            서버에 연결할 수 없습니다
-          </p>
-          <button type="button" style={button} onClick={session.retry}>
-            다시 시도
-          </button>
+          <Status alert title={t.unreachable} sub={t.offlineSub} />
+          <div className="rbx-foot">
+            <button type="button" className="rbx-button" onClick={session.retry}>
+              {t.retry}
+            </button>
+          </div>
         </>
       )}
     </main>
   )
 }
 
-type Outcome =
-  | { kind: 'saved'; status: CreateContentStatus; content: Content }
-  | { kind: 'unsupported' }
-  | { kind: 'failed'; code: string }
-
-async function save(
-  client: Pick<ApiClient, 'saveContent'>,
-  capture: () => Promise<Capture>,
-): Promise<Outcome> {
-  try {
-    const captured = await capture()
-    if (captured.kind === 'unsupported') return { kind: 'unsupported' }
-
-    const response = await client.saveContent(toSaveRequest(captured))
-    return { kind: 'saved', status: response.status, content: response.content }
-  } catch (error) {
-    return { kind: 'failed', code: error instanceof ApiError ? error.code : 'UNKNOWN' }
-  }
+function Chevron() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M9 6l6 6l-6 6"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
 }
+
+/** 지금 무슨 상태인지 한 줄과, 있으면 설명 한 줄. 실패는 `alert` 으로 읽힌다. */
+function Status({
+  title,
+  sub,
+  busy = false,
+  done = false,
+  alert = false,
+}: {
+  title: string
+  sub?: string
+  busy?: boolean
+  done?: boolean
+  alert?: boolean
+}) {
+  return (
+    <div role={alert ? 'alert' : 'status'}>
+      <p className="rbx-status">
+        {busy && <span className="rbx-spin" aria-hidden="true" />}
+        {done && (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M5 12.5l4.5 4.5L19 7.5"
+              stroke="currentColor"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+        <span>{title}</span>
+      </p>
+      {sub && <p className="rbx-sub">{sub}</p>}
+    </div>
+  )
+}
+
+function ItemRow({ item, meta }: { item: Item; meta?: string }) {
+  return (
+    <div className="rbx-item">
+      {item.imageUrl ? (
+        <img className="rbx-thumb" src={item.imageUrl} alt="" />
+      ) : (
+        <div className="rbx-thumb" aria-hidden="true" />
+      )}
+      <div className="rbx-item-text">
+        <div className="rbx-title">{item.title}</div>
+        <div className="rbx-meta">{meta ? `${item.site} · ${meta}` : item.site}</div>
+      </div>
+    </div>
+  )
+}
+
+function Foot({ children }: { children: ReactNode }) {
+  return <div className="rbx-foot">{children}</div>
+}
+
+type SaveOutcome =
+  | { kind: 'saved'; status: CreateContentStatus; content: Content }
+  | { kind: 'blocked' }
+  | { kind: 'failed'; code: string; item: Item | null }
+
+/** 한 번의 저장 시도. 캡처가 끝나면 무엇을 저장하는지부터 알 수 있다. */
+type Attempt = {
+  number: number
+  item: Promise<Item | null>
+  outcome: Promise<SaveOutcome>
+}
+
+function startSave(client: Client, capture: () => Promise<Capture>, number: number): Attempt {
+  const captured = capture()
+  const item = captured.then(
+    (result) => (result.kind === 'page' ? itemOfCapture(result) : null),
+    () => null,
+  )
+  const outcome = (async (): Promise<SaveOutcome> => {
+    try {
+      const result = await captured
+      if (result.kind === 'unsupported') return { kind: 'blocked' }
+      const response = await client.saveContent(toSaveRequest(result))
+      return { kind: 'saved', status: response.status, content: response.content }
+    } catch (error) {
+      return { kind: 'failed', code: codeOf(error), item: await item }
+    }
+  })()
+  return { number, item, outcome }
+}
+
+type View =
+  | { kind: 'saving'; item: Item | null }
+  | SaveOutcome
+  | { kind: 'removing'; content: Content }
+  | { kind: 'removed' }
+  | { kind: 'remove-failed'; code: string; content: Content }
 
 /**
  * 지금 페이지를 한 번 저장하고 결과를 보인다.
@@ -111,20 +220,30 @@ async function save(
  * 갱신이 거부돼 실패한 경우는 여기서 다루지 않는다 — 그때는 토큰이 지워져 팝업이
  * 로그인이 필요한 상태로 바뀌고 이 컴포넌트는 사라진다.
  */
-function SavePage({ client, capture }: Pick<Props, 'client' | 'capture'>) {
-  const [outcome, setOutcome] = useState<Outcome | null>(null)
+function SavePage({
+  client,
+  capture,
+  t,
+}: Pick<Props, 'client' | 'capture'> & { t: (typeof COPY)[PopupLocale] }) {
+  const [view, setView] = useState<View>({ kind: 'saving', item: null })
   const [attempt, setAttempt] = useState(0)
   // 저장은 되돌릴 수 없는 요청이다. 개발 모드가 효과를 두 번 돌려도 시도마다 한 번만 보낸다.
-  const running = useRef<{ attempt: number; outcome: Promise<Outcome> } | null>(null)
+  const running = useRef<Attempt | null>(null)
 
   useEffect(() => {
     let active = true
+    let settled = false
 
-    if (running.current?.attempt !== attempt) {
-      running.current = { attempt, outcome: save(client, capture) }
+    if (running.current?.number !== attempt) {
+      running.current = startSave(client, capture, attempt)
     }
-    void running.current.outcome.then((next) => {
-      if (active) setOutcome(next)
+    const current = running.current
+    void current.item.then((item) => {
+      if (active && !settled && item) setView({ kind: 'saving', item })
+    })
+    void current.outcome.then((outcome) => {
+      settled = true
+      if (active) setView(outcome)
     })
 
     return () => {
@@ -132,46 +251,97 @@ function SavePage({ client, capture }: Pick<Props, 'client' | 'capture'>) {
     }
   }, [client, capture, attempt])
 
-  if (outcome === null) return <p style={text}>저장하는 중…</p>
+  const saveAgain = () => {
+    setView({ kind: 'saving', item: null })
+    setAttempt((current) => current + 1)
+  }
 
-  if (outcome.kind === 'unsupported') {
-    return (
-      <p style={text}>이 탭은 저장할 수 없습니다. 웹 페이지(http, https)만 저장할 수 있습니다.</p>
+  /** 되돌리기: 방금 저장한(또는 이미 있던) 콘텐츠를 휴지통으로 보낸다. */
+  const remove = (content: Content) => {
+    setView({ kind: 'removing', content })
+    client.trashContent(content.id).then(
+      () => setView({ kind: 'removed' }),
+      (error: unknown) => setView({ kind: 'remove-failed', code: codeOf(error), content }),
     )
   }
 
-  if (outcome.kind === 'failed') {
-    return (
-      <>
-        <p role="alert" style={{ ...text, color: '#b00' }}>
-          {outcome.code === ERROR_CODES.NETWORK
-            ? '서버에 연결할 수 없습니다. 저장되지 않았습니다.'
-            : `저장하지 못했습니다 — ${outcome.code}`}
-        </p>
-        <button
-          type="button"
-          style={button}
-          onClick={() => {
-            setOutcome(null)
-            setAttempt((current) => current + 1)
-          }}
-        >
-          다시 시도
-        </button>
-      </>
-    )
-  }
+  const failureSub = (code: string) =>
+    code === ERROR_CODES.NETWORK ? t.offlineSub : t.rejectedSub(code)
 
-  const { content } = outcome
-  return (
-    <>
-      <p style={{ ...text, fontWeight: 600 }}>
-        {SAVED_LABEL[outcome.status]}
-      </p>
-      <p style={{ ...text, marginTop: '0.25rem', overflowWrap: 'anywhere' }}>
-        {content.title ?? content.url}
-      </p>
-      <p style={sub}>추출 수준: {EXTRACTION_LABEL[content.extractionLevel]}</p>
-    </>
-  )
+  switch (view.kind) {
+    case 'saving':
+      return (
+        <>
+          <Status busy title={t.saving} />
+          {view.item && <ItemRow item={view.item} />}
+        </>
+      )
+
+    case 'blocked':
+      return <Status title={t.blocked} sub={t.blockedSub} />
+
+    case 'failed':
+      return (
+        <>
+          <Status alert title={t.failed} sub={failureSub(view.code)} />
+          {view.item && <ItemRow item={view.item} />}
+          <Foot>
+            <button type="button" className="rbx-button" onClick={saveAgain}>
+              {t.retry}
+            </button>
+          </Foot>
+        </>
+      )
+
+    case 'saved': {
+      const copy = t.saved[view.status]
+      const { content } = view
+      return (
+        <>
+          <Status done={view.status === 'created'} title={copy.title} sub={copy.sub} />
+          <ItemRow item={itemOfContent(content)} meta={t.extraction[content.extractionLevel]} />
+          <Foot>
+            <button type="button" className="rbx-text-button" onClick={() => remove(content)}>
+              {copy.undo}
+            </button>
+          </Foot>
+        </>
+      )
+    }
+
+    case 'removing':
+      return (
+        <>
+          <Status busy title={t.removing} />
+          <ItemRow item={itemOfContent(view.content)} />
+        </>
+      )
+
+    case 'remove-failed': {
+      const { content } = view
+      return (
+        <>
+          <Status alert title={t.removeFailed} sub={failureSub(view.code)} />
+          <ItemRow item={itemOfContent(content)} />
+          <Foot>
+            <button type="button" className="rbx-button" onClick={() => remove(content)}>
+              {t.retry}
+            </button>
+          </Foot>
+        </>
+      )
+    }
+
+    case 'removed':
+      return (
+        <>
+          <Status title={t.removed} sub={t.removedSub} />
+          <Foot>
+            <button type="button" className="rbx-text-button" onClick={saveAgain}>
+              {t.saveAgain}
+            </button>
+          </Foot>
+        </>
+      )
+  }
 }

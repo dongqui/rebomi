@@ -1,0 +1,117 @@
+/* 스토어 스크린샷의 바탕(1280×800). 실제 브라우저를 흉내 내지 않고 팝업이 어디에 뜨는지만 보인다. */
+/* 팝업의 토큰(`popup.css`)에 없는, 바탕에만 쓰는 색. */
+:root {
+  --rb-surface: light-dark(rgb(236, 232, 222), rgb(37, 34, 30));
+  --rb-border: light-dark(rgba(28, 25, 20, 0.14), rgba(245, 240, 230, 0.14));
+}
+
+.shot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 1280px;
+  height: 800px;
+  overflow: hidden;
+  background: var(--rb-bg);
+  color: var(--rb-text);
+  font-family:
+    Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    'Apple SD Gothic Neo',
+    'Malgun Gothic',
+    sans-serif;
+  word-break: keep-all;
+}
+
+.shot-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--rb-border);
+  background: var(--rb-surface);
+  color: var(--rb-text-muted);
+}
+
+.shot-url {
+  flex: 1;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 17px;
+  background: var(--rb-bg);
+  color: var(--rb-text-sub);
+  font-size: 14px;
+  line-height: 34px;
+}
+
+.shot-ext {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--rb-brand);
+  color: var(--rb-on-brand);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.shot-page {
+  flex: 1;
+  box-sizing: border-box;
+  padding: 56px 96px;
+}
+
+.shot-kicker {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--rb-text-muted);
+}
+
+.shot-headline {
+  max-width: 640px;
+  margin: 12px 0 0;
+  font-size: 40px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--rb-text-strong);
+}
+
+.shot-body {
+  max-width: 600px;
+  margin: 20px 0 0;
+  font-size: 18px;
+  line-height: 1.7;
+  color: var(--rb-text-sub);
+}
+
+.shot-figure {
+  width: 600px;
+  height: 240px;
+  margin-top: 32px;
+  border-radius: 16px;
+  object-fit: cover;
+}
+
+.shot-pop {
+  position: absolute;
+  top: 64px;
+  right: 16px;
+  overflow: hidden;
+  border: 1px solid var(--rb-border);
+  border-radius: 16px;
+  background: var(--rb-surface-floating);
+  box-shadow:
+    0 18px 44px -18px rgba(28, 25, 20, 0.42),
+    0 4px 12px -6px rgba(28, 25, 20, 0.2);
+  /* 작은 팝업이 1280 화면에서도 읽히게 키운다. */
+  transform: scale(1.25);
+  transform-origin: top right;
+}
