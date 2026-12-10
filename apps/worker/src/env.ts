@@ -103,6 +103,18 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  /**
+   * 읽기 전용 계정(체험이나 구독이 끝나고 결제하지 않음)에 재노출 회차를 만들지 않고 푸시·메일을
+   * 보내지 않을지 (billing.md BILL-7). api와 같은 값이어야 한다. 기본은 false — 요금제를 보지 않고
+   * 지금처럼 보낸다. 운영에서 결제가 열릴 때 api와 함께 켠다. 요약·임베딩은 이 값과 무관하게
+   * 읽기 전용 계정에 하지 않는다.
+   */
+  ENFORCE_READ_ONLY: z
+    .preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.enum(['true', 'false']).default('false'),
+    )
+    .transform((value) => value === 'true'),
 })
 
 export type Env = z.infer<typeof schema>
