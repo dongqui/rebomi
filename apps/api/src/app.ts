@@ -90,6 +90,7 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
     db: deps.db,
     now: deps.now,
     secureCookies: deps.auth.secureCookies,
+    identitySecret: deps.auth.jwtSecret,
   })
   registerContentRoutes(app, {
     db: deps.db,

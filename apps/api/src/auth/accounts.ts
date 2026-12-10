@@ -1,5 +1,6 @@
 import { ACCOUNT_NAME_MAX_LENGTH, type AuthProvider, type AuthUser } from '@rebomi/api-contract'
 import { and, eq, gt, isNull, schema, type Db } from '@rebomi/db'
+import { deletedIdentityTrialStart } from './deleted-identities.js'
 import type { ProviderIdentity } from './providers.js'
 import { REFRESH_TOKEN_TTL_SECONDS } from './tokens.js'
 
@@ -34,11 +35,17 @@ export function accountNameFrom(raw: string | null | undefined): string | null {
  * `suppliedName` 은 클라이언트가 로그인 요청에 실어 보낸 이름이다(Apple). 신원 토큰에 이름이
  * 없을 때만 쓴다. 어느 쪽이든 **계정을 새로 만들 때만** 저장한다 — 사용자가 고친 이름이
  * 로그인할 때마다 되돌아가면 안 된다 (mypage.md §5).
+ *
+ * `identitySecret` 은 지운 계정의 신원 해시를 만드는 서버 비밀 값이다. 이 신원으로 지운 계정이
+ * 있었으면 새 계정의 체험은 그 계정의 체험 시작 시각에서 이어진다 (billing.md BILL-8) —
+ * 체험이 끝난 뒤에 지웠으면 읽기 전용으로 시작하고, 체험 3일째에 지웠으면 남은 날만 쓴다.
+ * 처음 보는 신원은 지금부터 14일이다. 이미 있는 계정에 신원을 붙일 때는 아무것도 바꾸지 않는다.
  */
 export async function findOrCreateUser(
   db: Db,
   provider: AuthProvider,
   identity: ProviderIdentity,
+  identitySecret: string,
   suppliedName?: string,
 ): Promise<AuthUser | 'email_not_verified'> {
   const byIdentity = (): Promise<AuthUser | undefined> =>
@@ -57,14 +64,27 @@ export async function findOrCreateUser(
   if (!identity.emailVerified || identity.email === null) return 'email_not_verified'
   const email = identity.email.trim().toLowerCase()
 
-  await db.drizzle.transaction(async (tx) => {
-    // 같은 이메일의 계정이 이미 있으면 아무것도 넣지 않는다 — 이름도 그대로다.
+  await db.transaction(async (tx) => {
+    // 같은 이메일의 계정이 이미 있으면 아무것도 넣지 않는다 — 이름도 체험 시작 시각도 그대로다.
     const name = accountNameFrom(identity.name ?? suppliedName)
-    await tx.insert(users).values({ email, name }).onConflictDoNothing()
-    const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email))
+    const trialStartedAt = await deletedIdentityTrialStart(
+      tx,
+      identitySecret,
+      provider,
+      identity.subject,
+    )
+    await tx.drizzle
+      .insert(users)
+      // 지운 적 없는 신원이면 컬럼의 기본값(지금)이 체험 시작 시각이다.
+      .values({ email, name, ...(trialStartedAt ? { trialStartedAt } : {}) })
+      .onConflictDoNothing()
+    const [user] = await tx.drizzle
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email))
     if (!user) throw new Error('방금 넣은 사용자를 찾을 수 없습니다')
 
-    await tx
+    await tx.drizzle
       .insert(authIdentities)
       .values({ userId: user.id, provider, subject: identity.subject, email: identity.email })
       .onConflictDoNothing()

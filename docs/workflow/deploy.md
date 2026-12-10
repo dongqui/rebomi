@@ -122,7 +122,7 @@ Supabase의 연결 방식은 셋이고, **API·워커·마이그레이션은 트
 | 변수 | api | worker | 비밀 | 없으면 | 같아야 함 |
 | --- | --- | --- | --- | --- | --- |
 | `DATABASE_URL` | 필수 | 필수 | 예 | 기동하지 않는다 | api = worker (같은 DB. 웹은 트랜잭션 풀러 주소) |
-| `AUTH_JWT_SECRET` | 필수(32자 이상) | — | 예 | 기동하지 않는다 | 바꾸면 발급된 액세스 토큰이 모두 무효 |
+| `AUTH_JWT_SECRET` | 필수(32자 이상) | — | 예 | 기동하지 않는다 | 바꾸면 발급된 액세스 토큰이 모두 무효. 지운 계정의 신원 기록(`deleted_identities`, billing BILL-8)과도 맞지 않게 돼, 그전에 지운 계정이 다시 가입하면 체험을 새로 받는다 |
 | `CORS_ORIGINS` | 필수: `https://rebomi.app` | — | 아니오 | 웹의 모든 요청이 CORS로 막히고 쿠키 갱신이 403 | 웹이 열리는 오리진 전부(쉼표). `www` 를 따로 서비스하면 그것도. 확장을 배포하면 `chrome-extension://<id>` 를 덧붙인다 |
 | `TRUST_PROXY` | `true` | — | 아니오 | 요청 제한이 Railway 프록시의 주소로 모두를 한 사람으로 센다 | — |
 | `GOOGLE_CLIENT_IDS` | 필수(로그인) | — | 아니오 | 뜨지만 Google 로그인이 503 | 웹의 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` 가 이 안에 있어야 한다 |
