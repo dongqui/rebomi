@@ -80,6 +80,10 @@ const Brand = () => <div className="text-xl font-bold tracking-[-0.01em] text-st
  * 디자인의 "설정" 자리는 마이페이지로 가는 링크다 (mypage.md MY-1). 테마와 로그아웃은 그
  * 화면에 있다. 넓은 화면에서는 사이드바 맨 아래의 줄, 좁은 화면에서는 상단 바의 아이콘이다.
  */
+
+/** 머리와 본문이 함께 쓰는 축. 넓은 화면에서 이 너비를 넘지 않고 가운데에 놓인다. */
+const AXIS = 'mx-auto w-full max-w-[1120px]'
+
 export function AppShell({ children }: { children: ReactNode }) {
   const copy = useCopy()
   const wide = useWide()
@@ -148,50 +152,53 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 pb-3 wide:gap-x-4 wide:px-8">
-          {!wide && (
-            <>
-              <Brand />
-              <nav aria-label={copy.nav.label} className="mx-1 flex gap-1">
-                {items.map((item) => {
-                  const current = pathname === item.href
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={current ? 'page' : undefined}
-                      className={`flex h-10 items-center rounded-xl px-3.5 hover:bg-fill-pressed ${
-                        current ? 'bg-fill font-semibold text-strong' : 'font-medium text-sub'
-                      }`}
-                    >
-                      {item.label}
-                    </Link>
-                  )
-                })}
-              </nav>
-            </>
-          )}
-          {/* 아주 좁으면 검색창이 아래 줄을 통째로 쓴다. */}
-          <SearchField className="order-last basis-full roomy:order-none roomy:max-w-[560px] roomy:flex-1 roomy:basis-0" />
-          <div className="ml-auto flex items-center gap-2">
-            {saveButton}
+        {/* 머리와 본문은 같은 너비의 한 축에 놓인다 — 검색창의 왼쪽 끝과 저장 버튼의 오른쪽 끝이 본문의 양 끝이다. */}
+        <header className="px-4 pt-4 pb-3 wide:px-8">
+          <div className={`${AXIS} flex flex-wrap items-center gap-x-3 gap-y-2 wide:gap-x-4`}>
             {!wide && (
-              <Link
-                href={ACCOUNT_PATH}
-                aria-label={copy.nav.account}
-                aria-current={onAccount ? 'page' : undefined}
-                className={`flex size-[38px] flex-none items-center justify-center rounded-[13px] hover:bg-fill-pressed ${
-                  onAccount ? 'bg-fill text-strong' : 'text-icon'
-                }`}
-              >
-                <NavIcon d={ACCOUNT_ICON} />
-              </Link>
+              <>
+                <Brand />
+                <nav aria-label={copy.nav.label} className="mx-1 flex gap-1">
+                  {items.map((item) => {
+                    const current = pathname === item.href
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        aria-current={current ? 'page' : undefined}
+                        className={`flex h-10 items-center rounded-xl px-3.5 hover:bg-fill-pressed ${
+                          current ? 'bg-fill font-semibold text-strong' : 'font-medium text-sub'
+                        }`}
+                      >
+                        {item.label}
+                      </Link>
+                    )
+                  })}
+                </nav>
+              </>
             )}
+            {/* 아주 좁으면 검색창이 아래 줄을 통째로 쓴다. */}
+            <SearchField className="order-last basis-full roomy:order-none roomy:max-w-[640px] roomy:flex-1 roomy:basis-0" />
+            <div className="ml-auto flex items-center gap-2">
+              {saveButton}
+              {!wide && (
+                <Link
+                  href={ACCOUNT_PATH}
+                  aria-label={copy.nav.account}
+                  aria-current={onAccount ? 'page' : undefined}
+                  className={`flex size-[38px] flex-none items-center justify-center rounded-[13px] hover:bg-fill-pressed ${
+                    onAccount ? 'bg-fill text-strong' : 'text-icon'
+                  }`}
+                >
+                  <NavIcon d={ACCOUNT_ICON} />
+                </Link>
+              )}
+            </div>
           </div>
         </header>
 
         <main className="flex-1 px-4 pt-3 pb-16 wide:px-8">
-          <div className="mx-auto max-w-[984px]">{children}</div>
+          <div className={AXIS}>{children}</div>
         </main>
       </div>
     </div>
@@ -231,27 +238,29 @@ export function AppShellSkeleton() {
       </div>
 
       <div aria-hidden="true" className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 pb-3 wide:gap-x-4 wide:px-8">
-          <div className="wide:hidden">
-            <Brand />
-          </div>
-          {/* 글자 수가 너비를 정하고, 너비가 줄바꿈을 정한다. 진짜 글자를 보이지 않게 넣는다. */}
-          <div className="mx-1 flex gap-1 wide:hidden">
-            {[copy.nav.home, copy.nav.library].map((label) => (
-              <span
-                key={label}
-                className="flex h-10 items-center rounded-xl bg-fill px-3.5 font-medium text-transparent"
-              >
-                {label}
+        <div className="px-4 pt-4 pb-3 wide:px-8">
+          <div className={`${AXIS} flex flex-wrap items-center gap-x-3 gap-y-2 wide:gap-x-4`}>
+            <div className="wide:hidden">
+              <Brand />
+            </div>
+            {/* 글자 수가 너비를 정하고, 너비가 줄바꿈을 정한다. 진짜 글자를 보이지 않게 넣는다. */}
+            <div className="mx-1 flex gap-1 wide:hidden">
+              {[copy.nav.home, copy.nav.library].map((label) => (
+                <span
+                  key={label}
+                  className="flex h-10 items-center rounded-xl bg-fill px-3.5 font-medium text-transparent"
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+            <Bone className="order-last h-11 basis-full rounded-xl roomy:order-none roomy:max-w-[640px] roomy:flex-1 roomy:basis-0" />
+            <div className="ml-auto flex items-center gap-2">
+              <span className="inline-flex h-[38px] items-center rounded-xl bg-fill px-3.5 text-[15px] font-semibold text-transparent">
+                {copy.saveLink}
               </span>
-            ))}
-          </div>
-          <Bone className="order-last h-11 basis-full rounded-xl roomy:order-none roomy:max-w-[560px] roomy:flex-1 roomy:basis-0" />
-          <div className="ml-auto flex items-center gap-2">
-            <span className="inline-flex h-[38px] items-center rounded-xl bg-fill px-3.5 text-[15px] font-semibold text-transparent">
-              {copy.saveLink}
-            </span>
-            <Bone className="size-[38px] flex-none rounded-[13px] wide:hidden" />
+              <Bone className="size-[38px] flex-none rounded-[13px] wide:hidden" />
+            </div>
           </div>
         </div>
         <div className="flex-1 px-4 pt-3 pb-16 wide:px-8" />

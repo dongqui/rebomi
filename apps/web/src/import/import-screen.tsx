@@ -10,6 +10,7 @@ import type { AppCopy } from '@/shell/copy'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
 import { Loading, TextBone } from '@/ui/skeleton'
+import { PageFrame } from '@/ui/page-frame'
 
 type Client = Pick<ApiClient, 'getAccount' | 'createImport' | 'getImport'>
 
@@ -242,15 +243,19 @@ export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pol
   }
 
   return (
-    <div className="mx-auto max-w-[600px] text-[17px] leading-[1.55]">
-      <Link href={ACCOUNT_PATH} className={`${backLinkClass} mb-2`}>
-        {copy.imports.back}
-      </Link>
-      <h1 className="mb-3 text-[30px] leading-[1.15] font-bold tracking-[-0.015em] text-strong roomy:text-[40px]">
-        {copy.imports.title}
-      </h1>
-      <p className="text-sub">{copy.imports.sub}</p>
-
+    <PageFrame
+      head={
+        <>
+          <Link href={ACCOUNT_PATH} className={`${backLinkClass} mb-2`}>
+            {copy.imports.back}
+          </Link>
+          <h1 className="mb-3 text-[30px] leading-[1.15] font-bold tracking-[-0.015em] text-strong roomy:text-[40px] desk:text-[32px]">
+            {copy.imports.title}
+          </h1>
+          <p className="text-sub">{copy.imports.sub}</p>
+        </>
+      }
+    >
       {phase.step === 'loading' && (
         <Loading label={copy.home.loading}>
           <PickSkeleton />
@@ -288,7 +293,7 @@ export function ImportScreen({ client, pollMs = POLL_MS }: { client: Client; pol
         ) : (
           <Running result={phase.result} stale={phase.stale} />
         ))}
-    </div>
+    </PageFrame>
   )
 }
 

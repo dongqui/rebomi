@@ -209,7 +209,7 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
   const [deleting, setDeleting] = useState<SearchResult | null>(null)
 
   return (
-    <section aria-label={copy.search.results} className="max-w-[780px]">
+    <section aria-label={copy.search.results} className="max-w-[880px]">
       {view.kind === 'idle' && (
         <>
           <h1 className="mt-3 mb-1 text-2xl leading-[1.35] font-bold text-strong">

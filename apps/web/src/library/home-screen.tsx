@@ -18,15 +18,21 @@ const SKELETON_ROWS = [
   ['w-[60%]', 'w-[56%]'],
 ] as const
 
+/**
+ * 최근 저장의 한 줄. 보통은 제목 | 요약 | 열기 세 칸이다. 넓은 화면(`desk`)에서는 재발견 옆의
+ * 좁은 단에 놓이므로 제목과 열기를 한 줄에, 요약을 그 아래에 둔다.
+ */
+const ROW =
+  'grid items-center gap-x-6 gap-y-1 border-t border-line py-3.5 roomy:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_auto] desk:grid-cols-[minmax(0,1fr)_auto] desk:gap-y-2'
+const ROW_SUMMARY = 'desk:col-span-2 desk:row-start-2 desk:pl-14'
+const ROW_OPEN = 'desk:col-start-2 desk:row-start-1'
+
 /** 불러오는 동안의 최근 저장. 목록의 줄과 같은 상자를 쓴다: 대표 이미지, 제목과 정보, 요약 두 줄, 열기. */
 function RecentSkeleton() {
   return (
     <div>
       {SKELETON_ROWS.map(([title, summary]) => (
-        <div
-          key={title}
-          className="grid items-center gap-x-6 gap-y-1 border-t border-line py-3.5 roomy:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_auto]"
-        >
+        <div key={title} className={ROW}>
           <div className="flex min-w-0 items-center gap-3">
             <Bone className="size-11 flex-none rounded-[10px]" />
             <div className="min-w-0 flex-1">
@@ -38,11 +44,13 @@ function RecentSkeleton() {
               </div>
             </div>
           </div>
-          <div className="min-w-0 text-sm">
+          <div className={`min-w-0 text-sm ${ROW_SUMMARY}`}>
             <TextBone className="w-full" />
             <TextBone className={summary} />
           </div>
-          <Bone className="h-8 w-10 justify-self-start rounded-lg roomy:justify-self-end" />
+          <Bone
+            className={`h-8 w-10 justify-self-start rounded-lg roomy:justify-self-end ${ROW_OPEN}`}
+          />
         </div>
       ))}
     </div>
@@ -77,10 +85,10 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
   }
 
   return (
-    <>
+    <div className="desk:grid desk:grid-cols-[minmax(0,560px)_minmax(0,1fr)] desk:items-start desk:gap-x-12">
       <ResurfacingSection now={now} />
 
-      <section aria-labelledby="recent-heading" className="mt-10">
+      <section aria-labelledby="recent-heading" className="mt-10 desk:mt-3">
         <h2 id="recent-heading" className="mb-2 text-[17px] font-semibold text-strong">
           {copy.home.recent}
         </h2>
@@ -112,10 +120,7 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
         {library.items.length > 0 && (
           <ul>
             {library.items.map((content) => (
-              <li
-                key={content.id}
-                className="grid items-center gap-x-6 gap-y-1 border-t border-line py-3.5 roomy:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_auto]"
-              >
+              <li key={content.id} className={ROW}>
                 <div className="flex min-w-0 items-center gap-3">
                   <ContentThumb
                     url={content.imageUrl}
@@ -124,13 +129,17 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
                   />
                   <ContentMeta content={content} now={now} />
                 </div>
-                <ContentSummary content={content} clamp={2} className="min-w-0 text-sm" />
+                <ContentSummary
+                  content={content}
+                  clamp={2}
+                  className={`min-w-0 text-sm ${ROW_SUMMARY}`}
+                />
                 <a
                   href={content.url}
                   target="_blank"
                   rel="noreferrer"
                   aria-label={copy.home.openLabel(content.title ?? content.url)}
-                  className="-ml-2.5 inline-flex h-8 items-center justify-self-start rounded-lg px-2.5 text-sm font-medium text-link hover:bg-link-weak roomy:ml-0 roomy:justify-self-end"
+                  className={`-ml-2.5 inline-flex h-8 items-center justify-self-start rounded-lg px-2.5 text-sm font-medium text-link hover:bg-link-weak roomy:ml-0 roomy:justify-self-end ${ROW_OPEN}`}
                 >
                   {copy.home.open}
                 </a>
@@ -157,6 +166,6 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
           </div>
         )}
       </section>
-    </>
+    </div>
   )
 }
