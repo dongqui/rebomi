@@ -232,6 +232,13 @@
       "when": 1796908741420,
       "tag": "0032_ai_batches",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796910883648,
+      "tag": "0033_deleted_identities",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,7 @@ import {
 import { planAt } from '@rebomi/core'
 import { and, desc, eq, ne, schema, sql, type Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
+import { rememberDeletedIdentities } from '../auth/deleted-identities.js'
 import { clearRefreshCookie } from '../auth/refresh-cookie.js'
 import { errorBody } from '../errors.js'
 import { readPlanStatus } from '../plan-status.js'
@@ -45,6 +46,11 @@ export type AccountRouteDeps = {
   now?: () => Date
   /** 갱신 토큰 쿠키에 Secure 를 붙일지 (계정 삭제가 그 쿠키를 지운다). 운영에서 true. */
   secureCookies?: boolean
+  /**
+   * 지운 계정의 신원 해시를 만드는 서버 비밀 값 (billing.md BILL-8). 로그인이 쓰는 것과 같은
+   * 값이어야 한다 — 액세스 토큰 서명 키(`AUTH_JWT_SECRET`)에서 용도를 나눠 끌어낸다.
+   */
+  identitySecret: string
 }
 
 /**
@@ -201,6 +207,11 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
    * 지워지지 않는다. 계정에 딸린 테이블의 목록은 `@rebomi/db` 의 `userOwnedTables()` 이고
    * account-delete.test.ts 가 테이블마다 확인한다.
    *
+   * 남기는 것이 하나 있다: 로그인 신원마다 되돌릴 수 없는 해시와 이 계정의 체험 시작 시각
+   * (`deleted_identities`, billing.md BILL-8). 같은 제공자 계정으로 다시 가입해 체험을
+   * 되풀이하는 것을 막는 데만 쓴다. 지우는 것과 같은 트랜잭션이다 — 계정만 지워지고 기록이
+   * 빠지는 일이 없다.
+   *
    * 바로 지우고 되돌릴 수 없다. 이미 발급된 액세스 토큰은 `requireAuth` 가 계정을 확인하므로
    * 그 순간부터 401이다. 웹의 갱신 토큰 쿠키는 지우라고 답한다 — 쿠키로 로그인하지 않은
    * 클라이언트에게는 뜻이 없는 헤더다.
@@ -219,7 +230,23 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
           errorBody(ERROR_CODES.ACCOUNT_EMAIL_MISMATCH, '입력한 이메일이 계정의 이메일과 다릅니다'),
         )
     }
-    await db.drizzle.delete(schema.users).where(eq(schema.users.id, request.userId))
+    await db.transaction(async (tx) => {
+      // 계정 행을 잠근다 — 신원을 읽고 지우는 사이에 다른 로그인이 이 계정에 신원을 붙이지 못한다.
+      const [locked] = await tx.drizzle
+        .select({ trialStartedAt: schema.users.trialStartedAt })
+        .from(schema.users)
+        .where(eq(schema.users.id, request.userId))
+        .for('update')
+      // 그 사이에 다른 요청이 이미 지웠다. 남길 것도 지울 것도 없다.
+      if (!locked) return
+      await rememberDeletedIdentities(
+        tx,
+        deps.identitySecret,
+        request.userId,
+        locked.trialStartedAt,
+      )
+      await tx.drizzle.delete(schema.users).where(eq(schema.users.id, request.userId))
+    })
     clearRefreshCookie(reply, deps.secureCookies ?? false)
     return reply.status(204).send()
   })

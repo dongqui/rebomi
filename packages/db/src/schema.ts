@@ -528,6 +528,25 @@ export const authIdentities = pgTable(
 )
 
 /**
+ * 지운 계정의 제공자 신원이 남긴 흔적 (billing.md BILL-8). 계정을 지우고 같은 제공자 계정으로
+ * 다시 가입해 체험을 되풀이하는 것을 막는 데만 쓴다.
+ *
+ * 신원마다 한 행이고, 남는 것은 해시와 지운 계정의 체험 시작 시각뿐이다. 사용자 ID, 이메일,
+ * 제공자 이름, 제공자가 준 식별자는 싣지 않는다 — 어느 계정도 가리키지 않으므로 `users` 를
+ * 참조하지 않고, 계정 삭제에 딸려 지워지지도 않는다. 보관 기한이 없다(개인정보 처리방침에 적혀 있다).
+ */
+export const deletedIdentities = pgTable('deleted_identities', {
+  /**
+   * 제공자 이름과 제공자가 준 식별자의 HMAC-SHA256 (hex). 키는 서버 비밀 값에서 끌어낸다
+   * (apps/api 의 `auth/deleted-identities.ts`) — DB만으로는 신원을 되찾거나 맞춰 볼 수 없다.
+   */
+  identityHash: text('identity_hash').primaryKey(),
+  /** 지운 계정의 체험 시작 시각. 같은 신원으로 다시 가입한 계정이 이 값을 이어받는다. */
+  trialStartedAt: timestamp('trial_started_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/**
  * 갱신 토큰. 토큰 자체가 아니라 SHA-256 해시만 둔다 — DB가 새어도 토큰으로 쓸 수 없다.
  * 회전하지 않는다: 로그아웃(`revoked_at`)이나 만료 전까지 같은 토큰을 쓴다.
  */

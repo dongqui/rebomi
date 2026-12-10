@@ -1,14 +1,16 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
 import {
   loginResponseSchema,
   type Account,
   type ListContentsResponse,
   type LoginResponse,
+  type PlanStatus,
 } from '@rebomi/api-contract'
 import { createDb, eq, inArray, schema, sql, userOwnedTables, type Db, type SQL } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from './app.js'
+import { identityHash } from './auth/deleted-identities.js'
 import type { IdentityVerifier } from './auth/providers.js'
 import { signAccessToken } from './auth/tokens.js'
 import type { JobQueue } from './jobs.js'
@@ -17,12 +19,15 @@ import type { JobQueue } from './jobs.js'
  * 계정 삭제가 무엇을 지우는가 (account.md ACC-5, architecture.md §8).
  *
  * 요청의 모양과 확인 이메일의 규칙은 account.test.ts 가 본다. 여기서는 계정에 딸린 테이블을
- * 스키마에서 뽑아 하나씩 확인하고, 지운 뒤의 로그인과 토큰을 본다.
+ * 스키마에서 뽑아 하나씩 확인하고, 지운 뒤의 로그인과 토큰을 본다. 지운 계정이 남기는 단 하나의
+ * 흔적(신원 해시와 체험 시작 시각, billing.md BILL-8)과 다시 가입한 계정의 체험도 여기서 본다.
  */
 
 const connectionString = process.env.DATABASE_URL
 
 const JWT_SECRET = 'test-secret-test-secret-test-secret-0123'
+/** 서버 비밀 값이 바뀐 뒤의 서버. */
+const OTHER_SECRET = 'other-secret-other-secret-other-secret-9'
 const ORIGIN = 'http://localhost:3000'
 
 const noJobs: JobQueue = {
@@ -43,6 +48,14 @@ let db: Db
 const createdUserIds: string[] = []
 const createdEmails: string[] = []
 const createdLlmCallIds: string[] = []
+/** 이 테스트가 쓴 제공자 식별자. 지운 계정이 남긴 `deleted_identities` 행을 끝나고 치운다. */
+const usedSubjects: string[] = []
+
+function newSubject(): string {
+  const subject = randomUUID()
+  usedSubjects.push(subject)
+  return subject
+}
 let apps: FastifyInstance[] = []
 
 beforeAll(() => {
@@ -69,15 +82,31 @@ afterAll(async () => {
   if (createdLlmCallIds.length > 0) {
     await db.drizzle.delete(schema.llmCalls).where(inArray(schema.llmCalls.id, createdLlmCallIds))
   }
+  if (usedSubjects.length > 0) {
+    const hashes = usedSubjects.flatMap((subject) =>
+      [JWT_SECRET, OTHER_SECRET].flatMap((secret) =>
+        schema.AUTH_PROVIDERS.map((provider) => identityHash(secret, provider, subject)),
+      ),
+    )
+    await db.drizzle
+      .delete(schema.deletedIdentities)
+      .where(inArray(schema.deletedIdentities.identityHash, hashes))
+  }
   await db.close()
 })
 
-function newApp(): FastifyInstance {
+function newApp(options: { jwtSecret?: string; now?: () => Date } = {}): FastifyInstance {
   const app = buildApp({
     db,
     corsOrigins: [ORIGIN],
-    auth: { jwtSecret: JWT_SECRET, verifiers: { google: fakeGoogle }, secureCookies: false },
+    auth: {
+      jwtSecret: options.jwtSecret ?? JWT_SECRET,
+      // Apple 자리에도 같은 더블을 쓴다 — 제공자 이름만 다르다.
+      verifiers: { google: fakeGoogle, apple: fakeGoogle },
+      secureCookies: false,
+    },
     jobs: noJobs,
+    now: options.now,
   })
   apps.push(app)
   return app
@@ -168,7 +197,7 @@ async function fill(userId: string): Promise<{ subject: string; refreshTokenHash
     model: 'test-model',
   })
 
-  const subject = randomUUID()
+  const subject = newSubject()
   await db.drizzle.insert(schema.authIdentities).values({ userId, provider: 'google', subject })
   const refreshTokenHash = randomUUID()
   await db.drizzle.insert(schema.refreshTokens).values({
@@ -417,7 +446,7 @@ describe('계정 삭제 — 지운 뒤의 토큰 (ACC-5)', () => {
     const login = await app.inject({
       method: 'POST',
       url: '/auth/login',
-      payload: { provider: 'google', idToken: `${randomUUID()}|${email}` },
+      payload: { provider: 'google', idToken: `${newSubject()}|${email}` },
     })
     const session = login.json<LoginResponse>()
 
@@ -439,7 +468,7 @@ describe('계정 삭제 — 지운 뒤의 토큰 (ACC-5)', () => {
     const login = await app.inject({
       method: 'POST',
       url: '/auth/login',
-      payload: { provider: 'google', idToken: `${randomUUID()}|${email}`, session: 'cookie' },
+      payload: { provider: 'google', idToken: `${newSubject()}|${email}`, session: 'cookie' },
     })
     const cookie = login.cookies.find((item) => item.name === 'rebomi_refresh')
     expect(cookie?.value).toBeTruthy()
@@ -473,22 +502,60 @@ describe('계정 삭제 — 지운 뒤의 토큰 (ACC-5)', () => {
   })
 })
 
-describe('계정 삭제 — 같은 제공자 계정으로 다시 로그인 (ACC-5)', () => {
-  async function signIn(app: FastifyInstance, subject: string, email: string) {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { provider: 'google', idToken: `${subject}|${email}` },
-    })
-    expect(res.statusCode).toBe(200)
-    return loginResponseSchema.parse(res.json())
-  }
+const DAY_MS = 24 * 60 * 60 * 1000
+const LONG_AGO = new Date('2026-01-01T00:00:00.000Z')
 
+async function signIn(
+  app: FastifyInstance,
+  subject: string,
+  email: string,
+  provider: 'google' | 'apple' = 'google',
+) {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    payload: { provider, idToken: `${subject}|${email}` },
+  })
+  expect(res.statusCode).toBe(200)
+  return loginResponseSchema.parse(res.json())
+}
+
+function newEmail(): string {
+  const email = `delete-${randomUUID()}@example.com`
+  createdEmails.push(email)
+  return email
+}
+
+const planOf = async (app: FastifyInstance, token: string) =>
+  (await app.inject({ method: 'GET', url: '/me', headers: bearer(token) })).json<Account>().plan
+
+const setTrialStart = (userId: string, trialStartedAt: Date) =>
+  db.drizzle.update(schema.users).set({ trialStartedAt }).where(eq(schema.users.id, userId))
+
+async function trialStartOf(userId: string): Promise<Date> {
+  const [row] = await db.drizzle
+    .select({ trialStartedAt: schema.users.trialStartedAt })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+  return row!.trialStartedAt
+}
+
+/** 그 신원이 남긴 행. 없으면 빈 배열이다. */
+const remembered = (
+  subject: string,
+  provider: 'google' | 'apple' = 'google',
+  secret = JWT_SECRET,
+) =>
+  db.drizzle
+    .select()
+    .from(schema.deletedIdentities)
+    .where(eq(schema.deletedIdentities.identityHash, identityHash(secret, provider, subject)))
+
+describe('계정 삭제 — 같은 제공자 계정으로 다시 로그인 (ACC-5)', () => {
   it('새 계정이다 — ID가 다르고 보관함이 비어 있다', async () => {
     const app = newApp()
-    const subject = randomUUID()
-    const email = `delete-${randomUUID()}@example.com`
-    createdEmails.push(email)
+    const subject = newSubject()
+    const email = newEmail()
     const first = await signIn(app, subject, email)
     await fill(first.user.id)
 
@@ -510,28 +577,247 @@ describe('계정 삭제 — 같은 제공자 계정으로 다시 로그인 (ACC-
     const old = await app.inject({ method: 'GET', url: '/me', headers: bearer(first.accessToken) })
     expect(old.statusCode).toBe(401)
   })
+})
 
-  /*
-   * 정해진 정책이 아니다 — 새 계정은 가입할 때 체험이 시작되므로(BILL-5) 그대로 두면 이렇게
-   * 된다는 것을 적어 둔 테스트다. 지우고 다시 가입해 체험을 되풀이하는 것을 막을지는
-   * product.md §9에서 정한다.
-   */
-  it('체험이 끝난 계정을 지우고 다시 로그인하면 새 계정의 체험이 처음부터다', async () => {
+/*
+ * 다시 가입한 계정에는 체험을 다시 주지 않는다 (billing.md BILL-8, Issue #220). 새 계정의 체험
+ * 시작 시각은 같은 신원으로 지운 계정의 것을 이어받는다.
+ */
+describe('계정 삭제 — 다시 가입한 계정의 체험 (BILL-8)', () => {
+  it('체험이 끝난 계정을 지우고 같은 신원으로 다시 로그인하면 새 계정은 읽기 전용이다', async () => {
     const app = newApp()
-    const subject = randomUUID()
-    const email = `delete-${randomUUID()}@example.com`
-    createdEmails.push(email)
+    const subject = newSubject()
+    const email = newEmail()
     const first = await signIn(app, subject, email)
-    await db.drizzle
-      .update(schema.users)
-      .set({ trialStartedAt: new Date('2026-01-01T00:00:00.000Z') })
-      .where(eq(schema.users.id, first.user.id))
-    const me = (token: string) => app.inject({ method: 'GET', url: '/me', headers: bearer(token) })
-    expect((await me(first.accessToken)).json<Account>().plan).toBe('read_only')
+    await setTrialStart(first.user.id, LONG_AGO)
+    expect(await planOf(app, first.accessToken)).toBe('read_only')
+
+    expect((await deleteMe(app, first.accessToken, email)).statusCode).toBe(204)
+    const second = await signIn(app, subject, email)
+
+    expect(second.user.id).not.toBe(first.user.id)
+    expect(await planOf(app, second.accessToken)).toBe('read_only')
+    expect(await trialStartOf(second.user.id)).toEqual(LONG_AGO)
+    const status = await app.inject({
+      method: 'GET',
+      url: '/me/plan',
+      headers: bearer(second.accessToken),
+    })
+    expect(status.json<PlanStatus>()).toMatchObject({ plan: 'read_only', trial: null })
+  })
+
+  it('제공자 계정의 이메일이 바뀌어도 같은 신원이면 읽기 전용이다', async () => {
+    const app = newApp()
+    const subject = newSubject()
+    const email = newEmail()
+    const first = await signIn(app, subject, email)
+    await setTrialStart(first.user.id, LONG_AGO)
+    await deleteMe(app, first.accessToken, email)
+
+    const second = await signIn(app, subject, newEmail())
+
+    expect(await planOf(app, second.accessToken)).toBe('read_only')
+  })
+
+  it('체험 3일째에 지우고 다시 가입하면 남은 날을 이어서 쓴다', async () => {
+    const app = newApp()
+    const subject = newSubject()
+    const email = newEmail()
+    const first = await signIn(app, subject, email)
+    const startedAt = new Date(Date.now() - 3 * DAY_MS)
+    await setTrialStart(first.user.id, startedAt)
 
     await deleteMe(app, first.accessToken, email)
     const second = await signIn(app, subject, email)
 
-    expect((await me(second.accessToken)).json<Account>().plan).toBe('trial')
+    expect(await planOf(app, second.accessToken)).toBe('trial')
+    expect(await trialStartOf(second.user.id)).toEqual(startedAt)
+    const status = await app.inject({
+      method: 'GET',
+      url: '/me/plan',
+      headers: bearer(second.accessToken),
+    })
+    const { trial } = status.json<PlanStatus>()
+    expect(trial?.endsAt).toBe(new Date(startedAt.getTime() + 14 * DAY_MS).toISOString())
+    expect(trial?.daysLeft).toBe(11)
+  })
+
+  it('처음 보는 신원은 전처럼 지금부터 14일 체험이다', async () => {
+    const app = newApp()
+    const subject = newSubject()
+    const before = Date.now()
+
+    const session = await signIn(app, subject, newEmail())
+
+    expect(await planOf(app, session.accessToken)).toBe('trial')
+    const startedAt = (await trialStartOf(session.user.id)).getTime()
+    expect(Math.abs(startedAt - before)).toBeLessThan(60_000)
+    const status = await app.inject({
+      method: 'GET',
+      url: '/me/plan',
+      headers: bearer(session.accessToken),
+    })
+    const { trial } = status.json<PlanStatus>()
+    expect(new Date(trial!.endsAt).getTime()).toBe(startedAt + 14 * DAY_MS)
+    expect(await remembered(subject)).toEqual([])
+  })
+
+  it('다른 신원으로 가입한 사람의 체험은 남이 지운 계정과 무관하다', async () => {
+    const app = newApp()
+    const email = newEmail()
+    const first = await signIn(app, newSubject(), email)
+    await setTrialStart(first.user.id, LONG_AGO)
+    await deleteMe(app, first.accessToken, email)
+
+    const other = await signIn(app, newSubject(), newEmail())
+
+    expect(await planOf(app, other.accessToken)).toBe('trial')
+  })
+
+  it('기록은 남는다 — 다시 가입한 계정을 또 지우고 가입해도 읽기 전용이고, 더 이른 시작 시각을 둔다', async () => {
+    const app = newApp()
+    const subject = newSubject()
+    const email = newEmail()
+    const first = await signIn(app, subject, email)
+    await setTrialStart(first.user.id, LONG_AGO)
+    await deleteMe(app, first.accessToken, email)
+
+    const second = await signIn(app, subject, email)
+    expect(await remembered(subject)).toHaveLength(1)
+    // 어떤 이유로 두 번째 계정의 시작 시각이 더 늦어도, 남는 것은 이른 쪽이다.
+    await setTrialStart(second.user.id, new Date())
+    expect((await deleteMe(app, second.accessToken, email)).statusCode).toBe(204)
+    const third = await signIn(app, subject, email)
+
+    expect(await planOf(app, third.accessToken)).toBe('read_only')
+    const rows = await remembered(subject)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.trialStartedAt).toEqual(LONG_AGO)
+  })
+
+  it('신원이 여럿인 계정은 신원마다 기록을 남긴다 — 어느 쪽으로 다시 가입해도 읽기 전용이다', async () => {
+    const app = newApp()
+    const google = newSubject()
+    const apple = newSubject()
+    const email = newEmail()
+    const first = await signIn(app, google, email)
+    // 같은 이메일의 Apple 신원은 같은 계정에 붙는다 (ACC-7).
+    expect((await signIn(app, apple, email, 'apple')).user.id).toBe(first.user.id)
+    await setTrialStart(first.user.id, LONG_AGO)
+
+    await deleteMe(app, first.accessToken, email)
+
+    expect(await remembered(google, 'google')).toHaveLength(1)
+    expect(await remembered(apple, 'apple')).toHaveLength(1)
+    // 제공자 이름도 해시에 들어간다 — 같은 식별자라도 제공자가 다르면 다른 신원이다.
+    expect(await remembered(apple, 'google')).toEqual([])
+    const second = await signIn(app, apple, newEmail(), 'apple')
+    expect(await planOf(app, second.accessToken)).toBe('read_only')
+  })
+
+  it('지운 적 있는 신원이 이미 있는 계정에 붙을 때는 그 계정의 체험을 바꾸지 않는다', async () => {
+    const app = newApp()
+    const subject = newSubject()
+    const email = newEmail()
+    const first = await signIn(app, subject, email)
+    await setTrialStart(first.user.id, LONG_AGO)
+    await deleteMe(app, first.accessToken, email)
+    // 다른 신원으로 이미 쓰고 있는 계정.
+    const otherEmail = newEmail()
+    const existing = await signIn(app, newSubject(), otherEmail, 'apple')
+    const startedAt = await trialStartOf(existing.user.id)
+
+    const linked = await signIn(app, subject, otherEmail)
+
+    expect(linked.user.id).toBe(existing.user.id)
+    expect(await trialStartOf(existing.user.id)).toEqual(startedAt)
+  })
+
+  it('확인 이메일이 달라 지우지 않았으면 기록도 남기지 않는다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const { subject } = await fill(user.id)
+
+    expect((await deleteMe(app, user.token, 'someone-else@example.com')).statusCode).toBe(400)
+
+    expect(await remembered(subject)).toEqual([])
+  })
+
+  it('서버 비밀 값이 바뀌면 예전 기록과 맞지 않는다 — 처음 보는 신원으로 본다', async () => {
+    const subject = newSubject()
+    const email = newEmail()
+    const before = newApp()
+    const first = await signIn(before, subject, email)
+    await setTrialStart(first.user.id, LONG_AGO)
+    await deleteMe(before, first.accessToken, email)
+
+    const after = newApp({ jwtSecret: OTHER_SECRET })
+    const second = await signIn(after, subject, email)
+
+    expect(await planOf(after, second.accessToken)).toBe('trial')
+  })
+})
+
+describe('계정 삭제 — 남는 기록에서 지운 계정을 되찾을 수 없다 (BILL-8)', () => {
+  it('테이블에는 해시, 체험 시작 시각, 만든 시각만 있다', async () => {
+    const columns = await db.drizzle.execute<{ column_name: string }>(
+      sql`select column_name from information_schema.columns
+          where table_schema = current_schema() and table_name = 'deleted_identities'`,
+    )
+    expect(columns.rows.map((row) => row.column_name).sort()).toEqual([
+      'created_at',
+      'identity_hash',
+      'trial_started_at',
+    ])
+    // 어느 계정도 가리키지 않는다 — 계정에 딸린 테이블이 아니다.
+    expect(tables.map((table) => table.name)).not.toContain('deleted_identities')
+  })
+
+  it('남은 행에 사용자 ID·이메일·제공자 이름·제공자 식별자가 없다', async () => {
+    const app = newApp()
+    const subject = newSubject()
+    const email = newEmail()
+    const session = await signIn(app, subject, email)
+    await setTrialStart(session.user.id, LONG_AGO)
+
+    await deleteMe(app, session.accessToken, email)
+
+    const rows = await remembered(subject)
+    expect(rows).toHaveLength(1)
+    expect(Object.keys(rows[0]!).sort()).toEqual(['createdAt', 'identityHash', 'trialStartedAt'])
+    expect(rows[0]!.identityHash).toMatch(/^[0-9a-f]{64}$/)
+    expect(rows[0]!.trialStartedAt).toEqual(LONG_AGO)
+    const stored = JSON.stringify(rows[0])
+    for (const secret of [subject, email, session.user.id, 'google']) {
+      expect(stored).not.toContain(secret)
+    }
+  })
+
+  it('해시는 신원만으로는 만들 수 없다 — 키 없는 SHA-256도, 비밀 값을 그대로 쓴 HMAC도 아니다', () => {
+    const subject = randomUUID()
+    const hash = identityHash(JWT_SECRET, 'google', subject)
+    const sha256 = (input: string) => createHash('sha256').update(input).digest('hex')
+
+    for (const plain of [
+      `google\n${subject}`,
+      `google${subject}`,
+      `google:${subject}`,
+      `google|${subject}`,
+      subject,
+    ]) {
+      expect(hash).not.toBe(sha256(plain))
+      // 액세스 토큰 서명 키를 그대로 쓰지 않는다 — 용도를 나눠 끌어낸 키다.
+      expect(hash).not.toBe(createHmac('sha256', JWT_SECRET).update(plain).digest('hex'))
+    }
+  })
+
+  it('같은 신원은 늘 같은 해시이고, 비밀 값·제공자·식별자 어느 하나가 다르면 다른 해시다', () => {
+    const subject = randomUUID()
+    const hash = identityHash(JWT_SECRET, 'google', subject)
+
+    expect(identityHash(JWT_SECRET, 'google', subject)).toBe(hash)
+    expect(identityHash(OTHER_SECRET, 'google', subject)).not.toBe(hash)
+    expect(identityHash(JWT_SECRET, 'apple', subject)).not.toBe(hash)
+    expect(identityHash(JWT_SECRET, 'google', randomUUID())).not.toBe(hash)
   })
 })

@@ -14,6 +14,7 @@ import type { Locale } from '@/lib/locale'
  * - 재노출 메일: resurfacing.md §5 "이메일", architecture.md §6
  * - 재노출 푸시: resurfacing.md RES-7, architecture.md §6 "푸시 기기 등록"·"재노출 푸시"
  * - 휴지통: library.md LIB-9 / 계정 삭제와 남는 것: account.md §4, architecture.md §8
+ * - 계정을 지워도 남는 신원 해시와 체험 시작일: billing.md BILL-8, architecture.md §8 "다시 가입"
  * - 행동 기록 1년: architecture.md §6 / 문의 1년: mypage.md §5 (D-21) / 대기 명단 1년: waitlist.md WAIT-12
  * - 요금제: billing.md §2·§5
  *
@@ -113,7 +114,8 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
         {
           heading: '계정 삭제',
           paragraphs: [
-            '계정을 삭제하면 계정, 저장한 콘텐츠(휴지통 포함), 본문, 요약, 메모, 문의, 행동 기록을 바로 지워요. 유예 기간이 없고 되돌릴 수 없어요.',
+            '계정을 삭제하면 계정, 저장한 콘텐츠(휴지통 포함), 본문, 요약, 메모, 문의, 행동 기록을 바로 지워요. 유예 기간이 없고 되돌릴 수 없어요. 남는 것은 아래에 적은 것뿐이에요.',
+            '로그인에 쓴 Google 또는 Apple 계정을 가리키는 식별자를 되돌릴 수 없게 바꾼 값(해시)과, 삭제한 계정의 체험이 시작된 날짜는 남겨요. 같은 Google 또는 Apple 계정으로 다시 가입했을 때 체험을 다시 드리지 않으려는 용도로만 쓰고, 기한 없이 보관해요. 이 값으로는 이메일이나 계정, 삭제한 데이터를 되찾을 수 없어요.',
             'AI 처리에 든 비용의 기록(모델, 토큰 수, 비용)은 계정·콘텐츠와의 연결을 끊은 채로 남아요. 본문과 요약은 들어 있지 않아요.',
             '누구나 볼 수 있는 공개 페이지를 서버가 직접 읽어 만든 요약과 검색용 벡터는, 같은 페이지를 저장한 다른 사람에게도 쓰려고 따로 보관해요. 여기에는 계정도 주소도 본문도 남지 않고, 계정을 삭제해도 지워지지 않아요. 확장 프로그램이나 앱이 보낸 본문으로 만든 것은 함께 쓰지 않아요.',
             '대기 명단 등록은 계정과 따로라서 계정을 삭제해도 함께 지워지지 않아요.',
@@ -218,7 +220,8 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
         {
           heading: 'Deleting your account',
           paragraphs: [
-            'When you delete your account, we remove your account, everything you saved (including the trash), page text, summaries, notes, inquiries and activity records right away. There is no grace period and it can’t be undone.',
+            'When you delete your account, we remove your account, everything you saved (including the trash), page text, summaries, notes, inquiries and activity records right away. There is no grace period and it can’t be undone. Only what’s listed below is kept.',
+            'We keep an irreversible hash of the identifier for the Google or Apple account you signed in with, and the date your deleted account’s trial started. We use them only so that signing up again with the same Google or Apple account doesn’t start another trial, and we keep them with no time limit. They can’t be turned back into your email, your account or anything you deleted.',
             'Records of what AI processing cost (model, token counts, cost) remain, with their link to your account and content removed. They contain no page text or summaries.',
             'Summaries and search vectors that our server makes by reading a public page itself are also kept separately, so they can be reused for other people who save the same page. That copy holds no account, address or page text, and isn’t removed when you delete your account. Anything made from text sent by the extension or the app is never shared.',
             'A waitlist sign-up is separate from your account and isn’t removed when you delete your account.',
