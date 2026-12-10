@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Capture } from '../capture/capture-tab.js'
 import {
   accessExpired,
+  errorBody,
   fakeApi,
   refreshRejected,
   refreshed,
@@ -28,6 +29,7 @@ function setup(
   const fake = fakeApi(handler)
   const openLogin = vi.fn()
   const openApp = vi.fn()
+  const openPlan = vi.fn()
   const capture = vi.fn(options.capture ?? (() => Promise.resolve(ARTICLE)))
   const popup = (
     <Popup
@@ -35,12 +37,13 @@ function setup(
       tokens={fake.tokens}
       openLogin={openLogin}
       openApp={openApp}
+      openPlan={openPlan}
       capture={capture}
       locale={options.locale ?? 'ko'}
     />
   )
   render(options.strict ? <StrictMode>{popup}</StrictMode> : popup)
-  return { ...fake, openLogin, openApp, capture }
+  return { ...fake, openLogin, openApp, openPlan, capture }
 }
 
 const refreshes = (requests: FakeRequest[]) =>
@@ -243,6 +246,69 @@ describe('확장 팝업의 저장', () => {
     expect(await screen.findByText('저장했어요')).toBeTruthy()
     expect(capture).toHaveBeenCalledTimes(1)
     expect(saves(requests)).toHaveLength(1)
+  })
+})
+
+/** 읽기 전용 계정의 저장에 서버가 하는 답 (billing BILL-7). */
+const readOnlyRefused: FakeResponse = { status: 403, body: errorBody('PAID_PLAN_REQUIRED') }
+
+describe('확장 팝업의 읽기 전용 안내 (Issue #222)', () => {
+  it('읽기 전용이라 저장이 거부되면 "저장하지 못했어요" 대신 이유를 보이고, 버튼이 웹의 요금제 화면을 연다', async () => {
+    const { requests, openPlan, openLogin } = setup(signedIn(readOnlyRefused))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '지금은 저장할 수 없어요체험이나 구독이 끝났어요. 구독하면 다시 저장할 수 있어요.',
+    )
+    expect(screen.queryByText('저장하지 못했어요')).toBeNull()
+    expect(screen.queryByText(/PAID_PLAN_REQUIRED/)).toBeNull()
+    expect(screen.queryByText('저장했어요')).toBeNull()
+    // 다시 시도해도 같은 답이다 — 다시 시도도, 저장하려던 페이지의 줄도 없다.
+    expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
+    expect(screen.queryByText('기사 제목')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Rebomi 열기' })).toBeTruthy()
+    // 요금제를 미리 묻지 않는다. 저장을 한 번 보내고 그 답을 따른다.
+    expect(saves(requests)).toHaveLength(1)
+    expect(requests.map((request) => request.path)).toEqual(['/auth/refresh', '/contents'])
+
+    // 알리기만 한다. 누르기 전에는 탭을 열지 않는다.
+    expect(openPlan).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: '구독하기' }))
+
+    expect(openPlan).toHaveBeenCalledTimes(1)
+    expect(openLogin).not.toHaveBeenCalled()
+    expect(saves(requests)).toHaveLength(1)
+  })
+
+  it('읽기 전용 안내도 브라우저가 한국어가 아니면 영어다', async () => {
+    setup(signedIn(readOnlyRefused), { locale: 'en' })
+
+    expect(await screen.findByText('You can’t save right now')).toBeTruthy()
+    expect(
+      screen.getByText('Your trial or subscription has ended. Subscribe to save again.'),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Subscribe' })).toBeTruthy()
+    expect(screen.queryByText('Couldn’t save this page')).toBeNull()
+  })
+
+  it('다른 이유로 거부된(403) 저장은 전처럼 실패와 다시 시도를 보인다', async () => {
+    const { openPlan } = setup(signedIn({ status: 403, body: errorBody('FORBIDDEN') }))
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/저장하지 못했어요.*FORBIDDEN/)
+    expect(screen.getByText('기사 제목')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy()
+    expect(screen.queryByText('지금은 저장할 수 없어요')).toBeNull()
+    expect(screen.queryByRole('button', { name: '구독하기' })).toBeNull()
+    expect(openPlan).not.toHaveBeenCalled()
+  })
+
+  it('저장이 되는 계정(체험·유료)에는 읽기 전용 안내가 없다', async () => {
+    const { openPlan } = setup(signedIn(saved('created')))
+
+    expect(await screen.findByText('저장했어요')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '실행 취소' })).toBeTruthy()
+    expect(screen.queryByText('지금은 저장할 수 없어요')).toBeNull()
+    expect(screen.queryByRole('button', { name: '구독하기' })).toBeNull()
+    expect(openPlan).not.toHaveBeenCalled()
   })
 })
 

@@ -7,3 +7,8 @@ export function loginUrl(webBaseUrl: string): string {
 export function appUrl(webBaseUrl: string): string {
   return `${webBaseUrl.replace(/\/+$/, '')}/app`
 }
+
+/** 웹 요금제 화면의 주소. 읽기 전용 안내의 "구독하기"가 연다 (billing BILL-7). */
+export function planUrl(webBaseUrl: string): string {
+  return `${appUrl(webBaseUrl)}/plan`
+}
