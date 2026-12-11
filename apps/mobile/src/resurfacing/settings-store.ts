@@ -5,7 +5,13 @@ import type {
   ResurfacingSettings,
   UpdateResurfacingSettingsRequest,
 } from '@rebomi/api-contract'
-import { failReasonOf, type FailReason } from '../library/labels'
+import {
+  changeFailReasonOf,
+  changeFailureText,
+  failReasonOf,
+  type ChangeFailReason,
+  type FailReason,
+} from '../library/labels'
 import type { Strings } from '../strings'
 
 export type SettingsClient = Pick<
@@ -28,8 +34,11 @@ export type SettingsState = {
   values: SettingsValues | null
   /** 가져온 폴더 전부 (`GET /contents/folders`). 없으면 폴더 묶음을 보이지 않는다. */
   folders: ImportedFolder[]
-  /** 방금 바꾼 것을 저장하지 못했다. 값은 되돌려 놓았다. 다시 바꾸면 지운다. */
-  failure: FailReason | null
+  /**
+   * 방금 바꾼 것을 저장하지 못했다. 값은 되돌려 놓았다. 다시 바꾸면 지운다. `readOnly` 는 읽기
+   * 전용 계정이라 서버가 거부한 것이다 (403 `PAID_PLAN_REQUIRED`, billing.md BILL-7).
+   */
+  failure: ChangeFailReason | null
   /** 메일이 갈 계정 이메일. 받지 못했으면 null이고, 그래도 설정은 바꿀 수 있다. */
   email: string | null
 }
@@ -129,7 +138,7 @@ export function createSettingsStore({ client }: { client: SettingsClient }): Set
             rolledBack.includedFolders = confirmed.includedFolders
           }
           if (patch.emailEnabled !== undefined) rolledBack.emailEnabled = confirmed.emailEnabled
-          set({ ...state, values: rolledBack, failure: failReasonOf(error) })
+          set({ ...state, values: rolledBack, failure: changeFailReasonOf(error) })
         }
       }
     } finally {
@@ -185,10 +194,13 @@ export function folderCountText(count: number, strings: Strings): string {
   return strings.settings.folderCount(String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ','))
 }
 
-/** 저장하지 못했을 때 알릴 말. 실패가 없으면 null이다. */
-export function saveFailureText(failure: FailReason | null, strings: Strings): string | null {
+/**
+ * 저장하지 못했을 때 알릴 말. 실패가 없으면 null이다. 읽기 전용 계정이라 거부된 것은 "다시 시도해
+ * 주세요" 대신 이유를 알린다.
+ */
+export function saveFailureText(failure: ChangeFailReason | null, strings: Strings): string | null {
   if (failure === null) return null
-  return failure === 'unreachable' ? strings.unreachable : strings.settings.saveFailed
+  return changeFailureText(failure, strings.settings.saveFailed, strings)
 }
 
 /**

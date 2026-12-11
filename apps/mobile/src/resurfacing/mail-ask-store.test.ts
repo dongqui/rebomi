@@ -167,6 +167,19 @@ describe('홈의 메일 수신 권유 (RES-8)', () => {
     expect(saved().emailEnabled).toBe(true)
   })
 
+  it('읽기 전용 계정이라 거부되면(403 PAID_PLAN_REQUIRED) 그 이유를 남긴다', async () => {
+    const { launch, storage } = await setup({
+      put: () => ({ status: 403, body: errorBody('PAID_PLAN_REQUIRED') }),
+    })
+    const store = launch()
+    await store.check(true)
+
+    await store.accept()
+
+    expect(store.getState()).toEqual({ phase: 'asking', busy: false, failure: 'readOnly' })
+    expect(storage.answered).toBe(false)
+  })
+
   it('보내는 동안 두 번 눌러도 한 번만 보낸다', async () => {
     const { launch, calls } = await setup()
     const store = launch()

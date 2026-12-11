@@ -32,11 +32,11 @@ describe('디자인의 문구', () => {
   })
 
   it('검색: 입력 전 안내는 요금제에 따라 다르고, 체험·유료에는 예시 검색어가 있다', () => {
-    expect([ko.search.idleDesc, en.search.idleDesc]).toEqual([
+    expect([ko.search.idleDescReadOnly, en.search.idleDescReadOnly]).toEqual([
       '제목이나 주소, 본문에 있던 단어로 찾아요.',
       'Search by words from the title, URL, or text.',
     ])
-    expect([ko.search.idleDescSemantic, en.search.idleDescSemantic]).toEqual([
+    expect([ko.search.idleDesc, en.search.idleDesc]).toEqual([
       '제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요.',
       'You don’t need the title. Describe what you remember in a sentence.',
     ])
@@ -69,6 +69,51 @@ describe('디자인의 문구', () => {
       'Terms',
       'Privacy Policy',
     ])
+  })
+
+  it('읽기 전용 안내: 홈의 카드와 거부된 저장·변경의 이유 (디자인 RebomiMobile·rebomi-kit)', () => {
+    expect(ko.readOnly).toEqual({
+      title: '체험이나 구독이 끝났어요',
+      desc: '저장해 둔 것은 그대로 보고 찾을 수 있어요. 새로 저장하기와 다시 보여주기는 멈춰 있어요.',
+      subscribe: '구독하기',
+      save: '체험이나 구독이 끝나서 새로 저장할 수 없어요.',
+      change: '체험이나 구독이 끝나서 바꿀 수 없어요.',
+    })
+    expect(en.readOnly).toEqual({
+      title: 'Your trial or subscription has ended',
+      desc: 'You can still view and search what you saved. Saving new things and bringing them back are paused.',
+      subscribe: 'Subscribe',
+      save: 'Your trial or subscription has ended, so you can’t save anything new.',
+      change: 'Your trial or subscription has ended, so you can’t change this.',
+    })
+  })
+
+  it('"무료" 요금제를 말하는 문구가 없다 (billing.md BILL-1)', () => {
+    /** 문구표의 모든 말. 함수는 예시 값을 넣어 부른다. */
+    const texts = (value: unknown): string[] => {
+      if (typeof value === 'string') return [value]
+      if (typeof value === 'function') {
+        const call = value as (...args: unknown[]) => unknown
+        // 수·글자·날짜·목록을 받는 문구가 섞여 있다 — 맞지 않는 인자로 던지면 다음 것을 넣는다.
+        for (const args of [[3, 'day'], ['3'], [new Date(2026, 11, 11)], [['a']], [null]]) {
+          try {
+            const made = call(...args)
+            if (typeof made === 'string' && !made.includes('undefined')) return [made]
+          } catch {
+            // 다음 인자로 넘어간다.
+          }
+        }
+        throw new Error(`부를 수 없는 문구: ${String(value)}`)
+      }
+      if (value !== null && typeof value === 'object') return Object.values(value).flatMap(texts)
+      return []
+    }
+
+    for (const strings of [ko, en]) {
+      const all = texts(strings)
+      expect(all.length).toBeGreaterThan(300)
+      expect(all.filter((text) => /무료|\bfree\b/i.test(text))).toEqual([])
+    }
   })
 
   it('다시 시도 버튼은 화면마다 같은 말이다', () => {

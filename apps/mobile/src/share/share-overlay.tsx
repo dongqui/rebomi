@@ -6,7 +6,7 @@ import { useTheme } from '../theme'
 import { Button } from '../ui/button'
 import { useStrings } from '../use-strings'
 import { leaveToCaller, onShare, takePendingShare } from './native'
-import type { ShareStore } from './share-store'
+import { shareFailureView, type ShareStore } from './share-store'
 
 /** 저장 결과를 보여 준 뒤 원래 앱으로 돌아가기까지. */
 const LEAVE_MS = 1600
@@ -17,12 +17,21 @@ const LEAVE_MS = 1600
  * 공유가 들어오면 앱의 다른 화면 위를 덮고, 저장 결과를 보인 뒤 앱을 뒤로 보내 공유를
  * 시작한 앱으로 돌아간다. 로그인은 메인 앱의 세션을 그대로 쓴다 — 로그아웃 상태면 저장하지
  * 않고 로그인이 필요하다고 알린다.
+ *
+ * 읽기 전용 계정(체험이나 구독이 끝남)의 저장은 서버가 거부한다 (403 `PAID_PLAN_REQUIRED`,
+ * billing.md BILL-7). 그때는 "저장하지 못했어요" 대신 이유와 "구독하기"를 보인다 — 디자인
+ * (rebomi-kit의 저장 거부)은 이유와 "구독하기"가 달린 알림이고, 공유 메뉴 전용 화면은 디자인에
+ * 없어 같은 말을 이 화면에 둔다. "구독하기"는 앱에 남아 요금제 화면을 연다. 요금제를 보고 미리
+ * 막지 않는다.
  */
 export function ShareOverlay({
   store,
   askAfterSave,
+  onSubscribe,
 }: {
   store: ShareStore
+  /** 읽기 전용이라 저장이 거부된 뒤의 "구독하기". 요금제 화면을 연다. */
+  onSubscribe(): void
   /**
    * 저장 결과를 보여 준 뒤에 부른다. true면 앱이 사용자에게 물을 것이 있다(푸시 권한 설명) —
    * 그때는 원래 앱으로 돌아가지 않고 앱에 남는다. 던지지 않는다.
@@ -86,6 +95,8 @@ export function ShareOverlay({
   const needsLogin = state.kind === 'ready' && session.status === 'signed-out'
   const offline = state.kind === 'ready' && session.status === 'unreachable'
 
+  const failure = state.kind === 'failed' ? shareFailureView(state.reason, strings) : null
+
   let title: string
   let detail: string | null = null
   if (waiting) title = t.saving
@@ -95,17 +106,11 @@ export function ShareOverlay({
     title = t[state.status]
     detail = state.content.title ?? state.content.url
   } else if (state.kind === 'noLink') [title, detail] = [t.noLinkTitle, t.noLinkDesc]
-  else if (state.kind === 'failed') {
-    title =
-      state.reason === 'unreachable'
-        ? strings.unreachable
-        : state.reason === 'invalid'
-          ? t.invalid
-          : t.failed
-  } else title = t.saving
+  else if (failure !== null) title = failure.title
+  else title = t.saving
 
   const failed = offline || state.kind === 'failed' || state.kind === 'noLink' || needsLogin
-  const canRetry = offline || (state.kind === 'failed' && state.reason !== 'invalid')
+  const canRetry = offline || failure?.canRetry === true
 
   return (
     <View
@@ -147,6 +152,17 @@ export function ShareOverlay({
                 label={strings.home.retry}
                 variant="brand"
                 onPress={() => (offline ? session.retry() : void store.save())}
+              />
+            )}
+            {failure?.canSubscribe && (
+              // 앱에 남아 요금제 화면으로 간다. 공유는 버린다 — 구독한 뒤 다시 공유한다.
+              <Button
+                label={strings.readOnly.subscribe}
+                variant="brand"
+                onPress={() => {
+                  store.clear()
+                  onSubscribe()
+                }}
               />
             )}
             {needsLogin && (

@@ -245,7 +245,7 @@ function PlanCard({
       {summary.line !== '' && (
         <Text style={[styles.planLine, { color: theme.textSub }]}>{summary.line}</Text>
       )}
-      {/* 디자인의 카드에는 없는 줄이다 — 이번 달 사용량을 마이페이지에서 본다 (billing.md §6). */}
+      {/* 디자인의 카드에는 없는 줄이다 — 유료의 이번 달 사용량을 마이페이지에서 본다 (billing.md §6). 체험에는 한도가 없어 보이지 않는다. */}
       {summary.usage !== null && (
         <Text style={[styles.planLine, { color: theme.textSub }]}>{summary.usage}</Text>
       )}

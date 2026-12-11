@@ -1,7 +1,8 @@
 import type { Content, ResurfacingCard } from '@rebomi/api-contract'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { errorBody, fakeApp, loggedIn, type FakeRequest, type FakeResponse } from '../test/fake-api'
-import { createResurfacingStore, type ResurfacingStore } from './resurfacing-store'
+import { stringsFor } from '../strings'
+import { createResurfacingStore, noticeText, type ResurfacingStore } from './resurfacing-store'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -285,6 +286,48 @@ describe('카드 처리', () => {
 
     store.dismissNotice()
     expect(store.getState().notice).toBeNull()
+  })
+
+  it('읽기 전용 계정이라 거부되면(403 PAID_PLAN_REQUIRED) 카드가 돌아오고 이유를 알린다', async () => {
+    const ko = stringsFor('ko')
+    const en = stringsFor('en')
+    const a = card()
+    const b = card()
+    const { store } = await ready((request) =>
+      isFeed(request) ? feed([a, b]) : { status: 403, body: errorBody('PAID_PLAN_REQUIRED') },
+    )
+
+    await store.later(a)
+    expect(ids(store)).toEqual([a.content.id, b.content.id])
+    expect(store.getState().notice).toEqual({ kind: 'refused' })
+    expect(store.getState().tally.later).toBe(0)
+
+    await store.stop(b)
+    expect(ids(store)).toEqual([a.content.id, b.content.id])
+    expect(store.getState().notice).toEqual({ kind: 'refused' })
+
+    // "다시 시도해 주세요" 대신 이유다.
+    expect(noticeText({ kind: 'refused' }, ko)).toBe('체험이나 구독이 끝나서 바꿀 수 없어요.')
+    expect(noticeText({ kind: 'refused' }, en)).toBe(
+      'Your trial or subscription has ended, so you can’t change this.',
+    )
+    expect(noticeText({ kind: 'actionFailed' }, ko)).toBe('처리하지 못했어요. 다시 시도해 주세요.')
+  })
+
+  it('알림마다 보이는 말', () => {
+    const ko = stringsFor('ko')
+    expect(
+      (['later', 'stopped', 'trashed', 'restored', 'deleteFailed', 'undoFailed'] as const).map(
+        (kind) => noticeText({ kind }, ko),
+      ),
+    ).toEqual([
+      ko.resurfacing.msgLater,
+      ko.resurfacing.msgStop,
+      ko.search.trashed,
+      ko.resurfacing.restored,
+      ko.search.deleteFailed,
+      ko.search.undoFailed,
+    ])
   })
 
   it('이미 빠진 카드를 또 처리해도 아무것도 보내지 않는다', async () => {

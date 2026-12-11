@@ -3,10 +3,13 @@ import type { Content } from '@rebomi/api-contract'
 import { describe, expect, it } from 'vitest'
 import { stringsFor } from '../strings'
 import {
+  changeFailReasonOf,
+  changeFailureText,
   factsOf,
   failReasonOf,
   formatSaved,
   formatSavedAgo,
+  isReadOnlyRefusal,
   summaryViewOf,
   withoutScheme,
 } from './labels'
@@ -166,5 +169,33 @@ describe('failReasonOf', () => {
       'failed',
     )
     expect(failReasonOf(new Error('?'))).toBe('failed')
+  })
+})
+
+describe('읽기 전용 계정이라 거부된 요청 (BILL-7)', () => {
+  const refused = new ApiError({ code: 'PAID_PLAN_REQUIRED', message: 'read only', status: 403 })
+  const offline = new ApiError({ code: 'NETWORK', message: 'offline', status: null })
+  const broken = new ApiError({ code: 'INTERNAL', message: 'boom', status: 500 })
+
+  it('403 PAID_PLAN_REQUIRED만 그렇게 본다', () => {
+    expect(isReadOnlyRefusal(refused)).toBe(true)
+    expect(isReadOnlyRefusal(broken)).toBe(false)
+    expect(isReadOnlyRefusal(offline)).toBe(false)
+    expect(isReadOnlyRefusal(new Error('?'))).toBe(false)
+  })
+
+  it('바꾸지 못한 이유를 셋으로 가른다', () => {
+    expect(changeFailReasonOf(refused)).toBe('readOnly')
+    expect(changeFailReasonOf(offline)).toBe('unreachable')
+    expect(changeFailReasonOf(broken)).toBe('failed')
+  })
+
+  it('거부된 것은 그 자리의 일반 실패 문구 대신 이유를 알린다', () => {
+    const fallback = ko.settings.saveFailed
+    expect(changeFailureText('readOnly', fallback, ko)).toBe(
+      '체험이나 구독이 끝나서 바꿀 수 없어요.',
+    )
+    expect(changeFailureText('failed', fallback, ko)).toBe(fallback)
+    expect(changeFailureText('unreachable', fallback, ko)).toBe(ko.unreachable)
   })
 })

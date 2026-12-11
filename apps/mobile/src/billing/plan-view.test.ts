@@ -2,8 +2,9 @@ import type { PlanStatus, Subscription } from '@rebomi/api-contract'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stringsFor } from '../strings'
 import { errorBody, fakeApp, loggedIn, type FakeResponse } from '../test/fake-api'
-import { freePlan, paidPlan, trialPlan } from '../test/fake-purchases'
+import { readOnlyPlan, paidPlan, trialPlan } from '../test/fake-purchases'
 import {
+  afterTrialNote,
   comparisonRows,
   createPlanSummaryStore,
   endingText,
@@ -13,7 +14,6 @@ import {
   planSide,
   planSummary,
   subscriptionView,
-  trialNote,
   usageOf,
 } from './plan-view'
 
@@ -48,8 +48,8 @@ describe('요금제 이름 옆의 말', () => {
     )
   })
 
-  it('무료는 없다', () => {
-    expect(planSide(freePlan, ko)).toBeNull()
+  it('읽기 전용은 없다', () => {
+    expect(planSide(readOnlyPlan, ko)).toBeNull()
   })
 
   it('유료는 다음 갱신일이다', () => {
@@ -69,51 +69,52 @@ describe('요금제 이름 옆의 말', () => {
 })
 
 describe('AI 처리 수와 한도', () => {
-  it('체험은 체험 기간의 수다', () => {
-    expect(usageOf(trialPlan, ko)).toEqual({
-      label: '체험 기간 AI 요약',
-      text: '42 / 300',
-      percent: 14,
-      over: false,
-    })
+  it('체험에는 한도가 없어 사용량을 보이지 않는다 — 처리 수를 세고 있어도', () => {
+    expect(trialPlan.ai).toEqual({ used: 42, limit: null, resetsAt: null })
+    expect(usageOf(trialPlan, ko)).toBeNull()
+    expect(overText(trialPlan, ko)).toBeNull()
+  })
+
+  it('체험에 한도가 붙어 와도(옛 서버) 사용량은 유료에만 보인다', () => {
+    const old: PlanStatus = { ...trialPlan, ai: { used: 300, limit: 300, resetsAt: null } }
+    expect(usageOf(old, ko)).toBeNull()
+    expect(overText(old, ko)).toBeNull()
   })
 
   it('유료는 이번 달의 수이고 세 자리마다 쉼표를 넣는다', () => {
     expect(usageOf(paidPlan, ko)).toEqual({
       label: '이번 달 AI 요약',
-      text: '1,240 / 3,000',
+      text: '412 / 1,000',
       percent: 41,
       over: false,
     })
   })
 
-  it('무료는 한도가 없다', () => {
-    expect(usageOf(freePlan, ko)).toBeNull()
-    expect(overText(freePlan, ko)).toBeNull()
+  it('읽기 전용에는 AI 처리가 없어 사용량도 없다', () => {
+    expect(usageOf(readOnlyPlan, ko)).toBeNull()
+    expect(overText(readOnlyPlan, ko)).toBeNull()
   })
 
   it('한도를 다 쓰면 막대가 꽉 차고 안내가 붙는다', () => {
-    const over: PlanStatus = { ...paidPlan, ai: { ...paidPlan.ai!, used: 3000 } }
+    const over: PlanStatus = { ...paidPlan, ai: { ...paidPlan.ai!, used: 1000 } }
     expect(usageOf(over, ko)).toMatchObject({ percent: 100, over: true })
     expect(overText(over, ko)).toBe(ko.plan.over)
     expect(overText(paidPlan, ko)).toBeNull()
   })
 
-  it('체험의 한도를 다 썼을 때는 다음 달을 약속하지 않는다', () => {
-    const over: PlanStatus = { ...trialPlan, ai: { used: 300, limit: 300, resetsAt: null } }
-    expect(overText(over, ko)).toBe(ko.plan.overTrial)
-  })
-
   it('한도보다 많이 쓴 것으로 와도 막대는 넘치지 않는다', () => {
-    const over: PlanStatus = { ...paidPlan, ai: { ...paidPlan.ai!, used: 3100 } }
+    const over: PlanStatus = { ...paidPlan, ai: { ...paidPlan.ai!, used: 1100 } }
     expect(usageOf(over, ko)?.percent).toBe(100)
   })
 })
 
 describe('해지 예약', () => {
-  it('끝나는 날까지 유료라고 알린다', () => {
+  it('끝나는 날까지 모든 기능을 쓰고 그 뒤로 읽기 전용이 된다고 알린다', () => {
     expect(endingText(paid({ willRenew: false }), ko)).toBe(
-      '해지했어요. 1월 4일까지는 유료 기능을 쓰고, 그 뒤로 무료가 돼요. 저장한 것은 지워지지 않아요.',
+      '해지했어요. 1월 4일까지는 모든 기능을 쓰고, 그 뒤로 읽기 전용이 돼요. 저장한 것은 그대로 보고 찾을 수 있지만, 새로 저장할 수는 없어요.',
+    )
+    expect(endingText(paid({ willRenew: false }), en)).toBe(
+      'You cancelled. You keep every feature until Jan 4, then your account becomes read-only. You can still view and search what you saved, but you can’t save anything new.',
     )
   })
 
@@ -121,9 +122,9 @@ describe('해지 예약', () => {
     expect(endingText(paid(), ko)).toBeNull()
     expect(endingText(paid(null), ko)).toBeNull()
     expect(endingText(trialPlan, ko)).toBeNull()
-    expect(endingText({ ...freePlan, subscription: subscription({ willRenew: false }) }, ko)).toBe(
-      null,
-    )
+    expect(
+      endingText({ ...readOnlyPlan, subscription: subscription({ willRenew: false }) }, ko),
+    ).toBe(null)
   })
 })
 
@@ -204,10 +205,10 @@ describe('유료일 때의 구독 정보', () => {
   it('구독 없는 유료와 유료가 아닌 요금제에는 없다', () => {
     expect(subscriptionView(paid(null), 'ios', ko)).toBeNull()
     expect(subscriptionView(trialPlan, 'ios', ko)).toBeNull()
-    // 끝난 구독의 기록이 남아 있어도 무료에게는 보이지 않는다.
+    // 끝난 구독의 기록이 남아 있어도 읽기 전용 계정에게는 보이지 않는다.
     expect(
       subscriptionView(
-        { ...freePlan, subscription: subscription({ status: 'expired' }) },
+        { ...readOnlyPlan, subscription: subscription({ status: 'expired' }) },
         'ios',
         ko,
       ),
@@ -234,56 +235,115 @@ describe('한 일의 결과로 보이는 말', () => {
 })
 
 describe('요금제 비교', () => {
-  it('유료의 한도는 서버가 알려 준 때만 숫자로 보인다', () => {
-    const ai = (status: PlanStatus | null) =>
-      comparisonRows(status, ko).find((row) => row.key === 'ai')
-
-    expect(ai(paidPlan)).toEqual({
-      key: 'ai',
-      label: 'AI 요약 · 의미 검색',
-      free: '없음',
-      paid: '월 3,000개',
-    })
-    expect(ai(freePlan)?.paid).toBe('월 한도까지')
-    expect(ai(trialPlan)?.paid).toBe('월 한도까지')
-    expect(ai(null)?.paid).toBe('월 한도까지')
+  it('열은 체험과 유료 둘이다 — 무료 열은 없다', () => {
+    for (const row of comparisonRows(null, ko)) {
+      expect(Object.keys(row).sort()).toEqual(['key', 'label', 'paid', 'trial'])
+    }
+    expect([ko.plan.trial, ko.plan.paid]).toEqual(['체험', '유료'])
+    expect([en.plan.trial, en.plan.paid]).toEqual(['Trial', 'Paid'])
   })
 
-  it('저장·키워드 검색·재노출은 무료에도 있고, 가져오기는 유료에만 있다', () => {
-    expect(comparisonRows(null, ko).map(({ key, free, paid }) => [key, free, paid])).toEqual([
-      ['saving', '제한 없음', '제한 없음'],
-      ['keyword', '가능', '가능'],
-      ['resurfacing', '가능', '가능'],
-      ['ai', '없음', '월 한도까지'],
-      ['import', '없음', '제한 없음'],
+  it('다른 것은 AI 한도뿐이다: 체험은 한도가 없고 유료는 월 한도가 있다 (디자인 RebomiPlan)', () => {
+    const rows = (status: PlanStatus | null, strings = ko) =>
+      comparisonRows(status, strings).map(({ label, trial, paid }) => [label, trial, paid])
+
+    expect(rows(trialPlan)).toEqual([
+      ['저장', '제한 없음', '제한 없음'],
+      ['키워드 검색', '가능', '가능'],
+      ['다시 보여주기', '가능', '가능'],
+      ['AI 요약 · 의미 검색', '한도 없음', '월 1,000개'],
+      ['북마크 가져오기', '제한 없음', '제한 없음'],
     ])
+    expect(rows(trialPlan, en)).toEqual([
+      ['Saving', 'Unlimited', 'Unlimited'],
+      ['Keyword search', 'Yes', 'Yes'],
+      ['Bringing things back', 'Yes', 'Yes'],
+      ['AI summaries · search by meaning', 'No limit', '1,000 a month'],
+      ['Bookmark import', 'Unlimited', 'Unlimited'],
+    ])
+    // 요금제를 아직 받지 못했거나 읽기 전용이어도 같은 표다.
+    expect(rows(null)).toEqual(rows(trialPlan))
+    expect(rows(readOnlyPlan)).toEqual(rows(trialPlan))
   })
 
-  it('체험의 한도는 체험 중일 때만 숫자로 보인다', () => {
-    expect(trialNote(trialPlan, ko)).toContain('300개까지')
-    expect(trialNote(freePlan, ko)).not.toMatch(/\d+개/)
-    expect(trialNote(paidPlan, ko)).not.toMatch(/\d+개/)
+  it('유료의 월 한도는 유료면 서버가 준 수다', () => {
+    const raised: PlanStatus = { ...paidPlan, ai: { ...paidPlan.ai!, limit: 2500 } }
+    const ai = comparisonRows(raised, ko).find((row) => row.key === 'ai')
+
+    expect(ai?.paid).toBe('월 2,500개')
+    expect(afterTrialNote(raised, ko)).toContain('월 2,500개에 세지 않아요.')
+  })
+
+  it('표 아래에 체험이 끝난 뒤와 가져온 북마크의 셈을 적는다', () => {
+    expect(afterTrialNote(trialPlan, ko)).toBe(
+      '14일 체험이 끝나고 구독하지 않으면 읽기 전용이 돼요. 저장한 것은 그대로 보고 찾을 수 있지만, 새 저장과 다시 보여주기는 멈춰요. 가져온 북마크는 월 1,000개에 세지 않아요.',
+    )
+    expect(afterTrialNote(null, en)).toBe(
+      'When the 14-day trial ends without a subscription, your account becomes read-only: you can still view and search what you saved, but saving and bringing things back are paused. Imported bookmarks don’t count toward the 1,000 a month.',
+    )
+  })
+})
+
+describe('요금제 화면의 문구 (디자인 RebomiPlan)', () => {
+  it('화면의 설명과 요금제마다의 한 줄', () => {
+    expect([ko.plan.sub, en.plan.sub]).toEqual([
+      '가입하면 14일 동안 모든 기능을 써 볼 수 있어요. 그 뒤에는 구독하면 계속 쓸 수 있어요.',
+      'You get every feature for 14 days after signing up. After that, a subscription keeps everything going.',
+    ])
+    expect(ko.plan.lines).toEqual({
+      read_only:
+        '체험이나 구독이 끝났어요. 저장한 것은 그대로 보고 찾을 수 있지만, 새로 저장할 수는 없어요.',
+      trial:
+        '가입하고 14일 동안 모든 기능을 한도 없이 쓸 수 있어요. 끝나고 구독하지 않으면 읽기 전용이 돼요.',
+      paid: 'AI 요약과 의미 검색, 북마크 가져오기를 쓰고 있어요.',
+    })
+    expect(en.plan.lines).toEqual({
+      read_only:
+        'Your trial or subscription has ended. You can still view and search what you saved, but you can’t save anything new.',
+      trial:
+        'You have every feature, with no limits, for 14 days after signing up. After that, without a subscription, your account becomes read-only.',
+      paid: 'AI summaries, search by meaning and bookmark import are on.',
+    })
+  })
+
+  it('구독하기', () => {
+    expect([ko.plan.buyTitle, ko.plan.subscribe]).toEqual(['구독하기', '구독하기'])
+    expect([en.plan.buyTitle, en.plan.subscribe]).toEqual(['Subscribe', 'Subscribe'])
   })
 })
 
 describe('마이페이지의 구독 카드', () => {
-  it('무료는 플랜 보기를 강조한다', () => {
-    expect(planSummary('read_only', freePlan, ko)).toEqual({
-      name: '무료',
-      line: '무료 플랜을 쓰고 있어요.',
+  it('읽기 전용은 이유를 보이고 구독하기를 강조한다', () => {
+    expect(planSummary('read_only', readOnlyPlan, ko)).toEqual({
+      name: '읽기 전용',
+      line: '체험이나 구독이 끝났어요. 저장한 것은 그대로 보고 찾을 수 있어요.',
+      usage: null,
+      button: '구독하기',
+      emphasized: true,
+    })
+    expect(planSummary('read_only', readOnlyPlan, en)).toEqual({
+      name: 'Read-only',
+      line: 'Your trial or subscription has ended. You can still view and search what you saved.',
+      usage: null,
+      button: 'Subscribe',
+      emphasized: true,
+    })
+    // 요금제 상태를 받지 못해도 계정 정보만으로 같은 카드다.
+    expect(planSummary('read_only', null, ko)).toEqual(planSummary('read_only', readOnlyPlan, ko))
+  })
+
+  it('체험은 남은 날만 보인다 — 사용량은 없다', () => {
+    expect(planSummary('trial', trialPlan, ko)).toEqual({
+      name: '체험',
+      line: '체험이 9일 남았어요.',
       usage: null,
       button: '플랜 보기',
       emphasized: true,
     })
-  })
-
-  it('체험은 남은 날을 보인다', () => {
-    expect(planSummary('trial', trialPlan, ko)).toEqual({
-      name: '체험',
-      line: '체험이 9일 남았어요.',
-      usage: '체험 기간 AI 요약 42 / 300',
-      button: '플랜 보기',
-      emphasized: true,
+    expect(planSummary('trial', trialPlan, en)).toMatchObject({
+      name: 'Trial',
+      line: '9 days left in your trial.',
+      button: 'See plans',
     })
   })
 
@@ -291,7 +351,7 @@ describe('마이페이지의 구독 카드', () => {
     expect(planSummary('paid', paid(), ko)).toEqual({
       name: '유료',
       line: '2027년 1월 4일에 갱신돼요.',
-      usage: '이번 달 AI 요약 1,240 / 3,000',
+      usage: '이번 달 AI 요약 412 / 1,000',
       button: '구독 관리',
       emphasized: false,
     })
@@ -302,7 +362,7 @@ describe('마이페이지의 구독 카드', () => {
     expect(planSummary('paid', paid({ billingIssue: true }), ko)).toEqual({
       name: '유료',
       line: '결제에 문제가 있어요. 결제 수단을 확인해 주세요.',
-      usage: '이번 달 AI 요약 1,240 / 3,000',
+      usage: '이번 달 AI 요약 412 / 1,000',
       button: '구독 관리',
       emphasized: false,
     })
@@ -316,12 +376,12 @@ describe('마이페이지의 구독 카드', () => {
     )
   })
 
-  it('해지를 예약한 유료는 끝나는 날과 구독 계속하기다', () => {
+  it('해지를 예약한 유료는 끝나는 날과 구독 관리다 (디자인 RebomiAccount)', () => {
     expect(planSummary('paid', paid({ willRenew: false }), ko)).toEqual({
       name: '유료',
       line: '2027년 1월 4일에 끝나요. 더 결제되지 않아요.',
-      usage: '이번 달 AI 요약 1,240 / 3,000',
-      button: '구독 계속하기',
+      usage: '이번 달 AI 요약 412 / 1,000',
+      button: '구독 관리',
       emphasized: false,
     })
     expect(planSummary('paid', paid({ willRenew: false }), en).line).toBe(
@@ -349,7 +409,7 @@ describe('마이페이지의 구독 카드', () => {
   })
 
   it('요금제 상태를 받으면 계정 정보보다 그것을 따른다', () => {
-    // 마이페이지를 연 뒤에 결제했다 — 계정 정보는 아직 무료다.
+    // 마이페이지를 연 뒤에 결제했다 — 계정 정보는 아직 읽기 전용이다.
     expect(planSummary('read_only', paid(), ko)).toMatchObject({
       name: '유료',
       button: '구독 관리',
@@ -369,7 +429,7 @@ describe('마이페이지가 쓰는 요금제 상태', () => {
 
   it('다시 받으면 바뀐 요금제가 들어오고 듣는 쪽에 알린다', async () => {
     const { app, store } = setup([
-      { status: 200, body: freePlan },
+      { status: 200, body: readOnlyPlan },
       { status: 200, body: paidPlan },
     ])
     await app.session.signIn('google', 'provider-id-token')
@@ -378,7 +438,7 @@ describe('마이페이지가 쓰는 요금제 상태', () => {
     expect(store.getState()).toBeNull()
 
     await store.refresh()
-    expect(store.getState()).toEqual(freePlan)
+    expect(store.getState()).toEqual(readOnlyPlan)
 
     // 요금제 화면에서 결제하고 돌아왔다.
     await store.refresh()

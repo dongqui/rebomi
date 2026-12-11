@@ -62,8 +62,8 @@ const ko = {
     // 재노출 묶음 (디자인 RebomiAccount). 재노출 설정(RebomiSettings)으로 들어가는 줄이다.
     resurfacingTitle: '재노출',
     resurfacingSettings: '재노출 설정',
-    // 디자인의 '무료'·'체험'과 같다. 디자인의 유료 이름은 Rebomi Plus지만 mypage.md MY-5의 이름을 쓴다.
-    plans: { read_only: '무료', trial: '체험', paid: '유료' } as Record<PlanName, string>,
+    // mypage.md MY-5의 이름이고 디자인과 같다. 결제하지 않고 쓰는 요금제는 없다 (billing.md BILL-1).
+    plans: { read_only: '읽기 전용', trial: '체험', paid: '유료' } as Record<PlanName, string>,
     // 계정 삭제와 그 확인 (디자인 RebomiAccount, account.md ACC-5).
     deleteAccount: '계정 삭제',
     deleteTitle: '계정을 삭제할까요?',
@@ -74,10 +74,10 @@ const ko = {
     // 아래 둘은 디자인에 없는 문구다.
     deleteFailed: '계정을 삭제하지 못했어요. 다시 시도해 주세요.',
     deleteMismatch: '계정의 이메일과 달라요. 다시 확인해 주세요.',
-    // 구독 카드의 설명 줄과 버튼 (디자인 RebomiAccount). 버튼은 요금제 화면을 연다. 디자인의
-    // 플랜 이름(Rebomi Plus)이 아니라 위의 요금제 이름을 쓴다 (mypage.md MY-5).
+    // 구독 카드의 설명 줄과 버튼 (디자인 RebomiAccount). 버튼은 요금제 화면을 연다.
     planLines: {
-      free: '무료 플랜을 쓰고 있어요.',
+      /** 체험이나 구독이 끝나고 결제하지 않은 계정 (billing.md BILL-7). */
+      readOnly: '체험이나 구독이 끝났어요. 저장한 것은 그대로 보고 찾을 수 있어요.',
       trial: (days: number) => `체험이 ${days}일 남았어요.`,
       // 디자인에 없는 줄이다 — 구독 없이 유료인 계정(운영자가 준 것)에 쓴다.
       paid: '유료 플랜을 쓰고 있어요.',
@@ -88,34 +88,35 @@ const ko = {
       ends: (day: string) => `${day}에 끝나요. 더 결제되지 않아요.`,
     },
     seePlans: '플랜 보기',
+    /** 읽기 전용 계정의 버튼. */
+    subscribe: '구독하기',
     manageSubscription: '구독 관리',
-    resumeSubscription: '구독 계속하기',
   },
   // 요금제 (디자인 RebomiPlan의 앱 화면, billing.md BILL-4). "디자인에 없는"이라고 적지 않은
   // 문구는 디자인의 것이다.
   plan: {
     title: '요금제',
-    sub: '저장과 다시 보여주기는 누구나 무료예요. 구독하면 AI 요약과 의미 검색, 북마크 가져오기를 쓸 수 있어요.',
+    sub: '가입하면 14일 동안 모든 기능을 써 볼 수 있어요. 그 뒤에는 구독하면 계속 쓸 수 있어요.',
     // 디자인에 없는 문구다.
     loadFailed: '요금제를 불러오지 못했어요. 다시 시도해 주세요.',
     nowTitle: '지금 요금제',
+    /** 쓴 수의 이름. 유료에만 보인다 — 체험에는 한도가 없어 사용량을 보이지 않는다. */
     usage: '이번 달 AI 요약',
-    usageTrial: '체험 기간 AI 요약',
     /** 날짜의 월과 일. 갱신일·끝나는 날에 쓴다. */
     monthDay: (date: Date) => `${date.getMonth() + 1}월 ${date.getDate()}일`,
     daysLeft: (days: number) => `${days}일 남음`,
     renews: (day: string) => `${day}에 갱신`,
     ends: (day: string) => `${day}에 끝남`,
     lines: {
-      read_only: '새로 저장한 것에는 요약이 붙지 않아요. 이미 만든 요약은 그대로 보여요.',
-      trial: '가입하고 14일 동안 AI 기능을 쓸 수 있어요. 끝나면 무료가 돼요.',
+      read_only:
+        '체험이나 구독이 끝났어요. 저장한 것은 그대로 보고 찾을 수 있지만, 새로 저장할 수는 없어요.',
+      trial:
+        '가입하고 14일 동안 모든 기능을 한도 없이 쓸 수 있어요. 끝나고 구독하지 않으면 읽기 전용이 돼요.',
       paid: 'AI 요약과 의미 검색, 북마크 가져오기를 쓰고 있어요.',
     } as Record<PlanName, string>,
     over: '이번 달 한도를 다 썼어요. 새로 저장한 것은 기다렸다가 다음 달 한도가 돌아오면 요약해요.',
-    // 디자인에 없는 문구다 — 체험의 한도는 돌아오지 않는다 (billing.md §5).
-    overTrial: '체험 기간의 한도를 다 썼어요. 새로 저장한 것에는 요약이 붙지 않고 기다려요.',
     ending: (day: string) =>
-      `해지했어요. ${day}까지는 유료 기능을 쓰고, 그 뒤로 무료가 돼요. 저장한 것은 지워지지 않아요.`,
+      `해지했어요. ${day}까지는 모든 기능을 쓰고, 그 뒤로 읽기 전용이 돼요. 저장한 것은 그대로 보고 찾을 수 있지만, 새로 저장할 수는 없어요.`,
     manage: '구독 관리',
     // 여기부터 `buyTitle` 앞까지는 디자인에 없는 문구다 — 구독 정보는 architecture §7이 정했다.
     billingIssue: '결제에 문제가 있어요. 결제한 곳에서 결제 수단을 확인해 주세요.',
@@ -159,7 +160,8 @@ const ko = {
     nothingToRestore: '이 스토어 계정에 복원할 구독이 없어요.',
     pending: '결제가 아직 끝나지 않았어요. 스토어의 안내에 따라 마치면 요금제가 바뀌어요.',
     cmpTitle: '요금제 비교',
-    free: '무료',
+    // 비교표는 체험·유료 두 열이다 (디자인 RebomiPlan).
+    trial: '체험',
     paid: '유료',
     rows: {
       saving: '저장',
@@ -170,16 +172,28 @@ const ko = {
     },
     unlimited: '제한 없음',
     yes: '가능',
-    no: '없음',
+    /** 체험의 AI 요약·의미 검색: 한도가 없다. */
+    noLimit: '한도 없음',
     /**
-     * 유료의 AI 한도. `limit` 은 서버가 준 수(세 자리마다 쉼표)이고, 서버가 알려 주지 않았으면
-     * null이다 — 디자인의 예시 수치("월 3,000개")를 앱에 박아 두지 않는다.
+     * 유료의 AI 월 한도. `limit` 은 세 자리마다 쉼표를 넣은 수다 — 디자인은 "월 1,000개"이고, 수는
+     * 화면이 넣는다 (`plan-view.ts` 의 `paidMonthlyLimit`).
      */
-    aiPaid: (limit: string | null) => (limit === null ? '월 한도까지' : `월 ${limit}개`),
-    trialNote: (limit: string | null) =>
-      limit === null
-        ? '14일 체험 동안에는 AI 요약을 정해진 한도까지 쓸 수 있어요. 북마크 가져오기는 체험에 들어 있지 않아요.'
-        : `14일 체험 동안에는 AI 요약을 ${limit}개까지 쓸 수 있어요. 북마크 가져오기는 체험에 들어 있지 않아요.`,
+    aiPaid: (limit: string) => `월 ${limit}개`,
+    /** 비교표 아래의 안내: 체험이 끝난 뒤와, 가져온 북마크는 월 한도에 세지 않는다는 것. */
+    afterTrialNote: (limit: string) =>
+      `14일 체험이 끝나고 구독하지 않으면 읽기 전용이 돼요. 저장한 것은 그대로 보고 찾을 수 있지만, 새 저장과 다시 보여주기는 멈춰요. 가져온 북마크는 월 ${limit}개에 세지 않아요.`,
+  },
+  // 읽기 전용 계정의 안내 (디자인 RebomiMobile·rebomi-kit, billing.md BILL-7). 체험이나 구독이 끝나고
+  // 결제하지 않은 계정이다. 홈의 안내 카드와, 서버가 거부한 저장·변경의 이유다. 웹(`copy.ts` 의
+  // `readOnly`)과 같은 말이다.
+  readOnly: {
+    title: '체험이나 구독이 끝났어요',
+    desc: '저장해 둔 것은 그대로 보고 찾을 수 있어요. 새로 저장하기와 다시 보여주기는 멈춰 있어요.',
+    subscribe: '구독하기',
+    /** 저장이 거부됐을 때 (공유 메뉴로 저장). */
+    save: '체험이나 구독이 끝나서 새로 저장할 수 없어요.',
+    // 디자인에 없는 문구다. 재노출 설정과 재노출 카드의 동작이 거부됐을 때 쓴다.
+    change: '체험이나 구독이 끝나서 바꿀 수 없어요.',
   },
   // 재노출 설정 (디자인 RebomiSettings의 앱 화면). 웹(`copy.ts` 의 `settings`)과 같은 말이다.
   settings: {
@@ -359,10 +373,10 @@ const ko = {
     placeholder: '어떤 내용을 찾고 있나요?',
     clear: '검색어 지우기',
     results: '검색 결과',
-    /** 입력 전 안내 — 무료이거나 요금제를 아직 모를 때. 글자로 찾는 검색에 맞는 말이다. */
-    idleDesc: '제목이나 주소, 본문에 있던 단어로 찾아요.',
     /** 입력 전 안내 — 체험·유료. 뜻으로 찾는 검색은 이 요금제에만 있다 (search.md). */
-    idleDescSemantic: '제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요.',
+    idleDesc: '제목이 기억나지 않아도 괜찮아요. 떠오르는 내용을 문장으로 적어 보세요.',
+    /** 입력 전 안내 — 읽기 전용 계정이거나 요금제를 아직 모를 때. 글자로 찾는 검색에 맞는 말이다. */
+    idleDescReadOnly: '제목이나 주소, 본문에 있던 단어로 찾아요.',
     /** 체험·유료의 입력 전 화면에 보이는 예시 검색어. 누르면 이 문장으로 찾는다. */
     exampleQuery: 'Next.js에서 여러 서비스를 독립적으로 배포하는 방법에 관한 글',
     searching: '찾고 있어요',
@@ -514,7 +528,7 @@ const en: Strings = {
     privacy: 'Privacy Policy',
     resurfacingTitle: 'Resurfacing',
     resurfacingSettings: 'Resurfacing settings',
-    plans: { read_only: 'Free', trial: 'Trial', paid: 'Paid' },
+    plans: { read_only: 'Read-only', trial: 'Trial', paid: 'Paid' },
     deleteAccount: 'Delete account',
     deleteTitle: 'Delete your account?',
     deleteDesc:
@@ -524,7 +538,8 @@ const en: Strings = {
     deleteFailed: 'We couldn’t delete your account. Please try again.',
     deleteMismatch: 'That doesn’t match your account email. Please check it.',
     planLines: {
-      free: 'You’re on the free plan.',
+      readOnly:
+        'Your trial or subscription has ended. You can still view and search what you saved.',
       trial: (days) =>
         days === 1 ? '1 day left in your trial.' : `${days} days left in your trial.`,
       paid: 'You’re on the paid plan.',
@@ -533,29 +548,29 @@ const en: Strings = {
       ends: (day) => `Ends on ${day}. You won’t be charged again.`,
     },
     seePlans: 'See plans',
+    subscribe: 'Subscribe',
     manageSubscription: 'Manage subscription',
-    resumeSubscription: 'Resume subscription',
   },
   plan: {
     title: 'Plan',
-    sub: 'Saving and bringing things back are free for everyone. A subscription adds AI summaries, search by meaning and bookmark import.',
+    sub: 'You get every feature for 14 days after signing up. After that, a subscription keeps everything going.',
     loadFailed: 'We couldn’t load your plan. Please try again.',
     nowTitle: 'Your plan',
     usage: 'AI summaries this month',
-    usageTrial: 'AI summaries during the trial',
     monthDay: (date) => `${MONTHS[date.getMonth()]} ${date.getDate()}`,
     daysLeft: (days) => (days === 1 ? '1 day left' : `${days} days left`),
     renews: (day) => `Renews ${day}`,
     ends: (day) => `Ends ${day}`,
     lines: {
-      read_only: 'New saves don’t get a summary. Summaries you already have stay.',
-      trial: 'You have AI features for 14 days after signing up. After that you’re on Free.',
+      read_only:
+        'Your trial or subscription has ended. You can still view and search what you saved, but you can’t save anything new.',
+      trial:
+        'You have every feature, with no limits, for 14 days after signing up. After that, without a subscription, your account becomes read-only.',
       paid: 'AI summaries, search by meaning and bookmark import are on.',
     },
     over: 'You’ve reached this month’s limit. New saves wait and are summarized when the limit comes back next month.',
-    overTrial: 'You’ve reached the trial limit. New saves wait without a summary.',
     ending: (day) =>
-      `You cancelled. You keep the paid features until ${day}, then move to Free. Nothing you saved is removed.`,
+      `You cancelled. You keep every feature until ${day}, then your account becomes read-only. You can still view and search what you saved, but you can’t save anything new.`,
     manage: 'Manage subscription',
     billingIssue:
       'There’s a problem with your payment. Check your payment method where you subscribed.',
@@ -597,7 +612,7 @@ const en: Strings = {
     pending:
       'Your payment isn’t finished yet. Follow the store’s instructions and your plan will change once it’s done.',
     cmpTitle: 'What’s included',
-    free: 'Free',
+    trial: 'Trial',
     paid: 'Paid',
     rows: {
       saving: 'Saving',
@@ -608,12 +623,17 @@ const en: Strings = {
     },
     unlimited: 'Unlimited',
     yes: 'Yes',
-    no: 'No',
-    aiPaid: (limit) => (limit === null ? 'Up to a monthly limit' : `${limit} a month`),
-    trialNote: (limit) =>
-      limit === null
-        ? 'During the 14-day trial you get AI summaries up to a set limit. Bookmark import isn’t part of the trial.'
-        : `During the 14-day trial you get up to ${limit} AI summaries. Bookmark import isn’t part of the trial.`,
+    noLimit: 'No limit',
+    aiPaid: (limit) => `${limit} a month`,
+    afterTrialNote: (limit) =>
+      `When the 14-day trial ends without a subscription, your account becomes read-only: you can still view and search what you saved, but saving and bringing things back are paused. Imported bookmarks don’t count toward the ${limit} a month.`,
+  },
+  readOnly: {
+    title: 'Your trial or subscription has ended',
+    desc: 'You can still view and search what you saved. Saving new things and bringing them back are paused.',
+    subscribe: 'Subscribe',
+    save: 'Your trial or subscription has ended, so you can’t save anything new.',
+    change: 'Your trial or subscription has ended, so you can’t change this.',
   },
   settings: {
     title: 'Resurfacing settings',
@@ -774,8 +794,8 @@ const en: Strings = {
     placeholder: 'What are you looking for?',
     clear: 'Clear search',
     results: 'Search results',
-    idleDesc: 'Search by words from the title, URL, or text.',
-    idleDescSemantic: 'You don’t need the title. Describe what you remember in a sentence.',
+    idleDesc: 'You don’t need the title. Describe what you remember in a sentence.',
+    idleDescReadOnly: 'Search by words from the title, URL, or text.',
     exampleQuery: 'that article about deploying several services independently with Next.js',
     searching: 'Searching',
     found: (count) => `${count} found`,

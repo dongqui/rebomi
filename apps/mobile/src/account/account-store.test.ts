@@ -354,14 +354,14 @@ describe('이름 고치기', () => {
 })
 
 describe('문구', () => {
-  it('요금제 이름은 한국어로 무료·체험·유료, 영어로 Free·Trial·Paid다', () => {
+  it('요금제 이름은 한국어로 읽기 전용·체험·유료, 영어로 Read-only·Trial·Paid다', () => {
     expect(stringsFor('ko').account.plans).toEqual({
-      read_only: '무료',
+      read_only: '읽기 전용',
       trial: '체험',
       paid: '유료',
     })
     expect(stringsFor('en').account.plans).toEqual({
-      read_only: 'Free',
+      read_only: 'Read-only',
       trial: 'Trial',
       paid: 'Paid',
     })

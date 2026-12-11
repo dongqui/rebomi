@@ -1,5 +1,6 @@
 import { ApiError, type ApiClient } from '@rebomi/api-client'
 import { ERROR_CODES, type Content, type CreateContentStatus } from '@rebomi/api-contract'
+import type { Strings } from '../strings'
 import { parseShared, type ParsedShare, type RawShare } from './parse-shared'
 
 export type ShareClient = Pick<ApiClient, 'saveContent'>
@@ -11,7 +12,9 @@ export type ShareClient = Pick<ApiClient, 'saveContent'>
  * - `ready`: 공유를 받았고 아직 보내지 않았다 — 로그인을 확인하는 동안 여기 있다.
  * - `noLink`: 공유된 글에 저장할 주소가 없다.
  * - `failed`: 저장하지 못했다. `unreachable`·`failed` 는 다시 시도할 수 있고, `invalid` 는
- *   서버가 그 주소를 받지 않은 것이라 다시 해도 같다.
+ *   서버가 그 주소를 받지 않은 것이라 다시 해도 같다. `readOnly` 는 읽기 전용 계정이라 서버가
+ *   거부한 것이다 (403 `PAID_PLAN_REQUIRED`, billing.md BILL-7) — 다시 해도 같고, 구독하면 된다.
+ *   앱은 요금제를 보고 미리 막지 않는다.
  */
 export type ShareState =
   | { kind: 'idle' }
@@ -19,7 +22,35 @@ export type ShareState =
   | { kind: 'saving' }
   | { kind: 'saved'; status: CreateContentStatus; content: Content }
   | { kind: 'noLink' }
-  | { kind: 'failed'; reason: 'unreachable' | 'invalid' | 'failed' }
+  | { kind: 'failed'; reason: ShareFailReason }
+
+export type ShareFailReason = 'unreachable' | 'invalid' | 'readOnly' | 'failed'
+
+/** 저장하지 못한 공유에 보일 것: 이유와, 그 자리에서 할 수 있는 일. */
+export type ShareFailureView = {
+  title: string
+  /** 같은 공유를 다시 보낼 수 있다. */
+  canRetry: boolean
+  /** 요금제 화면으로 가는 "구독하기"를 둔다 (디자인 rebomi-kit의 저장 거부). */
+  canSubscribe: boolean
+}
+
+/**
+ * 저장하지 못한 이유를 화면에 보일 말로 바꾼다. 읽기 전용 계정이라 거부된 저장은 "저장하지
+ * 못했어요" 대신 이유를 보이고 "구독하기"를 둔다 — 웹의 저장 거부 알림과 같은 말이다.
+ */
+export function shareFailureView(reason: ShareFailReason, strings: Strings): ShareFailureView {
+  switch (reason) {
+    case 'unreachable':
+      return { title: strings.unreachable, canRetry: true, canSubscribe: false }
+    case 'invalid':
+      return { title: strings.share.invalid, canRetry: false, canSubscribe: false }
+    case 'readOnly':
+      return { title: strings.readOnly.save, canRetry: false, canSubscribe: true }
+    case 'failed':
+      return { title: strings.share.failed, canRetry: true, canSubscribe: false }
+  }
+}
 
 export type ShareStore = {
   getState(): ShareState
@@ -58,7 +89,10 @@ export function createShareStore({ client }: { client: ShareClient }): ShareStor
     },
     async save() {
       if (share === null || state.kind === 'saving' || state.kind === 'saved') return
-      if (state.kind === 'failed' && state.reason === 'invalid') return
+      // 다시 보내도 같은 답이 올 실패다.
+      if (state.kind === 'failed' && (state.reason === 'invalid' || state.reason === 'readOnly')) {
+        return
+      }
       const mine = generation
       set({ kind: 'saving' })
       try {
@@ -75,7 +109,9 @@ export function createShareStore({ client }: { client: ShareClient }): ShareStor
               ? 'unreachable'
               : code === ERROR_CODES.VALIDATION_FAILED
                 ? 'invalid'
-                : 'failed',
+                : code === ERROR_CODES.PAID_PLAN_REQUIRED
+                  ? 'readOnly'
+                  : 'failed',
         })
       }
     },

@@ -4,7 +4,7 @@ import { errorBody, fakeApp, loggedIn, type FakeResponse } from '../test/fake-ap
 import {
   billingConfig,
   fakePurchases,
-  freePlan,
+  readOnlyPlan,
   paidPlan,
   trialPlan,
   USER_ID,
@@ -29,7 +29,7 @@ type Options = {
 async function setup(options: Options = {}) {
   const server = {
     /** `GET /me/plan` 이 답하는 요금제. */
-    plan: options.plan ?? freePlan,
+    plan: options.plan ?? readOnlyPlan,
     /** `POST /billing/sync` 가 차례로 답할 것. 다 쓰면 마지막 것을 되풀이한다. */
     sync: [] as (PlanStatus | FakeResponse)[],
     planResponse: null as FakeResponse | null,
@@ -169,7 +169,7 @@ describe('앱 내 결제를 쓸 수 없으면', () => {
 
       expect(store.getState().offer).toEqual({ kind: 'unavailable' })
       // 요금제는 그대로 보인다.
-      expect(store.getState().status).toEqual(freePlan)
+      expect(store.getState().status).toEqual(readOnlyPlan)
 
       await store.purchase()
       await store.restore()
@@ -262,7 +262,7 @@ describe('구매', () => {
 
   it('SDK가 결제됐다고 해도 서버가 유료라고 하기 전에는 유료로 바꾸지 않는다', async () => {
     const { store, server } = await opened({ confirmAttempts: 1 })
-    server.sync = [freePlan]
+    server.sync = [readOnlyPlan]
 
     await store.purchase()
 
@@ -276,7 +276,7 @@ describe('구매', () => {
 
     expect(syncs()).toHaveLength(0)
     expect(store.getState()).toMatchObject({
-      status: freePlan,
+      status: readOnlyPlan,
       busy: null,
       reflecting: false,
       notice: null,
@@ -290,7 +290,7 @@ describe('구매', () => {
 
     expect(syncs()).toHaveLength(0)
     expect(store.getState()).toMatchObject({
-      status: freePlan,
+      status: readOnlyPlan,
       busy: null,
       reflecting: false,
       notice: 'failed',
@@ -314,7 +314,7 @@ describe('구매', () => {
     await store.purchase()
 
     expect(syncs()).toHaveLength(0)
-    expect(store.getState()).toMatchObject({ status: freePlan, busy: null, notice: 'pending' })
+    expect(store.getState()).toMatchObject({ status: readOnlyPlan, busy: null, notice: 'pending' })
   })
 
   it('스토어 계정이 이미 가진 구독이면 복원해서 잇는다', async () => {
@@ -363,7 +363,7 @@ describe('구매', () => {
 describe('결제 뒤 서버의 반영이 늦으면', () => {
   it('유료가 될 때까지 몇 번 다시 묻는다', async () => {
     const { store, server, syncs } = await opened({ confirmAttempts: 3 })
-    server.sync = [freePlan, freePlan, paidPlan]
+    server.sync = [readOnlyPlan, readOnlyPlan, paidPlan]
 
     await store.purchase()
 
@@ -387,13 +387,13 @@ describe('결제 뒤 서버의 반영이 늦으면', () => {
 
   it('정해 둔 횟수 안에 유료가 되지 않으면 "반영 중"으로 두고 더 묻지 않는다', async () => {
     const { store, server, syncs } = await opened({ confirmAttempts: 3 })
-    server.sync = [freePlan]
+    server.sync = [readOnlyPlan]
 
     await store.purchase()
 
     expect(syncs()).toHaveLength(3)
     expect(store.getState()).toMatchObject({
-      status: freePlan,
+      status: readOnlyPlan,
       busy: null,
       reflecting: true,
       notice: null,
@@ -402,7 +402,7 @@ describe('결제 뒤 서버의 반영이 늦으면', () => {
 
   it('"반영 중"에는 다시 결제하지 못한다', async () => {
     const { store, server, purchases } = await opened({ confirmAttempts: 1 })
-    server.sync = [freePlan]
+    server.sync = [readOnlyPlan]
     await store.purchase()
 
     await store.purchase()
@@ -412,7 +412,7 @@ describe('결제 뒤 서버의 반영이 늦으면', () => {
 
   it('"다시 확인"으로 서버에 다시 묻고, 유료가 되면 반영 중이 끝난다', async () => {
     const { store, server, syncs } = await opened({ confirmAttempts: 1 })
-    server.sync = [freePlan]
+    server.sync = [readOnlyPlan]
     await store.purchase()
     expect(store.getState().reflecting).toBe(true)
 
@@ -434,7 +434,7 @@ describe('결제 뒤 서버의 반영이 늦으면', () => {
 
     await store.recheck()
 
-    expect(store.getState()).toMatchObject({ status: freePlan, busy: null, reflecting: true })
+    expect(store.getState()).toMatchObject({ status: readOnlyPlan, busy: null, reflecting: true })
   })
 
   it('반영 중이 아니면 "다시 확인"은 아무것도 하지 않는다', async () => {
@@ -447,7 +447,7 @@ describe('결제 뒤 서버의 반영이 늦으면', () => {
 
   it('화면이 사라지면 더 묻지 않는다', async () => {
     const { store, server, syncs } = await opened({ confirmAttempts: 5 })
-    server.sync = [freePlan]
+    server.sync = [readOnlyPlan]
 
     // 첫 확인을 보낸 사이에 화면을 떠났다.
     server.onSync = store.stop
@@ -471,13 +471,13 @@ describe('결제 뒤 서버의 반영이 늦으면', () => {
 
   it('그래도 유료가 아니면 반영 중으로 연다', async () => {
     const context = await setup({ purchases: { active: true } })
-    context.server.sync = [freePlan]
+    context.server.sync = [readOnlyPlan]
 
     context.store.start()
     await vi.waitFor(() => expect(context.store.getState().reflecting).toBe(true))
 
     expect(context.syncs()).toHaveLength(1)
-    expect(context.store.getState()).toMatchObject({ status: freePlan, busy: null })
+    expect(context.store.getState()).toMatchObject({ status: readOnlyPlan, busy: null })
   })
 
   it('SDK가 결제한 적이 없다고 하면 화면을 여는 것만으로는 동기화하지 않는다', async () => {
@@ -511,7 +511,7 @@ describe('구매 복원', () => {
 
     expect(syncs()).toHaveLength(0)
     expect(store.getState()).toMatchObject({
-      status: freePlan,
+      status: readOnlyPlan,
       busy: null,
       notice: 'nothing_to_restore',
     })
@@ -524,7 +524,7 @@ describe('구매 복원', () => {
 
     expect(syncs()).toHaveLength(0)
     expect(store.getState()).toMatchObject({
-      status: freePlan,
+      status: readOnlyPlan,
       busy: null,
       notice: 'restore_failed',
     })
@@ -535,12 +535,12 @@ describe('구매 복원', () => {
       purchases: { restorable: true },
       confirmAttempts: 2,
     })
-    server.sync = [freePlan]
+    server.sync = [readOnlyPlan]
 
     await store.restore()
 
     expect(syncs()).toHaveLength(2)
-    expect(store.getState()).toMatchObject({ status: freePlan, reflecting: true, notice: null })
+    expect(store.getState()).toMatchObject({ status: readOnlyPlan, reflecting: true, notice: null })
   })
 
   it('스토어의 가격을 읽지 못했어도 복원은 할 수 있다', async () => {

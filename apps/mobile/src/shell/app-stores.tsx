@@ -1,5 +1,6 @@
 import type { ApiClient } from '@rebomi/api-client'
 import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createKnownPlanStore, type KnownPlanStore } from '../billing/known-plan'
 import { createLibraryStore, type LibraryStore } from '../library/library-store'
 import { createRecentStore, type RecentStore } from '../library/recent-store'
 import { secureMailAskStorage } from '../resurfacing/mail-ask-storage'
@@ -14,6 +15,8 @@ export type AppStores = {
   mailAsk: MailAskStore
   search: SearchStore
   library: LibraryStore
+  /** 홈의 읽기 전용 안내를 정하는 요금제 (billing.md BILL-7). 홈이 앞에 올 때마다 다시 받는다. */
+  plan: KnownPlanStore
 }
 
 /**
@@ -51,7 +54,8 @@ export function createAppStores(client: ApiClient): AppStores {
     onRestored,
   })
   const mailAsk = createMailAskStore({ client, storage: secureMailAskStorage })
-  return { recent, resurfacing, mailAsk, search, library }
+  const plan = createKnownPlanStore({ client })
+  return { recent, resurfacing, mailAsk, search, library, plan }
 }
 
 const AppStoresContext = createContext<AppStores | null>(null)

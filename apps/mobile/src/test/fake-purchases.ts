@@ -78,19 +78,26 @@ export const billingConfig = (patch: Partial<BillingConfig> = {}): BillingConfig
   ...patch,
 })
 
+/** 체험: 한도가 없다 — 처리 수는 세지만 `limit` 과 `resetsAt` 이 null이다 (architecture §7). */
 export const trialPlan: PlanStatus = {
   plan: 'trial',
   trial: { endsAt: '2026-12-16T00:00:00.000Z', daysLeft: 9 },
-  ai: { used: 42, limit: 300, resetsAt: null },
+  ai: { used: 42, limit: null, resetsAt: null },
   subscription: null,
 }
 
-export const freePlan: PlanStatus = { plan: 'read_only', trial: null, ai: null, subscription: null }
+/** 읽기 전용: 체험이나 구독이 끝나고 결제하지 않은 계정. AI 처리가 없다. */
+export const readOnlyPlan: PlanStatus = {
+  plan: 'read_only',
+  trial: null,
+  ai: null,
+  subscription: null,
+}
 
 export const paidPlan: PlanStatus = {
   plan: 'paid',
   trial: null,
-  ai: { used: 1240, limit: 3000, resetsAt: '2027-01-01T00:00:00.000Z' },
+  ai: { used: 412, limit: 1000, resetsAt: '2027-01-01T00:00:00.000Z' },
   subscription: {
     store: 'play_store',
     status: 'active',

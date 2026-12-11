@@ -23,7 +23,7 @@ import type { SearchNotice, SearchState, SearchStore } from './search-store'
 
 type Props = {
   store: SearchStore
-  /** 지금 요금제. 아직 받지 못했거나 받지 못했으면 null — 입력 전 안내를 무료의 것으로 보인다. */
+  /** 지금 요금제. 아직 받지 못했거나 받지 못했으면 null — 입력 전 안내를 읽기 전용의 것으로 보인다. */
   plan: PlanName | null
   /** 원문을 연다. */
   openUrl(url: string): void
