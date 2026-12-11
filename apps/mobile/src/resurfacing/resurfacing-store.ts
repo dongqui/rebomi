@@ -1,6 +1,7 @@
 import type { ApiClient } from '@rebomi/api-client'
 import type { ResurfacingCard, ResurfacingFeed } from '@rebomi/api-contract'
-import { failReasonOf, type FailReason } from '../library/labels'
+import { failReasonOf, isReadOnlyRefusal, type FailReason } from '../library/labels'
+import type { Strings } from '../strings'
 
 export type ResurfacingClient = Pick<
   ApiClient,
@@ -14,10 +15,44 @@ export type FeedLoad =
 /** 이번에 한 일. 마친 화면이 조용히 돌려준다. 넘긴 것은 세지 않는다. */
 export type Tally = { opened: number; later: number; stopped: number; deleted: number }
 
-/** 카드에서 한 일의 결과로 잠깐 보이는 알림. `trashed` 는 되돌릴 수 있다. */
+/**
+ * 카드에서 한 일의 결과로 잠깐 보이는 알림. `trashed` 는 되돌릴 수 있다. `refused` 는 읽기 전용
+ * 계정이라 서버가 "나중에 다시 보기"·"재노출 중단"을 거부한 것이다 (403 `PAID_PLAN_REQUIRED`,
+ * billing.md BILL-7) — 다시 시도해도 되지 않으므로 이유를 알린다.
+ */
 export type ResurfacingNotice = {
   kind:
-    'later' | 'stopped' | 'trashed' | 'restored' | 'actionFailed' | 'deleteFailed' | 'undoFailed'
+    | 'later'
+    | 'stopped'
+    | 'trashed'
+    | 'restored'
+    | 'actionFailed'
+    | 'refused'
+    | 'deleteFailed'
+    | 'undoFailed'
+}
+
+/** 알림에 보일 말. */
+export function noticeText(notice: ResurfacingNotice, strings: Strings): string {
+  const t = strings.resurfacing
+  switch (notice.kind) {
+    case 'later':
+      return t.msgLater
+    case 'stopped':
+      return t.msgStop
+    case 'trashed':
+      return strings.search.trashed
+    case 'restored':
+      return t.restored
+    case 'actionFailed':
+      return t.actionFailed
+    case 'refused':
+      return strings.readOnly.change
+    case 'deleteFailed':
+      return strings.search.deleteFailed
+    case 'undoFailed':
+      return strings.search.undoFailed
+  }
 }
 
 export type ResurfacingState = {
@@ -139,12 +174,19 @@ export function createResurfacingStore({
 
     try {
       await client.actOnResurfacingCard(id, action)
-    } catch {
+    } catch (error) {
       if (!state.cards.some((item) => item.content.id === id)) {
         const at = Math.min(position, state.cards.length)
+        // 삭제는 읽기 전용 계정도 할 수 있다 — 거부의 이유는 나머지 둘에만 알린다.
+        const kind =
+          action === 'trash'
+            ? 'deleteFailed'
+            : isReadOnlyRefusal(error)
+              ? 'refused'
+              : 'actionFailed'
         set({
           cards: [...state.cards.slice(0, at), card, ...state.cards.slice(at)],
-          notice: { kind: action === 'trash' ? 'deleteFailed' : 'actionFailed' },
+          notice: { kind },
         })
       }
       return

@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { changeFailureText } from '../library/labels'
 import { useTheme } from '../theme'
 import { useStrings } from '../use-strings'
 import type { MailAskStore } from './mail-ask-store'
@@ -53,7 +54,7 @@ export function MailAskCard({ store, hasRound }: Props) {
           accessibilityLiveRegion="polite"
           style={[styles.failure, { color: theme.dangerText }]}
         >
-          {state.failure === 'unreachable' ? strings.unreachable : t.mailAskFailed}
+          {changeFailureText(state.failure, t.mailAskFailed, strings)}
         </Text>
       )}
       <View style={styles.buttons}>

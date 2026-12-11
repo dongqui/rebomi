@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { pushStore, sessionStore, shareStore } from '../src/api'
 import { SessionProvider, useSession } from '../src/auth/session'
@@ -21,6 +21,7 @@ export default function RootLayout() {
 function Screens() {
   const { status } = useSession()
   const theme = useTheme()
+  const router = useRouter()
   const signedIn = status === 'signed-in'
 
   return (
@@ -37,7 +38,12 @@ function Screens() {
           <Stack.Screen name="login" />
         </Stack.Protected>
       </Stack>
-      <ShareOverlay store={shareStore} askAfterSave={pushStore.saved} />
+      {/* 읽기 전용이라 저장이 거부되면 "구독하기"가 요금제 화면을 연다 — 저장은 로그인해 있을 때만 보낸다. */}
+      <ShareOverlay
+        store={shareStore}
+        askAfterSave={pushStore.saved}
+        onSubscribe={() => router.push('/plan')}
+      />
       <PushAsk store={pushStore} session={sessionStore} />
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
     </>

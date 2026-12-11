@@ -9,13 +9,13 @@ import { ChevronLeftIcon } from '../ui/icons'
 import { useStrings } from '../use-strings'
 import { createPlanStore, type PlanClient, type PlanState, type PlanStore } from './plan-store'
 import {
+  afterTrialNote,
   comparisonRows,
   endingText,
   noticeText,
   overText,
   planSide,
   subscriptionView,
-  trialNote,
   usageOf,
 } from './plan-view'
 import type { PurchasesAdapter, PurchasesSession } from './purchases-session'
@@ -41,6 +41,10 @@ type Props = {
  * 지금 요금제와 한도, 구독 정보는 서버가 준 것을 보이고, 결제는 스토어의 앱 내 결제로 한다.
  * 언제 무엇을 하는지는 `plan-store.ts` 가 정한다 — 여기는 그린다.
  *
+ * 요금제는 체험과 유료 둘이다 (billing.md BILL-1, 2026-12-10). 체험이나 구독이 끝나고 결제하지 않은
+ * 계정은 읽기 전용이고, 이 화면에서 구독한다. 체험에는 한도가 없어 사용량 막대를 보이지 않는다 —
+ * 사용량은 유료에만 있다. 비교표는 체험·유료 두 열이다.
+ *
  * 디자인과 다른 것:
  * - 가격은 디자인의 자리 표시("가격 미정")가 아니라 스토어가 준 현지 가격이다. 읽지 못하면 가격을
  *   보이지 않고 다시 시도하게 한다. 앱 내 결제를 쓸 수 없으면 버튼 대신 준비 중이라고 안내한다.
@@ -48,7 +52,8 @@ type Props = {
  * - 유료일 때 어디서 결제했는지와 결제 문제를 보인다. "구독 관리"는 이 기기의 스토어에서 결제한
  *   구독일 때만 버튼이고, 웹이나 다른 스토어에서 결제했으면 어디서 관리하는지 글로만 알린다.
  * - 결제 뒤 서버의 요금제가 바뀌기를 기다리는 상태("확인하는 중", "반영 중 · 다시 확인")가 있다.
- * - 비교표의 한도 수치는 서버가 알려 준 때만 숫자로 보인다.
+ * - 비교표의 유료 월 한도는 유료면 서버가 준 수이고, 아니면(서버가 주지 않는다) 디자인의 수다
+ *   (`plan-view.ts` 의 `PAID_AI_MONTHLY_LIMIT`).
  */
 export function PlanScreen({
   client,
@@ -141,21 +146,21 @@ export function PlanScreen({
         <View style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface }]}>
           <View style={styles.tableRow}>
             <View style={styles.tableKey} />
-            <Text style={[styles.tableHead, { color: theme.textMuted }]}>{t.free}</Text>
+            <Text style={[styles.tableHead, { color: theme.textMuted }]}>{t.trial}</Text>
             <Text style={[styles.tableHead, { color: theme.textMuted }]}>{t.paid}</Text>
           </View>
           {comparisonRows(status, strings).map((row) => (
             <View
               key={row.key}
               accessible
-              accessibilityLabel={`${row.label}. ${t.free}: ${row.free}. ${t.paid}: ${row.paid}.`}
+              accessibilityLabel={`${row.label}. ${t.trial}: ${row.trial}. ${t.paid}: ${row.paid}.`}
               style={[styles.tableRow, styles.tableLine, { borderTopColor: theme.border }]}
             >
               <Text style={[styles.tableKey, styles.tableCell, { color: theme.textSub }]}>
                 {row.label}
               </Text>
               <Text style={[styles.tableValue, styles.tableCell, { color: theme.text }]}>
-                {row.free}
+                {row.trial}
               </Text>
               <Text style={[styles.tableValue, styles.tableCell, { color: theme.text }]}>
                 {row.paid}
@@ -163,7 +168,7 @@ export function PlanScreen({
             </View>
           ))}
           <Text style={[styles.note, { color: theme.textMuted }]}>
-            {trialNote(status, strings)}
+            {afterTrialNote(status, strings)}
           </Text>
         </View>
       </ScrollView>
@@ -171,7 +176,7 @@ export function PlanScreen({
   )
 }
 
-/** 지금 요금제: 이름, 남은 날이나 갱신일, 한도, 그리고 유료일 때의 구독 정보. */
+/** 지금 요금제: 이름, 남은 날이나 갱신일, 유료면 이번 달 AI 처리 수와 구독 정보. */
 function Current({
   status,
   state,
@@ -259,7 +264,7 @@ function Current({
   )
 }
 
-/** 구독하기: 스토어의 가격, 구독 버튼, 구매 복원, 약관. 무료·체험일 때만 있다. */
+/** 구독하기: 스토어의 가격, 구독 버튼, 구매 복원, 약관. 체험·읽기 전용일 때만 있다. */
 function Buy({
   state,
   store,

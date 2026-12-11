@@ -6,7 +6,18 @@ import type { PlanNotice } from './plan-store'
 /**
  * 요금제 화면과 마이페이지의 구독 카드에 보일 말 (billing.md §6). 서버가 준 것(`GET /me/plan`)을
  * 문구로 옮길 뿐이다 — 요금제나 한도를 여기서 정하지 않는다.
+ *
+ * 요금제는 체험과 유료 둘이다 (billing.md BILL-1, 2026-12-10). 체험이나 구독이 끝나고 결제하지 않은
+ * 계정은 읽기 전용(`read_only`)이다. 체험에는 한도가 없어 사용량을 보이지 않는다.
  */
+
+/**
+ * 유료의 AI 월 한도 (billing.md §2, 2026-12-07 결정 — 디자인 RebomiPlan의 "월 1,000개"). 서버는
+ * 지금 요금제의 한도만 알려 주므로(`GET /me/plan`), 유료가 아닌 사용자에게 보이는 비교표에는 이
+ * 수를 적는다. 서버의 값(`@rebomi/core` 의 `AI_LIMITS.paid`)이 바뀌면 웹(`plan-screen.tsx`)의 같은
+ * 수와 함께 바꾼다.
+ */
+export const PAID_AI_MONTHLY_LIMIT = 1000
 
 const group = (count: number) => String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
@@ -31,9 +42,9 @@ export function planSide(status: PlanStatus, strings: Strings): string | null {
 }
 
 export type Usage = {
-  /** "이번 달 AI 요약" / "체험 기간 AI 요약". */
+  /** "이번 달 AI 요약". */
   label: string
-  /** "1,240 / 3,000". */
+  /** "412 / 1,000". */
   text: string
   /** 막대의 길이, 0~100. */
   percent: number
@@ -41,24 +52,25 @@ export type Usage = {
   over: boolean
 }
 
-/** AI 처리 수와 한도. 무료는 한도가 없어 null이다. */
+/**
+ * 이번 달 AI 처리 수와 한도. 유료에만 있다 — 체험에는 한도가 없고(`limit` 이 null) 읽기 전용에는
+ * AI 처리가 없어 null이다 (디자인 RebomiPlan의 `hasUsage`).
+ */
 export function usageOf(status: PlanStatus, strings: Strings): Usage | null {
   const ai = status.ai
-  // 한도가 없으면(체험, `limit` 이 null) 처리 수를 보이지 않는다. 화면은 #223에서 고친다.
-  if (ai === null || ai.limit === null) return null
+  if (status.plan !== 'paid' || ai === null || ai.limit === null) return null
   const { limit } = ai
   return {
-    label: status.plan === 'trial' ? strings.plan.usageTrial : strings.plan.usage,
+    label: strings.plan.usage,
     text: `${group(ai.used)} / ${group(limit)}`,
     percent: Math.min(100, Math.round((ai.used / limit) * 100)),
     over: ai.used >= limit,
   }
 }
 
-/** 한도를 다 썼을 때의 안내. 다 쓰지 않았으면 null. */
+/** 이번 달 한도를 다 썼을 때의 안내. 다 쓰지 않았으면 null. */
 export function overText(status: PlanStatus, strings: Strings): string | null {
-  if (!usageOf(status, strings)?.over) return null
-  return status.plan === 'trial' ? strings.plan.overTrial : strings.plan.over
+  return usageOf(status, strings)?.over ? strings.plan.over : null
 }
 
 /** 해지를 예약했을 때의 안내. 아니면 null. */
@@ -151,49 +163,58 @@ export function noticeText(
   }
 }
 
-/** 요금제 비교표의 줄: 항목, 무료, 유료. */
+/**
+ * 유료의 월 한도를 적을 수(세 자리마다 쉼표). 유료면 서버가 준 한도이고, 아니면 서버가 주지 않아
+ * 정해진 수(`PAID_AI_MONTHLY_LIMIT`)다.
+ */
+function paidMonthlyLimit(status: PlanStatus | null): string {
+  const limit = status?.plan === 'paid' ? (status.ai?.limit ?? null) : null
+  return group(limit ?? PAID_AI_MONTHLY_LIMIT)
+}
+
+/**
+ * 요금제 비교표의 줄: 항목, 체험, 유료 (디자인 RebomiPlan). 다른 것은 AI 한도뿐이다 — 체험은 한도가
+ * 없고 유료는 월 한도가 있다.
+ */
 export function comparisonRows(
   status: PlanStatus | null,
   strings: Strings,
-): { key: string; label: string; free: string; paid: string }[] {
+): { key: string; label: string; trial: string; paid: string }[] {
   const t = strings.plan
-  // 유료의 한도는 유료일 때만 서버가 알려 준다.
-  const paidLimit =
-    status?.plan === 'paid' && status.ai !== null && status.ai.limit !== null
-      ? group(status.ai.limit)
-      : null
   return [
-    { key: 'saving', label: t.rows.saving, free: t.unlimited, paid: t.unlimited },
-    { key: 'keyword', label: t.rows.keyword, free: t.yes, paid: t.yes },
-    { key: 'resurfacing', label: t.rows.resurfacing, free: t.yes, paid: t.yes },
-    { key: 'ai', label: t.rows.ai, free: t.no, paid: t.aiPaid(paidLimit) },
-    { key: 'import', label: t.rows.import, free: t.no, paid: t.unlimited },
+    { key: 'saving', label: t.rows.saving, trial: t.unlimited, paid: t.unlimited },
+    { key: 'keyword', label: t.rows.keyword, trial: t.yes, paid: t.yes },
+    { key: 'resurfacing', label: t.rows.resurfacing, trial: t.yes, paid: t.yes },
+    { key: 'ai', label: t.rows.ai, trial: t.noLimit, paid: t.aiPaid(paidMonthlyLimit(status)) },
+    { key: 'import', label: t.rows.import, trial: t.unlimited, paid: t.unlimited },
   ]
 }
 
-/** 비교표 아래의 체험 안내. 체험의 한도는 체험 중일 때만 서버가 알려 준다. */
-export function trialNote(status: PlanStatus | null, strings: Strings): string {
-  const limit =
-    status?.plan === 'trial' && status.ai !== null && status.ai.limit !== null
-      ? group(status.ai.limit)
-      : null
-  return strings.plan.trialNote(limit)
+/**
+ * 비교표 아래의 안내: 체험이 끝난 뒤(읽기 전용)와, 가져온 북마크는 월 한도에 세지 않는다는 것.
+ */
+export function afterTrialNote(status: PlanStatus | null, strings: Strings): string {
+  return strings.plan.afterTrialNote(paidMonthlyLimit(status))
 }
 
 /** 마이페이지의 구독 카드 (디자인 RebomiAccount). */
 export type PlanSummary = {
   name: string
   line: string
-  /** AI 처리 수와 한도 ("이번 달 AI 요약 1,240 / 3,000"). 무료이거나 아직 받지 못했으면 null. */
+  /**
+   * 이번 달 AI 처리 수와 한도 ("이번 달 AI 요약 412 / 1,000"). 유료에만 있다 — 체험·읽기 전용이거나
+   * 아직 받지 못했으면 null. 디자인의 카드에는 없는 줄이다.
+   */
   usage: string | null
+  /** 읽기 전용이면 "구독하기", 체험이면 "플랜 보기", 유료면 "구독 관리". 모두 요금제 화면을 연다. */
   button: string
-  /** 무료·체험일 때만 버튼을 채워서 강조한다. 이미 구독 중이면 조용한 버튼이다. */
+  /** 읽기 전용·체험일 때만 버튼을 채워서 강조한다. 이미 구독 중이면 조용한 버튼이다. */
   emphasized: boolean
 }
 
 /**
  * 마이페이지의 구독 카드에 보일 말. `status` 를 아직 받지 못했거나 받지 못했으면 계정 정보의
- * 요금제 이름(`plan`)만으로 그린다.
+ * 요금제 이름(`plan`)만으로 그린다 — 읽기 전용의 설명과 버튼은 그것만으로 정해진다.
  */
 export function planSummary(
   plan: PlanName,
@@ -206,7 +227,7 @@ export function planSummary(
   const used = status === null ? null : usageOf(status, strings)
   const usage = used === null ? null : `${used.label} ${used.text}`
   if (current === 'read_only') {
-    return { name, line: t.planLines.free, usage, button: t.seePlans, emphasized: true }
+    return { name, line: t.planLines.readOnly, usage, button: t.subscribe, emphasized: true }
   }
   if (current === 'trial') {
     // 남은 날은 요금제 상태를 받아야 안다.
@@ -226,9 +247,8 @@ export function planSummary(
   }
   // 마이페이지의 날짜는 해까지 적는다 (디자인 RebomiAccount). 요금제 화면의 짧은 날짜와 다르다.
   const day = strings.saved.date(new Date(expiresAt))
-  return subscription.willRenew
-    ? { ...quiet, line: t.planLines.renews(day), button: t.manageSubscription }
-    : { ...quiet, line: t.planLines.ends(day), button: t.resumeSubscription }
+  const line = subscription.willRenew ? t.planLines.renews(day) : t.planLines.ends(day)
+  return { ...quiet, line, button: t.manageSubscription }
 }
 
 export type PlanSummaryClient = Pick<ApiClient, 'getPlanStatus'>

@@ -1,5 +1,5 @@
 import type { ApiClient } from '@rebomi/api-client'
-import { failReasonOf, type FailReason } from '../library/labels'
+import { changeFailReasonOf, type ChangeFailReason } from '../library/labels'
 
 export type MailAskClient = Pick<ApiClient, 'getResurfacingSettings' | 'updateResurfacingSettings'>
 
@@ -19,8 +19,8 @@ export type MailAskState = {
   phase: 'hidden' | 'asking' | 'done'
   /** 받겠다는 답을 서버에 보내는 중. */
   busy: boolean
-  /** 켜지 못했다. 권유는 그대로 둔다. */
-  failure: FailReason | null
+  /** 켜지 못했다. 권유는 그대로 둔다. `readOnly` 는 읽기 전용 계정이라 서버가 거부한 것이다. */
+  failure: ChangeFailReason | null
 }
 
 export type MailAskStore = {
@@ -117,7 +117,7 @@ export function createMailAskStore({
         remember()
         set({ phase: 'done', busy: false, failure: null })
       } catch (error) {
-        set({ phase: 'asking', busy: false, failure: failReasonOf(error) })
+        set({ phase: 'asking', busy: false, failure: changeFailReasonOf(error) })
       }
     },
     recheck: () => check(lastHasRound),

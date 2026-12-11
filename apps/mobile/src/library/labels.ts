@@ -102,3 +102,31 @@ export type FailReason = 'unreachable' | 'failed'
 export function failReasonOf(error: unknown): FailReason {
   return error instanceof ApiError && error.code === ERROR_CODES.NETWORK ? 'unreachable' : 'failed'
 }
+
+/**
+ * 서버가 읽기 전용 계정이라 거부했는가 (403 `PAID_PLAN_REQUIRED`, billing.md BILL-7). 화면은
+ * 요금제를 보고 미리 막지 않는다 — 서버의 답을 따른다. 웹의 `isReadOnlyRefusal` 과 같다.
+ */
+export function isReadOnlyRefusal(error: unknown): boolean {
+  return error instanceof ApiError && error.code === ERROR_CODES.PAID_PLAN_REQUIRED
+}
+
+/**
+ * 바꾸려던 것(재노출 설정, 메일 수신)을 저장하지 못한 이유. `readOnly` 는 읽기 전용 계정이라
+ * 서버가 거부한 것이다 — 다시 시도해도 되지 않으므로 이유를 알린다.
+ */
+export type ChangeFailReason = FailReason | 'readOnly'
+
+export function changeFailReasonOf(error: unknown): ChangeFailReason {
+  return isReadOnlyRefusal(error) ? 'readOnly' : failReasonOf(error)
+}
+
+/** 바꾸지 못했을 때 알릴 말. `fallback` 은 그 자리의 일반 실패 문구다. */
+export function changeFailureText(
+  reason: ChangeFailReason,
+  fallback: string,
+  strings: Strings,
+): string {
+  if (reason === 'unreachable') return strings.unreachable
+  return reason === 'readOnly' ? strings.readOnly.change : fallback
+}

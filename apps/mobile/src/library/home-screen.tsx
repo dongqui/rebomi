@@ -1,4 +1,5 @@
 import type { Content } from '@rebomi/api-contract'
+import { useSyncExternalStore } from 'react'
 import {
   ActivityIndicator,
   FlatList,
@@ -9,6 +10,7 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import type { KnownPlanStore } from '../billing/known-plan'
 import { MailAskCard } from '../resurfacing/mail-ask-card'
 import type { MailAskStore } from '../resurfacing/mail-ask-store'
 import type { ResurfacingStore } from '../resurfacing/resurfacing-store'
@@ -30,14 +32,21 @@ type Props = {
   resurfacing: ResurfacingStore
   /** 회차를 처음 볼 때 한 번 권하는 메일 수신. */
   mailAsk: MailAskStore
+  /** 읽기 전용 안내를 정하는 요금제. 언제 받는지는 부르는 쪽(홈 탭)이 정한다. */
+  plan: KnownPlanStore
   /** 원문을 연다. */
   openUrl(url: string): void
   /** 머리의 버튼이 마이페이지를 연다. */
   onOpenAccount(): void
+  /** 읽기 전용 안내의 "구독하기"가 요금제 화면을 연다. */
+  onOpenPlan(): void
   /** "전체 보기"와 "보관함 보기"가 보관함 탭으로 간다. */
   onOpenLibrary(): void
   now?: () => Date
 }
+
+/** 요금제를 아직 모르는 동안 "오늘의 재발견"이 보이는 상태 — 받는 중의 뼈대다. */
+const PENDING = { kind: 'loading' } as const
 
 const reasonText = (reason: FailReason, strings: Strings) =>
   reason === 'unreachable' ? strings.unreachable : strings.home.listFailed
@@ -49,14 +58,21 @@ const reasonText = (reason: FailReason, strings: Strings) =>
  * 보는 동안에는 최근 저장을 보이지 않고, 저장한 것이 하나도 없으면 저장하는 법을 알리는 카드
  * 하나만 보인다 (`homeViewOf`). 목록은 끝에 닿으면 다음 쪽을 이어 받고, 당기면 재노출 피드와
  * 목록을 함께 새로 받는다. 회차를 처음 보는 기기에서는 "오늘의 재발견" 위에 메일로도 받을지 한 번
- * 권한다 (resurfacing.md §5 이메일). 이 권유는 모바일 디자인에는 없다 — 웹 디자인에만 있다.
+ * 권한다 (resurfacing.md §5 이메일).
+ *
+ * 읽기 전용 계정(체험이나 구독이 끝남, billing.md BILL-7)에게는 "오늘의 재발견"을 통째로 감추고
+ * 그 자리에 이유와 "구독하기"(요금제 화면)를 둔다 — 디자인대로 메일 권유의 자리 다음, 재발견의
+ * 자리 앞이다. 최근 저장과 검색 탭은 그대로다. 요금제를 아직 모르는 동안에는 재발견의 뼈대만
+ * 두고 메일도 권하지 않는다 (`homeViewOf`).
  */
 export function HomeScreen({
   store,
   resurfacing,
   mailAsk,
+  plan,
   openUrl,
   onOpenAccount,
+  onOpenPlan,
   onOpenLibrary,
   now: clock = () => new Date(),
 }: Props) {
@@ -64,10 +80,11 @@ export function HomeScreen({
   const strings = useStrings()
   const recent = useRecent(store)
   const feed = useResurfacing(resurfacing)
+  const knownPlan = useSyncExternalStore(plan.subscribe, plan.getState)
   // 저장일 표기의 기준 시각. 목록이 바뀔 때마다 다시 잡는다.
   const now = clock()
 
-  const view = homeViewOf(feed, recent)
+  const view = homeViewOf(feed, recent, knownPlan)
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.bg }]}>
@@ -82,6 +99,7 @@ export function HomeScreen({
           <RefreshControl
             refreshing={recent.refreshing}
             onRefresh={() => {
+              void plan.refresh()
               void resurfacing.refresh()
               void store.refresh()
             }}
@@ -109,19 +127,29 @@ export function HomeScreen({
               </IconButton>
             </View>
 
-            <MailAskCard
-              store={mailAsk}
-              hasRound={feed.load.kind === 'ready' && feed.round !== null}
-            />
+            {/* 재발견을 보이는 계정에게만 권한다 — 읽기 전용 계정에는 재노출이 없어 카드도 없다. */}
+            {!view.readOnly && (
+              <MailAskCard
+                store={mailAsk}
+                hasRound={
+                  view.resurfacing === 'shown' && feed.load.kind === 'ready' && feed.round !== null
+                }
+              />
+            )}
 
-            <ResurfacingSection
-              store={resurfacing}
-              state={feed}
-              first={view.first}
-              openUrl={openUrl}
-              onOpenLibrary={onOpenLibrary}
-              now={now}
-            />
+            {view.readOnly && <ReadOnlyNotice onSubscribe={onOpenPlan} theme={theme} />}
+
+            {view.resurfacing !== 'hidden' && (
+              <ResurfacingSection
+                store={resurfacing}
+                // 요금제를 알기 전에는 받은 카드가 있어도 뼈대만 보인다.
+                state={view.resurfacing === 'pending' ? { ...feed, load: PENDING } : feed}
+                first={view.first}
+                openUrl={openUrl}
+                onOpenLibrary={onOpenLibrary}
+                now={now}
+              />
+            )}
 
             {view.showRecent && (
               <View style={styles.sectionHead}>
@@ -173,6 +201,37 @@ export function HomeScreen({
       />
       <ResurfacingSnackbar store={resurfacing} state={feed} />
     </SafeAreaView>
+  )
+}
+
+/**
+ * 읽기 전용 계정의 안내 (디자인 RebomiMobile의 `isReadOnly`, billing.md BILL-7): 체험이나 구독이
+ * 끝났다는 것과 요금제 화면으로 가는 "구독하기". 모양은 디자인의 메일 권유 카드와 같다.
+ */
+function ReadOnlyNotice({ onSubscribe, theme }: { onSubscribe(): void; theme: Theme }) {
+  const t = useStrings().readOnly
+
+  return (
+    <View style={[styles.readOnly, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <Text accessibilityRole="header" style={[styles.readOnlyTitle, { color: theme.textStrong }]}>
+        {t.title}
+      </Text>
+      <Text style={[styles.readOnlyDesc, { color: theme.textSub }]}>{t.desc}</Text>
+      <View style={styles.readOnlyButtons}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.subscribe}
+          onPress={onSubscribe}
+          style={({ pressed }) => [
+            styles.smallButton,
+            { backgroundColor: theme.brand },
+            pressed && { opacity: 0.86 },
+          ]}
+        >
+          <Text style={[styles.smallButtonLabel, { color: theme.onBrand }]}>{t.subscribe}</Text>
+        </Pressable>
+      </View>
+    </View>
   )
 }
 
@@ -286,6 +345,17 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   heading: { fontSize: 17, fontWeight: '600' },
+  readOnly: {
+    marginHorizontal: 16,
+    marginTop: 6,
+    marginBottom: 10,
+    padding: 18,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  readOnlyTitle: { fontSize: 17, fontWeight: '600', lineHeight: 25.5 },
+  readOnlyDesc: { fontSize: 15, lineHeight: 22.5, marginTop: 4 },
+  readOnlyButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   seeAll: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   seeAllLabel: { fontSize: 15, fontWeight: '500' },
   notice: { fontSize: 14, lineHeight: 21, paddingHorizontal: 24, paddingBottom: 10 },

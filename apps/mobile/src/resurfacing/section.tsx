@@ -15,7 +15,12 @@ import { Snackbar } from '../ui/snackbar'
 import { useStrings } from '../use-strings'
 import { Deck } from './deck'
 import { DetailSheet } from './detail-sheet'
-import type { ResurfacingState, ResurfacingStore, Tally } from './resurfacing-store'
+import {
+  noticeText,
+  type ResurfacingState,
+  type ResurfacingStore,
+  type Tally,
+} from './resurfacing-store'
 
 /** 알림이 스스로 사라지기까지. */
 const NOTICE_MS = 6000
@@ -273,7 +278,6 @@ export function ResurfacingSnackbar({
   state: ResurfacingState
 }) {
   const strings = useStrings()
-  const t = strings.resurfacing
   const { notice } = state
 
   useEffect(() => {
@@ -283,15 +287,7 @@ export function ResurfacingSnackbar({
   }, [notice, store])
 
   if (notice === null) return null
-  const text = {
-    later: t.msgLater,
-    stopped: t.msgStop,
-    trashed: strings.search.trashed,
-    restored: t.restored,
-    actionFailed: t.actionFailed,
-    deleteFailed: strings.search.deleteFailed,
-    undoFailed: strings.search.undoFailed,
-  }[notice.kind]
+  const text = noticeText(notice, strings)
   const undoable = notice.kind === 'trashed' || notice.kind === 'undoFailed'
 
   return (

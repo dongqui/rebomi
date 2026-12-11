@@ -212,6 +212,18 @@ describe('빈도 (RES-6)', () => {
     expect(store.getState().failure).toBeNull()
   })
 
+  it('읽기 전용 계정이라 거부되면(403 PAID_PLAN_REQUIRED) 되돌리고 그 이유를 남긴다', async () => {
+    const { open } = await setup({
+      put: () => ({ status: 403, body: errorBody('PAID_PLAN_REQUIRED') }),
+    })
+    const store = await open()
+
+    store.setFrequency('daily')
+
+    await vi.waitFor(() => expect(store.getState().failure).toBe('readOnly'))
+    expect(values(store).frequency).toBe('thrice_weekly')
+  })
+
   it('같은 값을 다시 고르면 보내지 않는다', async () => {
     const { open, puts } = await setup()
     const store = await open()
@@ -373,5 +385,10 @@ describe('문구', () => {
     expect(saveFailureText('failed', ko)).toBe('저장하지 못했어요. 다시 시도해 주세요.')
     expect(saveFailureText('unreachable', ko)).toBe(ko.unreachable)
     expect(saveFailureText('failed', en)).toBe('We couldn’t save that. Please try again.')
+    // 읽기 전용이라 거부된 것은 다시 시도하라고 하지 않는다.
+    expect(saveFailureText('readOnly', ko)).toBe('체험이나 구독이 끝나서 바꿀 수 없어요.')
+    expect(saveFailureText('readOnly', en)).toBe(
+      'Your trial or subscription has ended, so you can’t change this.',
+    )
   })
 })
