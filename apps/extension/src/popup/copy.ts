@@ -30,6 +30,10 @@ type Copy = {
   retry: string
   blocked: string
   blockedSub: string
+  /** 읽기 전용 계정이라 저장이 거부됐을 때. 버튼은 웹의 요금제 화면을 연다 (billing BILL-7). */
+  readOnly: string
+  readOnlySub: string
+  readOnlyButton: string
 }
 
 export const COPY: Record<PopupLocale, Copy> = {
@@ -74,6 +78,9 @@ export const COPY: Record<PopupLocale, Copy> = {
     retry: '다시 시도',
     blocked: '저장할 수 없는 페이지예요',
     blockedSub: '새 탭이나 브라우저 설정 화면에는 저장할 링크가 없어요.',
+    readOnly: '지금은 저장할 수 없어요',
+    readOnlySub: '체험이나 구독이 끝났어요. 구독하면 다시 저장할 수 있어요.',
+    readOnlyButton: '구독하기',
   },
   en: {
     open: 'Open Rebomi',
@@ -116,5 +123,8 @@ export const COPY: Record<PopupLocale, Copy> = {
     retry: 'Try again',
     blocked: 'This page can’t be saved',
     blockedSub: 'New tabs and browser settings don’t have a link to save.',
+    readOnly: 'You can’t save right now',
+    readOnlySub: 'Your trial or subscription has ended. Subscribe to save again.',
+    readOnlyButton: 'Subscribe',
   },
 }

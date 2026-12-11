@@ -16,6 +16,8 @@ type Props = {
   openLogin: () => void
   /** 웹 앱을 새 탭으로 연다. */
   openApp: () => void
+  /** 웹의 요금제 화면을 새 탭으로 연다. 확장 안에서는 결제하지 않는다. */
+  openPlan: () => void
   /** 지금 보고 있는 탭을 캡처한다. */
   capture: () => Promise<Capture>
   /** 글의 언어. 주지 않으면 브라우저의 언어를 따른다. */
@@ -52,14 +54,24 @@ function itemOfContent(content: Content): Item {
 const codeOf = (error: unknown): string => (error instanceof ApiError ? error.code : 'UNKNOWN')
 
 /**
+ * 서버가 읽기 전용 계정이라 거부했는가 (403 `PAID_PLAN_REQUIRED`, billing.md BILL-7). 확장은
+ * 요금제를 미리 묻지 않는다 — 저장 요청의 답을 따른다.
+ */
+const isReadOnlyRefusal = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === ERROR_CODES.PAID_PLAN_REQUIRED
+
+/**
  * 확장의 팝업 (디자인 RebomiExtension). 열면 바로 지금 페이지를 저장한다 (capture.md CAP-2) —
  * 캡처 전에 안내로 막지 않고, 결과에 추출 수준을 함께 보여 본문이 저장됐음을 알린다. 잘못
  * 눌렀으면 "실행 취소"로 휴지통에 보낸다.
  *
  * 확장에는 로그인 화면이 없다(account ACC-9). 로그인돼 있지 않으면 저장하지 않고 알리며,
  * 버튼으로 웹 로그인 페이지를 연다 — 열자마자 탭을 띄우면 팝업이 닫혀 이유를 알 수 없다.
+ *
+ * 체험이나 구독이 끝난 읽기 전용 계정의 저장은 서버가 거부한다(billing BILL-7). 그때는
+ * "저장하지 못했어요" 대신 이유를 보이고, 버튼으로 웹의 요금제 화면을 연다.
  */
-export function Popup({ client, tokens, openLogin, openApp, capture, locale }: Props) {
+export function Popup({ client, tokens, openLogin, openApp, openPlan, capture, locale }: Props) {
   const session = useSession(client, tokens)
   const [language] = useState(() => locale ?? popupLocale(globalThis.navigator?.language))
   const t = COPY[language]
@@ -79,7 +91,9 @@ export function Popup({ client, tokens, openLogin, openApp, capture, locale }: P
 
       {session.status === 'checking' && <Status busy title={t.checking} />}
 
-      {session.status === 'signed-in' && <SavePage client={client} capture={capture} t={t} />}
+      {session.status === 'signed-in' && (
+        <SavePage client={client} capture={capture} openPlan={openPlan} t={t} />
+      )}
 
       {session.status === 'signed-out' && (
         <>
@@ -179,6 +193,7 @@ function Foot({ children }: { children: ReactNode }) {
 type SaveOutcome =
   | { kind: 'saved'; status: CreateContentStatus; content: Content }
   | { kind: 'blocked' }
+  | { kind: 'read-only' }
   | { kind: 'failed'; code: string; item: Item | null }
 
 /** 한 번의 저장 시도. 캡처가 끝나면 무엇을 저장하는지부터 알 수 있다. */
@@ -201,6 +216,7 @@ function startSave(client: Client, capture: () => Promise<Capture>, number: numb
       const response = await client.saveContent(toSaveRequest(result))
       return { kind: 'saved', status: response.status, content: response.content }
     } catch (error) {
+      if (isReadOnlyRefusal(error)) return { kind: 'read-only' }
       return { kind: 'failed', code: codeOf(error), item: await item }
     }
   })()
@@ -223,8 +239,9 @@ type View =
 function SavePage({
   client,
   capture,
+  openPlan,
   t,
-}: Pick<Props, 'client' | 'capture'> & { t: (typeof COPY)[PopupLocale] }) {
+}: Pick<Props, 'client' | 'capture' | 'openPlan'> & { t: (typeof COPY)[PopupLocale] }) {
   const [view, setView] = useState<View>({ kind: 'saving', item: null })
   const [attempt, setAttempt] = useState(0)
   // 저장은 되돌릴 수 없는 요청이다. 개발 모드가 효과를 두 번 돌려도 시도마다 한 번만 보낸다.
@@ -279,6 +296,19 @@ function SavePage({
 
     case 'blocked':
       return <Status title={t.blocked} sub={t.blockedSub} />
+
+    // 다시 시도해도 같은 답이다. 페이지 정보 줄도 다시 시도도 두지 않고 결제로 가는 길만 둔다.
+    case 'read-only':
+      return (
+        <>
+          <Status alert title={t.readOnly} sub={t.readOnlySub} />
+          <Foot>
+            <button type="button" className="rbx-button" onClick={openPlan}>
+              {t.readOnlyButton}
+            </button>
+          </Foot>
+        </>
+      )
 
     case 'failed':
       return (

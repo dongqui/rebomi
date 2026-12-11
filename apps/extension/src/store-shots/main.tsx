@@ -2,7 +2,7 @@
  * 스토어 스크린샷용 화면 (Issue #202). 확장에 들어가지 않는다 — `pnpm store:shots` 가 이
  * 페이지를 띄워 찍는다. 실제 팝업 컴포넌트를 가짜 서버 응답으로 그린다.
  *
- * `?state=saved|duplicate|signin|blocked&lang=ko|en&theme=light|dark`
+ * `?state=saved|duplicate|signin|blocked|readonly&lang=ko|en&theme=light|dark`
  */
 import { ApiError } from '@rebomi/api-client'
 import type { Content, CreateContentStatus } from '@rebomi/api-contract'
@@ -67,7 +67,10 @@ const client = {
     state === 'signin'
       ? Promise.reject(new ApiError({ code: 'UNAUTHENTICATED', message: '', status: 401 }))
       : Promise.resolve({ accessToken: 'shot' }),
-  saveContent: () => Promise.resolve({ status, content }),
+  saveContent: () =>
+    state === 'readonly'
+      ? Promise.reject(new ApiError({ code: 'PAID_PLAN_REQUIRED', message: '', status: 403 }))
+      : Promise.resolve({ status, content }),
   trashContent: () => Promise.resolve(content),
 } as unknown as Parameters<typeof Popup>[0]['client']
 
@@ -111,6 +114,7 @@ createRoot(container).render(
         capture={capture}
         openLogin={() => {}}
         openApp={() => {}}
+        openPlan={() => {}}
         locale={lang}
       />
     </div>
