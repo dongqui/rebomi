@@ -340,7 +340,10 @@ export type AppCopy = {
     msgLater: string
     msgStop: string
     actionFailed: string
-    restored: string
+    /** 지나간 회차의 카드라 처리를 되돌릴 수 없다 (409 `RESURFACING_ROUND_PASSED`). */
+    undoRoundPassed: string
+    /** 삭제를 되돌릴 때 콘텐츠는 복구했지만 카드는 되돌리지 못했다. */
+    undoCardFailed: string
     /** 재노출 설정으로 가는 링크. */
     settings: string
     /** 첫 회차를 볼 때 한 번 권하는 메일 수신 (resurfacing.md §5 이메일, 디자인 RebomiWeb의 홈). */
@@ -814,9 +817,10 @@ const ko: AppCopy = {
       `${count}${{ day: '일', week: '주', month: '달', year: '년' }[unit]} 전 저장`,
     msgLater: '다음에 다시 보여드릴게요',
     msgStop: '홈에 다시 보여드리지 않을게요',
-    // 아래 둘은 디자인에 없는 문구다.
+    // 아래 셋은 디자인에 없는 문구다.
     actionFailed: '처리하지 못했어요. 다시 시도해 주세요.',
-    restored: '휴지통에서 되살렸어요. 최근 저장에서 볼 수 있어요.',
+    undoRoundPassed: '지난 재발견의 카드라서 되돌릴 수 없어요.',
+    undoCardFailed: '휴지통에서 되살렸지만 카드는 되돌리지 못했어요.',
     settings: '재노출 설정',
     mailAskTitle: '메일로도 받아 보시겠어요?',
     mailAskDesc:
@@ -1274,7 +1278,8 @@ const en: AppCopy = {
     msgLater: 'We’ll show it again later',
     msgStop: 'We won’t show it on home again',
     actionFailed: 'That didn’t go through. Please try again.',
-    restored: 'Restored from the trash. You’ll find it in Recently saved.',
+    undoRoundPassed: 'That card is from an earlier set of finds, so we can’t bring it back.',
+    undoCardFailed: 'Restored from the trash, but we couldn’t bring the card back.',
     settings: 'Resurfacing settings',
     mailAskTitle: 'Get these by email too?',
     mailAskDesc:

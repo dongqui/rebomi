@@ -125,6 +125,14 @@ function Deck({
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
+  // 되돌려서 다시 보이는 카드로 초점을 옮긴다 — "되돌리기"를 누르면 알림이 닫혀 초점이 갈 곳이
+  // 없고, 화면 읽기 프로그램은 카드가 돌아온 것을 알 수 없다.
+  const restoredId = resurfacing.restored?.contentId
+  const cardId = card.content.id
+  useEffect(() => {
+    if (restoredId === cardId) top.current?.focus()
+  }, [restoredId, cardId])
+
   const stamps = (shown: 'later' | 'delete' | null, opacity = 1) => {
     top.current?.querySelectorAll<HTMLElement>('[data-stamp]').forEach((stamp) => {
       stamp.style.opacity = stamp.dataset.stamp === shown ? String(opacity) : '0'
@@ -514,9 +522,9 @@ export function ResurfacingPending() {
  * 회차를 처음 보는 브라우저에서는 카드 위에 메일로도 받을지 한 번 권한다 (§5 이메일,
  * `use-mail-ask.ts`, 디자인의 같은 카드).
  *
- * 디자인의 "목록으로 보기"는 없다 — 카드를 하나씩 넘기는 보기만 있다. 디자인은 "나중에"와
- * "재노출 중단"의 알림에도 "되돌리기"를 두지만, 처리한 카드를 피드로 되돌리는 API가 없어
- * 붙이지 않았다.
+ * 디자인의 "목록으로 보기"는 없다 — 카드를 하나씩 넘기는 보기만 있다. "나중에"·"재노출
+ * 중단"·삭제의 알림에는 "되돌리기"가 있고, 되돌린 카드는 회차의 제자리에 다시 보인다
+ * (`use-resurfacing.ts`, Issue #207).
  */
 export function ResurfacingSection({ now }: { now: Date }) {
   const copy = useCopy()

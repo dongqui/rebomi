@@ -70,6 +70,10 @@ type Routes = {
   feed: () => FakeResponse
   /** 카드 액션. 주지 않으면 그 콘텐츠를 그대로 돌려준다. */
   act?: (id: string, action: string) => FakeResponse
+  /** 카드 처리 되돌리기. 주지 않으면 그 카드를 처리 전 모양으로 돌려준다. */
+  undo?: (id: string) => FakeResponse
+  /** 휴지통에서 복구. 주지 않으면 그 콘텐츠를 그대로 돌려준다. */
+  restore?: (id: string) => FakeResponse
   /** 최근 저장의 목록. 주지 않으면 피드의 콘텐츠다. */
   list?: Content[]
 }
@@ -101,9 +105,17 @@ async function setup(
         ? routes.act(card[1]!, card[2]!)
         : { status: 200, body: known.get(card[1]!) }
     }
+    const undo = /^\/resurfacing\/cards\/([^/]+)\/action$/.exec(request.path)
+    if (undo && request.method === 'DELETE') {
+      return routes.undo
+        ? routes.undo(undo[1]!)
+        : { status: 200, body: { content: known.get(undo[1]!), openedAt: null } }
+    }
     const restore = /^\/contents\/([^/]+)\/restore$/.exec(request.path)
     if (restore && request.method === 'POST') {
-      return { status: 200, body: known.get(restore[1]!) }
+      return routes.restore
+        ? routes.restore(restore[1]!)
+        : { status: 200, body: known.get(restore[1]!) }
     }
     return { status: 404, body: errorBody('NOT_FOUND') }
   })
@@ -139,7 +151,20 @@ const DONE = '오늘의 재발견을 마쳤어요'
 const card = () => screen.findByRole('group', { name: CARD })
 const cardNow = () => screen.getByRole('group', { name: CARD })
 const acts = (requests: FakeRequest[]) =>
-  requests.filter((r) => r.path.startsWith('/resurfacing/cards/')).map((r) => r.path)
+  requests
+    .filter((r) => r.path.startsWith('/resurfacing/cards/') && r.method === 'POST')
+    .map((r) => r.path)
+/** 카드 처리를 되돌린 요청과 휴지통에서 복구한 요청을 보낸 순서대로. */
+const undone = (requests: FakeRequest[]) =>
+  requests
+    .filter(
+      (r) =>
+        (r.method === 'DELETE' && r.path.startsWith('/resurfacing/cards/')) ||
+        r.path.endsWith('/restore'),
+    )
+    .map((r) => `${r.method} ${r.path}`)
+/** 마친 화면에서 그 줄의 개수. 줄이 없으면 `undefined` 다. */
+const doneCount = (label: string) => screen.queryByText(label)?.nextElementSibling?.textContent
 const button = (name: string) => screen.getByRole('button', { name })
 const confirmDelete = () =>
   within(screen.getByRole('alertdialog', { name: '이 콘텐츠를 삭제할까요?' }))
@@ -466,25 +491,6 @@ describe('삭제하기 (RES-5)', () => {
     expect(acts(fake.requests)).toEqual([])
   })
 
-  it('되돌리면 휴지통에서 되살리고 최근 저장을 다시 받는다', async () => {
-    const feed = one()
-    const { id } = feed.cards[0]!.content
-    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
-    await card()
-
-    await userEvent.click(button('삭제하기'))
-    await userEvent.click(confirmDelete().getByRole('button', { name: '삭제하기' }))
-    await userEvent.click(await screen.findByRole('button', { name: '되돌리기' }))
-
-    await waitFor(() =>
-      expect(fake.requests.some((r) => r.path === `/contents/${id}/restore`)).toBe(true),
-    )
-    expect(
-      await screen.findByText('휴지통에서 되살렸어요. 최근 저장에서 볼 수 있어요.'),
-    ).toBeDefined()
-    expect(await screen.findAllByRole('listitem')).toHaveLength(1)
-  })
-
   it('서버가 받지 못하면 카드가 돌아오고 삭제하지 못했다고 알린다', async () => {
     const feed = one()
     await setup({
@@ -564,7 +570,7 @@ describe('원문 열기와 자세히 보기 (RES-5)', () => {
     expect(panel.getByText('주말에 읽기')).toBeDefined()
     expect(panel.getByText('2026년 11월 1일')).toBeDefined()
     // 출처는 주소에서 `https://` 를 뗀 것이다.
-    expect(panel.getByText('example.com/50')).toBeDefined()
+    expect(panel.getByText(item.url.replace('https://', ''))).toBeDefined()
     expect(panel.queryByText(item.url)).toBeNull()
     expect(panel.getByText('본문 전체를 읽고 요약했어요')).toBeDefined()
     expect(acts(fake.requests)).toEqual([`/resurfacing/cards/${item.id}/view`])
@@ -675,5 +681,357 @@ describe('읽기 전용 계정 (billing BILL-7, Issue #221)', () => {
     expect(await screen.findByText('체험이나 구독이 끝나서 바꿀 수 없어요.')).toBeDefined()
     expect(screen.queryByText('처리하지 못했어요. 다시 시도해 주세요.')).toBeNull()
     expect(within(cardNow()).getByRole('heading', { name: '쉬는 법' })).toBeDefined()
+  })
+})
+
+describe('처리한 카드 되돌리기 (RES-5, Issue #207)', () => {
+  const three = () =>
+    feedOf([
+      content({ title: '쉬는 법' }),
+      content({ title: '걷는 법' }),
+      content({ title: '자는 법' }),
+    ])
+  const UNDO = '되돌리기'
+  const pressUndo = async (name = UNDO) =>
+    userEvent.click(await screen.findByRole('button', { name }))
+  const stopCard = async () => {
+    const deck = screen.getByRole('region', { name: '오늘의 재발견' })
+    await userEvent.click(within(deck).getByRole('button', { name: '더 보기' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: '재노출 중단' }))
+  }
+  const deleteCard = async () => {
+    await userEvent.click(button('삭제하기'))
+    await userEvent.click(confirmDelete().getByRole('button', { name: '삭제하기' }))
+  }
+
+  it('"나중에"를 되돌리면 서버에 알리고 카드가 넘기던 자리에 다시 보인다', async () => {
+    const feed = three()
+    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
+    await card()
+
+    await userEvent.click(button('넘기기'))
+    await userEvent.click(button('나중에 다시 보기'))
+    expect(await screen.findByText('다음에 다시 보여드릴게요')).toBeDefined()
+    expect(within(cardNow()).getByRole('heading', { name: '자는 법' })).toBeDefined()
+    expect(screen.getByLabelText('2개 중 2번째')).toBeDefined()
+
+    await pressUndo()
+
+    await waitFor(() =>
+      expect(within(cardNow()).getByRole('heading', { name: '걷는 법' })).toBeDefined(),
+    )
+    expect(undone(fake.requests)).toEqual([
+      `DELETE /resurfacing/cards/${feed.cards[1]!.content.id}/action`,
+    ])
+    expect(screen.getByLabelText('3개 중 2번째')).toBeDefined()
+    // 알림은 닫히고, 실패했다는 말도 없다.
+    expect(screen.queryByText('다음에 다시 보여드릴게요')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('그 사이 다른 카드로 넘어갔어도 되돌린 카드는 회차의 제자리에 놓이고 그 카드가 보인다', async () => {
+    await setup({ feed: () => ({ status: 200, body: three() }) })
+    await card()
+
+    await userEvent.click(button('나중에 다시 보기'))
+    await screen.findByRole('button', { name: UNDO })
+    await userEvent.click(button('넘기기'))
+    expect(within(cardNow()).getByRole('heading', { name: '자는 법' })).toBeDefined()
+
+    await pressUndo()
+
+    await waitFor(() =>
+      expect(within(cardNow()).getByRole('heading', { name: '쉬는 법' })).toBeDefined(),
+    )
+    expect(screen.getByLabelText('3개 중 1번째')).toBeDefined()
+    await userEvent.click(button('넘기기'))
+    expect(within(cardNow()).getByRole('heading', { name: '걷는 법' })).toBeDefined()
+  })
+
+  it('"나중에"를 되돌리면 마친 화면의 개수가 그만큼 줄어든다', async () => {
+    await setup({
+      feed: () => ({
+        status: 200,
+        body: feedOf([content({ title: '쉬는 법' }), content({ title: '걷는 법' })]),
+      }),
+    })
+    await card()
+
+    await userEvent.click(button('나중에 다시 보기'))
+    await waitFor(() =>
+      expect(within(cardNow()).getByRole('heading', { name: '걷는 법' })).toBeDefined(),
+    )
+    await userEvent.click(button('나중에 다시 보기'))
+    expect(await screen.findByRole('heading', { name: DONE })).toBeDefined()
+    await waitFor(() => expect(doneCount('나중에 다시 볼 콘텐츠')).toBe('2개'))
+
+    // 마친 화면이 떠 있었으면 카드로 돌아온다.
+    await pressUndo()
+    await waitFor(() =>
+      expect(within(cardNow()).getByRole('heading', { name: '걷는 법' })).toBeDefined(),
+    )
+    expect(screen.queryByRole('heading', { name: DONE })).toBeNull()
+    expect(screen.getByLabelText('1개 중 1번째')).toBeDefined()
+
+    await userEvent.click(button('넘기기'))
+    expect(await screen.findByRole('heading', { name: DONE })).toBeDefined()
+    expect(doneCount('나중에 다시 볼 콘텐츠')).toBe('1개')
+  })
+
+  it('"재노출 중단"을 되돌리면 카드가 다시 보이고 마친 화면에서 그 줄이 빠진다', async () => {
+    const feed = feedOf([content({ title: '쉬는 법' })])
+    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
+    await card()
+
+    await stopCard()
+    expect(await screen.findByText('홈에 다시 보여드리지 않을게요')).toBeDefined()
+    expect(doneCount('다시 보여드리지 않을 콘텐츠')).toBe('1개')
+
+    await pressUndo()
+
+    await waitFor(() =>
+      expect(within(cardNow()).getByRole('heading', { name: '쉬는 법' })).toBeDefined(),
+    )
+    expect(undone(fake.requests)).toEqual([
+      `DELETE /resurfacing/cards/${feed.cards[0]!.content.id}/action`,
+    ])
+    await userEvent.click(button('넘기기'))
+    expect(await screen.findByRole('heading', { name: DONE })).toBeDefined()
+    expect(doneCount('다시 보여드리지 않을 콘텐츠')).toBeUndefined()
+  })
+
+  it('삭제를 되돌리면 휴지통에서 복구한 다음 카드를 되돌린다. 카드와 최근 저장에 다시 보인다', async () => {
+    const feed = feedOf([content({ title: '쉬는 법' })])
+    const { id } = feed.cards[0]!.content
+    // 저장한 것이 하나 더 있다 — 하나뿐인 것을 지우면 첫 사용 안내로 바뀐다.
+    const fake = await setup({
+      feed: () => ({ status: 200, body: feed }),
+      list: [feed.cards[0]!.content, content({ title: '남는 글' })],
+    })
+    await card()
+
+    await deleteCard()
+    expect(await screen.findByRole('heading', { name: DONE })).toBeDefined()
+    await waitFor(() => expect(screen.queryAllByRole('listitem')).toHaveLength(1))
+    await pressUndo()
+
+    await waitFor(() =>
+      expect(within(cardNow()).getByRole('heading', { name: '쉬는 법' })).toBeDefined(),
+    )
+    expect(undone(fake.requests)).toEqual([
+      `POST /contents/${id}/restore`,
+      `DELETE /resurfacing/cards/${id}/action`,
+    ])
+    await waitFor(() => expect(screen.queryAllByRole('listitem')).toHaveLength(2))
+    // 카드가 돌아오므로 최근 저장에서 보라는 안내는 없다.
+    expect(screen.queryByText(/최근 저장에서 볼 수 있어요/)).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+
+    await userEvent.click(button('넘기기'))
+    expect(await screen.findByRole('heading', { name: DONE })).toBeDefined()
+    expect(doneCount('휴지통으로 옮긴 콘텐츠')).toBeUndefined()
+  })
+
+  it('지나간 회차의 카드라 되돌리지 못하면 그 이유를 알리고 카드는 처리된 채로 남는다', async () => {
+    await setup({
+      feed: () => ({ status: 200, body: feedOf([content({ title: '쉬는 법' })]) }),
+      undo: () => ({ status: 409, body: errorBody('RESURFACING_ROUND_PASSED') }),
+    })
+    await card()
+
+    await userEvent.click(button('나중에 다시 보기'))
+    await pressUndo()
+
+    expect(await screen.findByText('지난 재발견의 카드라서 되돌릴 수 없어요.')).toBeDefined()
+    expect(screen.queryByRole('group', { name: CARD })).toBeNull()
+    expect(screen.getByRole('heading', { name: DONE })).toBeDefined()
+    expect(doneCount('나중에 다시 볼 콘텐츠')).toBe('1개')
+    // 되돌릴 수 없는 것이라 다시 누를 "되돌리기"는 없다.
+    expect(screen.queryByRole('button', { name: UNDO })).toBeNull()
+  })
+
+  it('그 밖의 이유로 되돌리지 못하면 되돌리지 못했다고 알리고 카드는 처리된 채로 남는다', async () => {
+    await setup({
+      feed: () => ({ status: 200, body: feedOf([content({ title: '쉬는 법' })]) }),
+      undo: () => ({ status: 500, body: errorBody('INTERNAL') }),
+    })
+    await card()
+
+    await stopCard()
+    await pressUndo()
+
+    expect(await screen.findByText('되돌리지 못했어요. 다시 시도해 주세요.')).toBeDefined()
+    expect(screen.queryByRole('group', { name: CARD })).toBeNull()
+    expect(doneCount('다시 보여드리지 않을 콘텐츠')).toBe('1개')
+  })
+
+  it('삭제를 되돌릴 때 복구는 됐는데 카드를 되돌리지 못하면, 콘텐츠는 복구된 채로 두고 알린다', async () => {
+    const feed = feedOf([content({ title: '쉬는 법' })])
+    const fake = await setup({
+      feed: () => ({ status: 200, body: feed }),
+      list: [feed.cards[0]!.content, content({ title: '남는 글' })],
+      undo: () => ({ status: 500, body: errorBody('INTERNAL') }),
+    })
+    await card()
+
+    await deleteCard()
+    await waitFor(() => expect(screen.queryAllByRole('listitem')).toHaveLength(1))
+    await pressUndo()
+
+    expect(await screen.findByText('휴지통에서 되살렸지만 카드는 되돌리지 못했어요.')).toBeDefined()
+    expect(undone(fake.requests)).toHaveLength(2)
+    // 콘텐츠는 최근 저장에 돌아왔고, 카드는 돌아오지 않았다.
+    await waitFor(() => expect(screen.queryAllByRole('listitem')).toHaveLength(2))
+    expect(screen.queryByRole('group', { name: CARD })).toBeNull()
+    expect(screen.getByRole('heading', { name: DONE })).toBeDefined()
+    // 휴지통에 있지 않으므로 삭제한 것으로 세지 않는다.
+    expect(doneCount('휴지통으로 옮긴 콘텐츠')).toBeUndefined()
+  })
+
+  it('삭제를 되돌릴 때 복구부터 실패하면 카드를 되돌리지 않는다', async () => {
+    const feed = feedOf([content({ title: '쉬는 법' })])
+    const { id } = feed.cards[0]!.content
+    const fake = await setup({
+      feed: () => ({ status: 200, body: feed }),
+      list: [feed.cards[0]!.content, content({ title: '남는 글' })],
+      restore: () => ({ status: 500, body: errorBody('INTERNAL') }),
+    })
+    await card()
+
+    await deleteCard()
+    await pressUndo()
+
+    expect(await screen.findByText('되돌리지 못했어요. 다시 시도해 주세요.')).toBeDefined()
+    expect(undone(fake.requests)).toEqual([`POST /contents/${id}/restore`])
+    expect(screen.queryByRole('group', { name: CARD })).toBeNull()
+    expect(doneCount('휴지통으로 옮긴 콘텐츠')).toBe('1개')
+  })
+
+  it('키보드로 "되돌리기"에 닿아 누를 수 있고, 되돌린 카드로 초점이 간다', async () => {
+    const fake = await setup({ feed: () => ({ status: 200, body: three() }) })
+
+    // 카드에 초점을 두고 → 키로 "나중에"를 한다.
+    ;(await card()).focus()
+    await userEvent.keyboard('{ArrowRight}')
+    const undoButton = await screen.findByRole('button', { name: UNDO })
+    // 알림의 글은 화면 읽기 프로그램이 읽어 준다.
+    expect(screen.getByRole('status').textContent).toBe('다음에 다시 보여드릴게요')
+
+    for (let presses = 0; presses < 80 && document.activeElement !== undoButton; presses += 1) {
+      await userEvent.tab()
+    }
+    expect(document.activeElement).toBe(undoButton)
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() =>
+      expect(within(cardNow()).getByRole('heading', { name: '쉬는 법' })).toBeDefined(),
+    )
+    expect(undone(fake.requests)).toHaveLength(1)
+    expect(document.activeElement).toBe(cardNow())
+  })
+
+  it('새로 고쳐도 되돌린 카드가 피드에 있다 — 서버가 준 피드를 그대로 보인다', async () => {
+    const feed = feedOf([content({ title: '쉬는 법' }), content({ title: '걷는 법' })])
+    // 서버가 아는 것: 처리한 카드는 피드에서 빠지고, 되돌리면 제자리로 돌아온다.
+    const handled = new Set<string>()
+    const routes: Routes = {
+      feed: () => ({
+        status: 200,
+        body: { ...feed, cards: feed.cards.filter((item) => !handled.has(item.content.id)) },
+      }),
+      act: (id) => {
+        handled.add(id)
+        return { status: 200, body: feed.cards.find((item) => item.content.id === id)!.content }
+      },
+      undo: (id) => {
+        handled.delete(id)
+        return { status: 200, body: feed.cards.find((item) => item.content.id === id) }
+      },
+    }
+    await setup(routes)
+    await card()
+
+    await userEvent.click(button('나중에 다시 보기'))
+    await pressUndo()
+    await waitFor(() =>
+      expect(within(cardNow()).getByRole('heading', { name: '쉬는 법' })).toBeDefined(),
+    )
+
+    cleanup()
+    await setup(routes)
+
+    expect(within(await card()).getByRole('heading', { name: '쉬는 법' })).toBeDefined()
+    expect(screen.getByLabelText('2개 중 1번째')).toBeDefined()
+  })
+
+  it('영어 화면의 알림과 실패 문구', async () => {
+    let fail: string | null = null
+    await setup(
+      {
+        feed: () => ({
+          status: 200,
+          body: feedOf([content({ title: 'Rest' }), content({ title: 'Walk' })]),
+        }),
+        undo: (id) =>
+          fail === null
+            ? { status: 200, body: { content: content({ id, title: 'Rest' }), openedAt: null } }
+            : { status: fail === 'INTERNAL' ? 500 : 409, body: errorBody(fail) },
+      },
+      { locale: 'en' },
+    )
+    const enCard = () => screen.getByRole('group', { name: CARD_EN })
+    await screen.findByRole('group', { name: CARD_EN })
+
+    await userEvent.click(button('See it again later'))
+    expect(await screen.findByText('We’ll show it again later')).toBeDefined()
+    await pressUndo('Undo')
+    await waitFor(() =>
+      expect(within(enCard()).getByRole('heading', { name: 'Rest' })).toBeDefined(),
+    )
+
+    fail = 'RESURFACING_ROUND_PASSED'
+    await userEvent.click(button('See it again later'))
+    await pressUndo('Undo')
+    expect(
+      await screen.findByText(
+        'That card is from an earlier set of finds, so we can’t bring it back.',
+      ),
+    ).toBeDefined()
+
+    fail = 'INTERNAL'
+    await userEvent.click(
+      within(screen.getByRole('region', { name: 'Today’s finds' })).getByRole('button', {
+        name: 'More',
+      }),
+    )
+    await userEvent.click(screen.getByRole('menuitem'))
+    expect(await screen.findByText('We won’t show it on home again')).toBeDefined()
+    await pressUndo('Undo')
+    expect(await screen.findByText('We couldn’t undo that. Please try again.')).toBeDefined()
+  })
+
+  it('영어 화면에서 삭제를 되돌리다 카드만 되돌리지 못했을 때의 문구', async () => {
+    const feed = feedOf([content({ title: 'Rest' })])
+    await setup(
+      {
+        feed: () => ({ status: 200, body: feed }),
+        list: [feed.cards[0]!.content, content({ title: 'Stays' })],
+        undo: () => ({ status: 409, body: errorBody('RESURFACING_ROUND_PASSED') }),
+      },
+      { locale: 'en' },
+    )
+
+    fireEvent.keyDown(await screen.findByRole('group', { name: CARD_EN }), { key: 'ArrowLeft' })
+    await userEvent.click(
+      within(screen.getByRole('alertdialog', { name: 'Delete this item?' })).getByRole('button', {
+        name: 'Delete',
+      }),
+    )
+    // 알림의 글 "Moved to trash"는 마친 화면의 줄 이름과 같아 여기서 찾지 않는다.
+    await pressUndo('Undo')
+
+    expect(
+      await screen.findByText('Restored from the trash, but we couldn’t bring the card back.'),
+    ).toBeDefined()
   })
 })
