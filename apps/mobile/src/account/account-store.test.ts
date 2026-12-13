@@ -10,6 +10,8 @@ import {
   initialOf,
   nameMessage,
   nameProblem,
+  signedWithLine,
+  versionLine,
   type AccountStore,
 } from './account-store'
 
@@ -23,6 +25,7 @@ const account = (patch: Partial<Account> = {}): Account => ({
   name: '김리보',
   plan: 'trial',
   locale: null,
+  loginProviders: ['google'],
   ...patch,
 })
 
@@ -93,6 +96,49 @@ describe('이름 자리에 보이는 말', () => {
   })
 })
 
+describe('로그인 수단 줄 (MY-8, 디자인 RebomiAccount의 signedWith)', () => {
+  const ko = stringsFor('ko')
+  const en = stringsFor('en')
+
+  it('Google로 로그인한 계정', () => {
+    const google = account({ loginProviders: ['google'] })
+    expect(signedWithLine(google, ko)).toBe('Google로 로그인함')
+    expect(signedWithLine(google, en)).toBe('Signed in with Google')
+  })
+
+  it('Apple로 로그인한 계정', () => {
+    const apple = account({ loginProviders: ['apple'] })
+    expect(signedWithLine(apple, ko)).toBe('Apple로 로그인함')
+    expect(signedWithLine(apple, en)).toBe('Signed in with Apple')
+  })
+
+  it('둘 다 붙은 계정은 붙은 순서대로 한 줄이다', () => {
+    const both = account({ loginProviders: ['google', 'apple'] })
+    expect(signedWithLine(both, ko)).toBe('Google, Apple로 로그인함')
+    expect(signedWithLine(both, en)).toBe('Signed in with Google and Apple')
+    const appleFirst = account({ loginProviders: ['apple', 'google'] })
+    expect(signedWithLine(appleFirst, ko)).toBe('Apple, Google로 로그인함')
+    expect(signedWithLine(appleFirst, en)).toBe('Signed in with Apple and Google')
+  })
+
+  it('수단이 없으면 줄이 없다', () => {
+    expect(signedWithLine(account({ loginProviders: [] }), ko)).toBeNull()
+  })
+})
+
+describe('버전 줄 (디자인 RebomiAccount의 version)', () => {
+  it('앱 설정의 버전을 적는다', () => {
+    expect(versionLine('1.0.0', stringsFor('ko'))).toBe('버전 1.0.0')
+    expect(versionLine('1.0.0', stringsFor('en'))).toBe('Version 1.0.0')
+    expect(versionLine('0.1.0', stringsFor('ko'))).toBe('버전 0.1.0')
+  })
+
+  it('버전을 모르면 줄이 없다', () => {
+    expect(versionLine(null, stringsFor('ko'))).toBeNull()
+    expect(versionLine('  ', stringsFor('en'))).toBeNull()
+  })
+})
+
 describe('이름의 규칙', () => {
   it('앞뒤 공백을 떼고 1~50자다', () => {
     expect(nameProblem('김리보')).toBeNull()
@@ -115,7 +161,12 @@ describe('불러오기', () => {
 
     expect(store.getState()).toMatchObject({
       load: { kind: 'ready' },
-      account: { name: '김리보', email: 'user@example.com', plan: 'trial' },
+      account: {
+        name: '김리보',
+        email: 'user@example.com',
+        plan: 'trial',
+        loginProviders: ['google'],
+      },
       edit: null,
     })
     expect(me()).toEqual([

@@ -50,6 +50,7 @@ function account(plan: PlanName): Account {
     name: '박민아',
     plan,
     locale: 'ko',
+    loginProviders: ['google'],
   }
 }
 

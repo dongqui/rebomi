@@ -15,6 +15,7 @@ const account = (plan: PlanName): FakeResponse => ({
     name: '박민아',
     plan,
     locale: 'ko',
+    loginProviders: ['google'],
   },
 })
 

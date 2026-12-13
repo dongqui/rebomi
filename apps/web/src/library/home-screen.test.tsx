@@ -73,6 +73,7 @@ const account = (plan: 'read_only' | 'trial' | 'paid'): FakeResponse => ({
     name: null,
     plan,
     locale: null,
+    loginProviders: ['google'],
   },
 })
 

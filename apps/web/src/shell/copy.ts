@@ -1,4 +1,5 @@
 import type {
+  AuthProvider,
   ExtractionLevel,
   PlanName,
   ResurfacingFrequency,
@@ -11,6 +12,10 @@ import type { Theme } from '@/theme/theme'
  * 로그인한 뒤의 화면(`/app`)의 문구. 디자인(RebomiWeb, rebomi-kit)에 있는 것은 그 문구
  * 그대로이고, 디자인에 없는 것(링크 저장 대화상자, 오류, 주소 일치)은 같은 말투로 썼다.
  */
+/** 로그인 수단의 이름. 고유한 이름이라 두 언어에서 같다. */
+const PROVIDER_NAMES: Record<AuthProvider, string> = { google: 'Google', apple: 'Apple' }
+const providerName = (provider: AuthProvider): string => PROVIDER_NAMES[provider]
+
 export type AppCopy = {
   nav: { label: string; home: string; search: string; library: string; account: string }
   saveLink: string
@@ -25,6 +30,11 @@ export type AppCopy = {
     nameHint: string
     nameEmpty: string
     saveFailed: string
+    /**
+     * 이메일 아래의 로그인 수단 줄 (디자인 RebomiAccount의 `signedWith`, mypage.md MY-8).
+     * 수단이 둘이면 붙은 순서대로 한 줄에 적는다. 빈 목록으로는 부르지 않는다.
+     */
+    signedWith: (providers: readonly AuthProvider[]) => string
     subTitle: string
     /** 요금제 이름 (mypage.md MY-5). */
     plans: Record<PlanName, string>
@@ -480,6 +490,8 @@ const ko: AppCopy = {
     nameEmpty: '이름을 입력해 주세요.',
     // 디자인에 없는 문구다.
     saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
+    // 수단이 하나일 때가 디자인의 문구다. 둘일 때("Google, Apple로 로그인함")는 디자인에 없다.
+    signedWith: (providers) => `${providers.map(providerName).join(', ')}로 로그인함`,
     subTitle: '구독',
     // mypage.md MY-5의 이름이고 디자인과 같다. 무료 요금제는 없다 (billing.md BILL-1).
     plans: { read_only: '읽기 전용', trial: '체험', paid: '유료' },
@@ -949,6 +961,7 @@ const en: AppCopy = {
     nameHint: 'Up to 50 characters.',
     nameEmpty: 'Enter a name.',
     saveFailed: 'We couldn’t save that. Please try again.',
+    signedWith: (providers) => `Signed in with ${providers.map(providerName).join(' and ')}`,
     subTitle: 'Subscription',
     plans: { read_only: 'Read-only', trial: 'Trial', paid: 'Paid' },
     planLines: {

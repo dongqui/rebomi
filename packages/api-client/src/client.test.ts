@@ -1100,6 +1100,7 @@ describe('getAccount() · updateAccountName()', () => {
     name: null,
     plan: 'read_only',
     locale: null,
+    loginProviders: ['google'],
   }
 
   it('/me 를 토큰과 함께 GET하고 계정 정보를 돌려준다', async () => {

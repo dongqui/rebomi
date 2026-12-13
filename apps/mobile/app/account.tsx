@@ -1,3 +1,4 @@
+import Constants from 'expo-constants'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { AccountScreen } from '../src/account/account-screen'
@@ -21,6 +22,8 @@ export default function Account() {
     <AccountScreen
       client={api}
       planSummary={planSummary}
+      // 앱 설정(`app.json`)의 버전 — 네이티브 빌드의 버전과 같은 값이다.
+      appVersion={Constants.expoConfig?.version ?? null}
       onBack={() => router.back()}
       onPlan={() => router.push('/plan')}
       onContact={() => router.push('/contact')}

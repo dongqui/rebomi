@@ -14,6 +14,7 @@ const account = {
   name: null,
   plan: 'read_only',
   locale: null,
+  loginProviders: ['google'],
 }
 
 describe('accountSchema', () => {
@@ -27,6 +28,27 @@ describe('accountSchema', () => {
     }
     expect(accountSchema.safeParse({ ...account, plan: 'pro' }).success).toBe(false)
     expect(accountSchema.safeParse({ ...account, plan: 'free' }).success).toBe(false)
+  })
+
+  it('로그인 수단은 Google·Apple의 목록이고 순서를 그대로 둔다', () => {
+    for (const loginProviders of [['google'], ['apple'], ['apple', 'google'], []]) {
+      expect(accountSchema.parse({ ...account, loginProviders }).loginProviders).toEqual(
+        loginProviders,
+      )
+    }
+    expect(accountSchema.safeParse({ ...account, loginProviders: ['kakao'] }).success).toBe(false)
+    expect(accountSchema.safeParse({ ...account, loginProviders: 'google' }).success).toBe(false)
+  })
+
+  it('로그인 수단은 빠질 수 없다', () => {
+    const without: Record<string, unknown> = { ...account }
+    delete without.loginProviders
+    expect(accountSchema.safeParse(without).success).toBe(false)
+  })
+
+  it('로그인 수단에는 이름만 있다 — 제공자가 준 식별자를 실은 항목은 거부한다', () => {
+    const withSubject = { ...account, loginProviders: [{ provider: 'google', subject: '1234' }] }
+    expect(accountSchema.safeParse(withSubject).success).toBe(false)
   })
 
   it('name 은 빠질 수 없다', () => {

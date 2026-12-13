@@ -66,6 +66,7 @@ function server(options: Options = {}) {
               name: '박민아',
               plan: 'trial',
               locale: 'ko',
+              loginProviders: ['google'],
             },
           }
     }

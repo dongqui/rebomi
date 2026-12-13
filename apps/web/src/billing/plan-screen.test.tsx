@@ -24,7 +24,14 @@ afterEach(() => {
 const USER_ID = '2f1c1c5e-6f0b-4c0e-9d57-0b5a1b1f8a11'
 
 function account(plan: Account['plan']): Account {
-  return { id: USER_ID, email: 'mina.park@example.com', name: '박민아', plan, locale: 'ko' }
+  return {
+    id: USER_ID,
+    email: 'mina.park@example.com',
+    name: '박민아',
+    plan,
+    locale: 'ko',
+    loginProviders: ['google'],
+  }
 }
 
 const READ_ONLY: PlanStatus = { plan: 'read_only', trial: null, ai: null, subscription: null }

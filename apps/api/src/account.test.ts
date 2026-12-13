@@ -104,7 +104,83 @@ describe('GET /me — 내 계정 정보 (MY-2, MY-4, MY-5)', () => {
       name: null,
       plan: 'trial',
       locale: null,
+      loginProviders: [],
     })
+  })
+
+  /** 계정에 로그인 수단을 붙인다. `at` 은 붙은 시각이다. */
+  async function attach(userId: string, provider: 'google' | 'apple', at: Date): Promise<string> {
+    const subject = `subject-${randomUUID()}`
+    await db.drizzle
+      .insert(schema.authIdentities)
+      .values({ userId, provider, subject, email: `hidden-${subject}@example.com`, createdAt: at })
+    return subject
+  }
+
+  it.each(['google', 'apple'] as const)(
+    '%s 로 로그인한 계정은 로그인 수단이 그것 하나다 (MY-8)',
+    async (provider) => {
+      const app = newApp()
+      const user = await newUser()
+      await attach(user.id, provider, new Date('2026-12-01T00:00:00Z'))
+
+      const body = accountSchema.parse((await getMe(app, user.token)).json())
+
+      expect(body.loginProviders).toEqual([provider])
+    },
+  )
+
+  it('둘 다 붙은 계정은 붙은 순서로 둘 다 돌려준다', async () => {
+    const app = newApp()
+    const appleFirst = await newUser()
+    // 넣은 순서와 붙은 시각을 어긋나게 둔다 — 순서는 붙은 시각을 따른다.
+    await attach(appleFirst.id, 'google', new Date('2026-12-02T00:00:00Z'))
+    await attach(appleFirst.id, 'apple', new Date('2026-12-01T00:00:00Z'))
+    const googleFirst = await newUser()
+    await attach(googleFirst.id, 'google', new Date('2026-12-01T00:00:00Z'))
+    await attach(googleFirst.id, 'apple', new Date('2026-12-02T00:00:00Z'))
+
+    expect((await getMe(app, appleFirst.token)).json<Account>().loginProviders).toEqual([
+      'apple',
+      'google',
+    ])
+    expect((await getMe(app, googleFirst.token)).json<Account>().loginProviders).toEqual([
+      'google',
+      'apple',
+    ])
+  })
+
+  it('로그인 수단은 이름뿐이다 — 제공자가 준 식별자와 이메일, 다른 계정의 수단은 없다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    const subject = await attach(user.id, 'google', new Date('2026-12-01T00:00:00Z'))
+    const other = await newUser()
+    await attach(other.id, 'apple', new Date('2026-11-01T00:00:00Z'))
+
+    const res = await getMe(app, user.token)
+
+    expect(res.json<Account>().loginProviders).toEqual(['google'])
+    expect(Object.keys(res.json<Account>()).sort()).toEqual(
+      ['email', 'id', 'locale', 'loginProviders', 'name', 'plan'].sort(),
+    )
+    expect(res.body).not.toContain(subject)
+  })
+
+  it('이름과 화면 언어를 고친 응답에도 로그인 수단이 있다', async () => {
+    const app = newApp()
+    const user = await newUser()
+    await attach(user.id, 'apple', new Date('2026-12-01T00:00:00Z'))
+
+    const renamed = await putName(app, user.token, { name: '동진' })
+    const localized = await app.inject({
+      method: 'PUT',
+      url: '/me/locale',
+      payload: { locale: 'en' },
+      headers: auth(user.token),
+    })
+
+    expect(accountSchema.parse(renamed.json()).loginProviders).toEqual(['apple'])
+    expect(accountSchema.parse(localized.json()).loginProviders).toEqual(['apple'])
   })
 
   it('저장된 이름을 돌려준다', async () => {
@@ -533,6 +609,7 @@ describe('PUT /me/name — 이름 수정 (MY-3)', () => {
       name: '새 이름',
       plan: 'trial',
       locale: null,
+      loginProviders: [],
     })
     expect((await getMe(app, user.token)).json<Account>().name).toBe('새 이름')
   })

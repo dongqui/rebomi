@@ -36,6 +36,7 @@ function account(overrides: Partial<Account> = {}): Account {
     name: '박민아',
     plan: 'trial',
     locale: 'ko',
+    loginProviders: ['google'],
     ...overrides,
   }
 }
@@ -172,6 +173,37 @@ describe('마이페이지', () => {
     expect(screen.getByTestId('account-email').textContent).toBe('mina.park@example.com')
     expect(screen.getByRole('heading', { level: 2, name: '구독' })).toBeDefined()
     expect(screen.getByText('체험')).toBeDefined()
+  })
+
+  describe('로그인 수단 줄 (MY-8, 디자인 RebomiAccount의 signedWith)', () => {
+    it.each([
+      [['google'], 'ko', 'Google로 로그인함'],
+      [['google'], 'en', 'Signed in with Google'],
+      [['apple'], 'ko', 'Apple로 로그인함'],
+      [['apple'], 'en', 'Signed in with Apple'],
+      [['google', 'apple'], 'ko', 'Google, Apple로 로그인함'],
+      [['google', 'apple'], 'en', 'Signed in with Google and Apple'],
+      [['apple', 'google'], 'ko', 'Apple, Google로 로그인함'],
+      [['apple', 'google'], 'en', 'Signed in with Apple and Google'],
+    ] as const)('%j (%s) 는 "%s"', async (loginProviders, locale, line) => {
+      server(account({ loginProviders: [...loginProviders] }), { locale }).open()
+
+      expect((await screen.findByTestId('account-signed-with')).textContent).toBe(line)
+    })
+
+    it('이메일 바로 아래에 있다', async () => {
+      server(account()).open()
+
+      const line = await screen.findByTestId('account-signed-with')
+      expect(line.previousElementSibling).toBe(screen.getByTestId('account-email'))
+    })
+
+    it('수단이 없으면 줄이 없다', async () => {
+      server(account({ loginProviders: [] })).open()
+
+      await screen.findByTestId('account-email')
+      expect(screen.queryByTestId('account-signed-with')).toBeNull()
+    })
   })
 
   it.each([
@@ -562,7 +594,8 @@ describe('마이페이지', () => {
     server(account()).open()
     await shownName()
 
-    for (const name of [/도움말/, /구독 계속하기/, /Rebomi Plus/, /로그인함/]) {
+    // 버전 표기는 디자인에서도 앱 화면에만 있다 — 웹에는 없다.
+    for (const name of [/도움말/, /구독 계속하기/, /Rebomi Plus/, /버전 \d/, /Version \d/]) {
       expect(screen.queryByText(name)).toBeNull()
     }
   })
