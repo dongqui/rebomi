@@ -115,7 +115,8 @@ const cardClass = 'overflow-hidden rounded-[20px] border border-line bg-surface'
  * 로그아웃 아래에 조용한 붉은 글자의 계정 삭제가 있고, 확인 대화상자에서 계정 이메일을 써야
  * 한다 (account.md ACC-5).
  *
- * 디자인에 있지만 없는 것: 로그인 수단 표기("Google로 로그인함").
+ * 이메일 아래에 로그인 수단 줄("Google로 로그인함")이 있다 (mypage.md MY-8). 버전 표기는 디자인
+ * 에서도 앱 화면에만 있다.
  */
 export function AccountScreen({ client }: { client: Client }) {
   const copy = useCopy()
@@ -364,7 +365,7 @@ function PlanCardSkeleton() {
   )
 }
 
-/** 불러오는 동안의 머리글자·이름·이메일. `Identity` 와 같은 상자를 쓴다. */
+/** 불러오는 동안의 머리글자·이름·이메일·로그인 수단. `Identity` 와 같은 상자를 쓴다. */
 function IdentitySkeleton() {
   return (
     <div className="flex items-start gap-4">
@@ -375,6 +376,9 @@ function IdentitySkeleton() {
         </div>
         <div className="text-base">
           <TextBone className="w-48 max-w-full" />
+        </div>
+        <div className="mt-0.5 text-[13px]">
+          <TextBone className="w-28 max-w-full" />
         </div>
       </div>
     </div>
@@ -544,6 +548,12 @@ function Identity({
         <div data-testid="account-email" className="text-base [overflow-wrap:anywhere] text-sub">
           {account.email}
         </div>
+        {/* 로그인 수단 (MY-8). 수단이 없는 계정은 없지만, 없으면 줄도 없다. */}
+        {account.loginProviders.length > 0 && (
+          <div data-testid="account-signed-with" className="mt-0.5 text-[13px] text-muted">
+            {copy.account.signedWith(account.loginProviders)}
+          </div>
+        )}
       </div>
     </div>
   )

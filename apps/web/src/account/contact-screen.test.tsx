@@ -62,6 +62,7 @@ function server(options: Options = {}) {
           name: null,
           plan: 'read_only',
           locale: null,
+          loginProviders: ['google'],
         },
       }
     }

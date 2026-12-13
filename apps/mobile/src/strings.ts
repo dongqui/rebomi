@@ -1,4 +1,5 @@
 import type {
+  AuthProvider,
   ExtractionLevel,
   PlanName,
   ResurfacingFrequency,
@@ -13,6 +14,10 @@ import type {
  * 공유하는 패키지는 두지 않았다 — 화면마다 필요한 말이 다르고, 저장일 표기는 기기의
  * 자바스크립트 엔진이 지원하는 것이 달라 따로 만든다.
  */
+/** 로그인 수단의 이름. 고유한 이름이라 두 언어에서 같다. */
+const PROVIDER_NAMES: Record<AuthProvider, string> = { google: 'Google', apple: 'Apple' }
+const providerName = (provider: AuthProvider): string => PROVIDER_NAMES[provider]
+
 const ko = {
   /** 이 문구의 언어. 웹의 문서(약관·방침)를 같은 언어로 열 때 쓴다. */
   lang: 'ko' as 'ko' | 'en',
@@ -53,6 +58,12 @@ const ko = {
     nameEmpty: '이름을 입력해 주세요.',
     // 디자인에 없는 문구다.
     saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
+    // 이메일 아래의 로그인 수단 줄 (디자인의 `signedWith`, mypage.md MY-8). 수단이 둘이면 붙은
+    // 순서대로 한 줄에 적는다 — 둘일 때의 문구("Google, Apple로 로그인함")는 디자인에 없다.
+    signedWith: (providers: readonly AuthProvider[]) =>
+      `${providers.map(providerName).join(', ')}로 로그인함`,
+    // 화면 맨 아래의 버전 줄 (디자인의 `version`). `version` 은 앱 설정의 버전이다.
+    version: (version: string) => `버전 ${version}`,
     subTitle: '구독',
     // 고객센터 묶음. 디자인의 "도움말" 줄은 두지 않는다 (제품 결정). 약관과 방침은 웹의 페이지를 연다.
     supportTitle: '고객센터',
@@ -521,6 +532,8 @@ const en: Strings = {
     nameHint: 'Up to 50 characters.',
     nameEmpty: 'Enter a name.',
     saveFailed: 'We couldn’t save that. Please try again.',
+    signedWith: (providers) => `Signed in with ${providers.map(providerName).join(' and ')}`,
+    version: (version) => `Version ${version}`,
     subTitle: 'Subscription',
     supportTitle: 'Help',
     contact: 'Contact us',

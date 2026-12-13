@@ -12,7 +12,14 @@ const OTHER_ID = '9d0f1a52-3b0e-4c57-8a11-5e6c1c1f2f1b'
 
 const accountOf = (id: string): FakeResponse => ({
   status: 200,
-  body: { id, email: 'user@example.com', name: null, plan: 'trial', locale: null },
+  body: {
+    id,
+    email: 'user@example.com',
+    name: null,
+    plan: 'trial',
+    locale: null,
+    loginProviders: ['google'],
+  },
 })
 
 function setup(

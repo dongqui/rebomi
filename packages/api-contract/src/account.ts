@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { authProviderSchema } from './auth.js'
 import { subscriptionSchema } from './billing.js'
 import { toResponseJsonSchema } from './json-schema.js'
 
@@ -20,6 +21,10 @@ export type PlanName = z.infer<typeof planNameSchema>
  *
  * `name` 은 사용자가 정한 적이 없으면 null이다 — 무엇을 대신 보여줄지는 화면이 정한다.
  * 이메일은 고칠 수 없다.
+ *
+ * `loginProviders` 는 이 계정에 붙은 로그인 수단이다 (mypage.md MY-8). 붙은 순서이고 같은
+ * 수단은 한 번만 나온다. 수단의 이름뿐이다 — 제공자가 준 식별자나 이메일은 싣지 않는다.
+ * `PUT /me/name` 과 `PUT /me/locale` 도 이 모양으로 답한다.
  */
 /** 화면 언어. 요약을 이 언어로 만든다 (summary.md SUM-2). */
 export const localeSchema = z.enum(['ko', 'en'])
@@ -32,6 +37,8 @@ export const accountSchema = z.object({
   plan: planNameSchema,
   /** 클라이언트가 알려 준 화면 언어. 아직 알려 준 적이 없으면 null이고 서버는 한국어로 본다. */
   locale: localeSchema.nullable(),
+  /** 로그인 수단. 처음 붙은 것이 앞이다. */
+  loginProviders: z.array(authProviderSchema),
 })
 export type Account = z.infer<typeof accountSchema>
 

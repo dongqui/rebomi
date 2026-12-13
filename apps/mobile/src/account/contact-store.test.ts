@@ -330,6 +330,7 @@ describe('답을 받을 계정 이메일', () => {
       name: '박민아',
       plan: 'read_only',
       locale: 'ko',
+      loginProviders: ['google'],
     },
   }
   const withAccount = (account: FakeResponse) =>

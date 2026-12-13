@@ -9,10 +9,11 @@ import {
   updateAccountLocaleRequestSchema,
   updateAccountNameRequestSchema,
   type Account,
+  type AuthProvider,
   type DataExport,
 } from '@rebomi/api-contract'
 import { planAt } from '@rebomi/core'
-import { and, desc, eq, ne, schema, sql, type Db } from '@rebomi/db'
+import { and, asc, desc, eq, ne, schema, sql, type Db } from '@rebomi/db'
 import type { FastifyInstance } from 'fastify'
 import { rememberDeletedIdentities } from '../auth/deleted-identities.js'
 import { clearRefreshCookie } from '../auth/refresh-cookie.js'
@@ -30,14 +31,28 @@ export const EXPORT_BATCH_SIZE = 500
  */
 export const EXPORT_RATE_LIMIT = { max: 5, timeWindowMs: 10 * 60_000 } as const
 
-function toAccount(row: UserRow, now: Date): Account {
+function toAccount(row: UserRow, loginProviders: AuthProvider[], now: Date): Account {
   return {
     id: row.id,
     email: row.email,
     name: row.name,
     plan: planAt(row, now),
     locale: row.locale,
+    loginProviders,
   }
+}
+
+/**
+ * 계정에 붙은 로그인 수단 (mypage.md MY-8). 붙은 순서이고 같은 수단은 한 번만 나온다.
+ * 수단의 이름만 읽는다 — 제공자가 준 식별자와 이메일은 응답에 싣지 않는다.
+ */
+async function readLoginProviders(db: Db, userId: string): Promise<AuthProvider[]> {
+  const rows = await db.drizzle
+    .select({ provider: schema.authIdentities.provider })
+    .from(schema.authIdentities)
+    .where(eq(schema.authIdentities.userId, userId))
+    .orderBy(asc(schema.authIdentities.createdAt), asc(schema.authIdentities.id))
+  return [...new Set(rows.map((row) => row.provider))]
 }
 
 export type AccountRouteDeps = {
@@ -65,14 +80,16 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
   /** 토큰은 유효한데 계정이 없다 — 그 사이에 계정이 삭제됐다. */
   const gone = () => errorBody(ERROR_CODES.UNAUTHORIZED, '인증이 필요합니다')
 
-  /** `GET /me` — 이름(없으면 null), 이메일, 요금제 이름. */
+  /** `GET /me` — 이름(없으면 null), 이메일, 요금제 이름, 로그인 수단. */
   app.get('/me', { preHandler: app.requireAuth, schema: { response } }, async (request, reply) => {
     const [row] = await db.drizzle
       .select()
       .from(schema.users)
       .where(eq(schema.users.id, request.userId))
     if (!row) return reply.status(401).send(gone())
-    return reply.status(200).send(toAccount(row, now()))
+    return reply
+      .status(200)
+      .send(toAccount(row, await readLoginProviders(db, request.userId), now()))
   })
 
   /**
@@ -266,7 +283,9 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
         .where(eq(schema.users.id, request.userId))
         .returning()
       if (!row) return reply.status(401).send(gone())
-      return reply.status(200).send(toAccount(row, now()))
+      return reply
+        .status(200)
+        .send(toAccount(row, await readLoginProviders(db, request.userId), now()))
     },
   )
 
@@ -287,7 +306,9 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
         .where(eq(schema.users.id, request.userId))
         .returning()
       if (!row) return reply.status(401).send(gone())
-      return reply.status(200).send(toAccount(row, now()))
+      return reply
+        .status(200)
+        .send(toAccount(row, await readLoginProviders(db, request.userId), now()))
     },
   )
 }

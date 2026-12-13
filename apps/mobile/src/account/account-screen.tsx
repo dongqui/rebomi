@@ -33,6 +33,8 @@ import {
   initialOf,
   nameMessage,
   nameProblem,
+  signedWithLine,
+  versionLine,
   type AccountClient,
   type AccountStore,
   type NameEdit,
@@ -43,6 +45,8 @@ type Props = {
   client: AccountClient
   /** 구독 카드에 보일 요금제 상태. 화면이 앞에 올 때마다 새로 받는 것은 부른 쪽이 한다. */
   planSummary: PlanSummaryStore
+  /** 앱 설정의 버전. 화면 맨 아래에 보인다. 모르면 null이고 그 줄이 없다. */
+  appVersion: string | null
   /** 앞 화면으로 돌아간다. */
   onBack(): void
   /** 요금제 화면을 연다. */
@@ -63,14 +67,16 @@ type Props = {
  * 구독 카드의 버튼은 요금제 화면을 연다 — 디자인은 구독 중일 때 결제한 곳의 관리 화면으로 바로
  * 보내지만, 어디서 결제했는지에 따라 앱에서 관리할 수 없는 구독이 있어 요금제 화면이 안내한다.
  *
- * 디자인에 있지만 없는 것: 고객센터의 "도움말" 줄(두지 않기로 했다), 로그인 수단 표기(계약에
- * 그 값이 없다), 버전 표기. 고객센터의 이용약관과 개인정보 처리방침은 웹의 페이지를 연다.
+ * 이메일 아래에 로그인 수단 줄("Google로 로그인함", mypage.md MY-8)이, 화면 맨 아래에 버전
+ * 줄이 있다. 디자인에 있지만 없는 것: 고객센터의 "도움말" 줄(두지 않기로 했다). 고객센터의
+ * 이용약관과 개인정보 처리방침은 웹의 페이지를 연다.
  * 계정 삭제는 로그아웃 아래의 조용한 붉은 글자 버튼이고, 확인 창에서 계정 이메일을 입력받는다
  * (디자인 RebomiAccount, account.md ACC-5). "재노출" 묶음의 재노출 설정 줄도 디자인의 것이다.
  */
 export function AccountScreen({
   client,
   planSummary,
+  appVersion,
   onBack,
   onPlan,
   onContact,
@@ -84,6 +90,7 @@ export function AccountScreen({
   const state = useSyncExternalStore(store.subscribe, store.getState)
   const planStatus = useSyncExternalStore(planSummary.subscribe, planSummary.getState)
   const [leaving, setLeaving] = useState(false)
+  const version = versionLine(appVersion, strings)
 
   useEffect(() => {
     store.start()
@@ -214,6 +221,10 @@ export function AccountScreen({
             </Pressable>
           )}
         </View>
+
+        {version !== null && (
+          <Text style={[styles.version, { color: theme.textMuted }]}>{version}</Text>
+        )}
       </ScrollView>
 
       {state.account !== null && (
@@ -472,6 +483,7 @@ function Identity({
 }) {
   const strings = useStrings()
   const name = displayName(account)
+  const signedWith = signedWithLine(account, strings)
 
   return (
     <View style={styles.identity}>
@@ -503,6 +515,9 @@ function Identity({
         <Text selectable style={[styles.email, { color: theme.textSub }]}>
           {account.email}
         </Text>
+        {signedWith !== null && (
+          <Text style={[styles.signedWith, { color: theme.textMuted }]}>{signedWith}</Text>
+        )}
       </View>
     </View>
   )
@@ -636,6 +651,7 @@ const styles = StyleSheet.create({
   editButton: { minHeight: 32, paddingHorizontal: 4, justifyContent: 'center' },
   editLabel: { fontSize: 15 },
   email: { fontSize: 16, lineHeight: 24 },
+  signedWith: { fontSize: 13, lineHeight: 19.5, marginTop: 2 },
   form: { marginBottom: 6 },
   label: { fontSize: 14, lineHeight: 19.6, fontWeight: '600', marginBottom: 6 },
   input: {
@@ -690,6 +706,7 @@ const styles = StyleSheet.create({
   signOut: { marginTop: 32 },
   deleteButton: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', marginTop: 12 },
   deleteLabel: { fontSize: 15 },
+  version: { fontSize: 13, lineHeight: 19.5, marginTop: 16, textAlign: 'center' },
   dialogRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
   dialog: { width: '100%', maxWidth: 340, borderRadius: 24, padding: 24 },
   dialogTitle: { fontSize: 20, lineHeight: 28, fontWeight: '700' },

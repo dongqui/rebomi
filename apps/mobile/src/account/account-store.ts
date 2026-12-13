@@ -13,6 +13,24 @@ export function displayName(account: Pick<Account, 'name' | 'email'>): string {
   return at > 0 ? account.email.slice(0, at) : account.email
 }
 
+/**
+ * 이메일 아래의 로그인 수단 줄 (mypage.md MY-8). 수단이 없는 계정은 없지만, 없으면 줄도
+ * 없다(null).
+ */
+export function signedWithLine(
+  account: Pick<Account, 'loginProviders'>,
+  strings: Strings,
+): string | null {
+  if (account.loginProviders.length === 0) return null
+  return strings.account.signedWith(account.loginProviders)
+}
+
+/** 화면 맨 아래의 버전 줄. 앱 설정에서 버전을 읽지 못했으면 줄이 없다(null). */
+export function versionLine(appVersion: string | null, strings: Strings): string | null {
+  const version = appVersion?.trim()
+  return version ? strings.account.version(version) : null
+}
+
 /** 동그라미 안의 머리글자: 보이는 이름의 첫 글자. */
 export function initialOf(name: string): string {
   return (Array.from(name)[0] ?? '').toUpperCase()
