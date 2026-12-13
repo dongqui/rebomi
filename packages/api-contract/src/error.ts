@@ -27,6 +27,16 @@ export const ERROR_CODES = {
   NOT_FOUND: 'NOT_FOUND',
   /** 휴지통에 있지 않은 콘텐츠를 완전히 지우려 함. 서버가 409로 낸다. 먼저 삭제해야 한다. */
   NOT_IN_TRASH: 'NOT_IN_TRASH',
+  /**
+   * 되돌리려는 재노출 카드가 지나간 회차의 것임 (resurfacing.md RES-5). 서버가 409로 낸다.
+   * 되돌릴 수 있는 것은 가장 최근 회차의 카드뿐이다 — 아무것도 바뀌지 않았다.
+   */
+  RESURFACING_ROUND_PASSED: 'RESURFACING_ROUND_PASSED',
+  /**
+   * 되돌리려는 재노출 카드의 콘텐츠가 휴지통에 있음. 서버가 409로 낸다. 콘텐츠를 먼저
+   * 복구해야 한다 — 아무것도 바뀌지 않았다.
+   */
+  RESURFACING_CARD_IN_TRASH: 'RESURFACING_CARD_IN_TRASH',
   /** 올린 파일이 북마크 파일 형식이 아님. 서버가 400으로 낸다. */
   NOT_BOOKMARKS_FILE: 'NOT_BOOKMARKS_FILE',
   /** 북마크 파일은 맞는데 가져올 수 있는 http(s) 주소가 하나도 없음. 서버가 400으로 낸다. */

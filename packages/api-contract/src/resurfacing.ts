@@ -135,5 +135,23 @@ export type ResurfacingFeed = z.infer<typeof resurfacingFeedSchema>
 export const resurfacingCardActionSchema = z.enum(['open', 'view', 'snooze', 'stop', 'trash'])
 export type ResurfacingCardAction = z.infer<typeof resurfacingCardActionSchema>
 
+/**
+ * 카드 처리 되돌리기 (`DELETE /resurfacing/cards/:contentId/action`, resurfacing.md RES-5).
+ *
+ * `snooze`·`stop`·`trash` 로 처리한 카드를 처리하기 전으로 돌린다. 본문 없이 부르고, 응답은
+ * 되돌린 뒤의 그 카드다 — 피드의 카드와 같은 모양(`resurfacingCardSchema`)이다.
+ *
+ * - 처리한 적 없는 카드에 보내면 아무것도 바꾸지 않고 그 카드를 준다. 같은 요청을 두 번 보내도
+ *   결과가 같다.
+ * - 가장 최근 회차의 카드만 되돌린다. 지나간 회차의 카드는 409 `RESURFACING_ROUND_PASSED`.
+ * - 콘텐츠가 휴지통에 있으면 409 `RESURFACING_CARD_IN_TRASH`. 삭제로 처리한 카드는 콘텐츠를
+ *   복구한 뒤에 되돌린다.
+ * - 회차에 들어간 적 없는 콘텐츠·남의 것·없는 것은 구분하지 않고 404 `NOT_FOUND`.
+ * - `open`·`view` 는 카드를 처리하지 않으므로 되돌릴 것이 없다 — 연 시각은 그대로 남는다.
+ */
+export const undoResurfacingCardResponseSchema = resurfacingCardSchema
+export type UndoResurfacingCardResponse = ResurfacingCard
+
+export const resurfacingCardJsonSchema = toResponseJsonSchema(resurfacingCardSchema)
 export const resurfacingSettingsJsonSchema = toResponseJsonSchema(resurfacingSettingsSchema)
 export const resurfacingFeedJsonSchema = toResponseJsonSchema(resurfacingFeedSchema)

@@ -2,10 +2,12 @@ import {
   ERROR_CODES,
   contentJsonSchema,
   resurfacingCardActionSchema,
+  resurfacingCardJsonSchema,
   resurfacingFeedJsonSchema,
   resurfacingSettingsJsonSchema,
   setContentResurfacingRequestSchema,
   updateResurfacingSettingsRequestSchema,
+  type ResurfacingCard,
   type ResurfacingFeed,
   type ResurfacingSettings,
 } from '@rebomi/api-contract'
@@ -339,6 +341,8 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
    * - 읽기 전용 계정은 `trash`(삭제)만 한다 — 자기 데이터는 지울 수 있어야 한다. 나머지는 403
    *   `PAID_PLAN_REQUIRED` 다 (billing.md §5). 읽기 전용 계정에는 재노출이 없어 카드도 더
    *   생기지 않는다.
+   * - `snooze`·`stop` 은 바꾸기 전의 값을 카드에 남긴다 — 되돌릴 때 그 값으로 돌린다(아래의
+   *   `DELETE`).
    */
   app.post<{ Params: { contentId: string; action: string } }>(
     '/resurfacing/cards/:contentId/:action',
@@ -411,9 +415,17 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
 
         const handledAction =
           action === 'snooze' ? 'snoozed' : action === 'stop' ? 'stopped' : 'trashed'
+        // 되돌릴 때 쓸 처리 전의 값. 삭제하기는 콘텐츠를 복구하면 되므로 남길 것이 없다.
+        const before = await current()
         await tx.drizzle
           .update(resurfacingRoundItems)
-          .set({ handledAt: at, handledAction })
+          .set({
+            handledAt: at,
+            handledAction,
+            prevSnoozedAt: action === 'snooze' ? before.resurfacingSnoozedAt : null,
+            prevChoice: action === 'stop' ? before.resurfacingChoice : null,
+            prevIncluded: action === 'stop' ? before.resurfacingIncluded : null,
+          })
           .where(thisCard)
 
         if (action === 'snooze') {
@@ -426,7 +438,6 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
         }
 
         if (action === 'stop') {
-          const before = await current()
           const [row] = await tx.drizzle
             .update(contents)
             .set({
@@ -479,6 +490,176 @@ export function registerResurfacingRoutes(app: FastifyInstance, deps: Resurfacin
       }
 
       return reply.status(200).send(toContent(result.row))
+    },
+  )
+
+  /**
+   * `DELETE /resurfacing/cards/:contentId/action` — 카드 처리를 되돌린다 (RES-5, Issue #206).
+   * 본문 없이 부르고 되돌린 뒤의 그 카드를 피드의 카드와 같은 모양으로 받는다.
+   *
+   * 대상은 카드 액션과 같게 그 콘텐츠가 들어간 가장 최근 회차의 카드다. `snooze`·`stop`·`trash`
+   * 로 적은 처리 기록을 지워 카드가 피드에 다시 나오게 하고, 처리하며 바꾼 것을 처리 전으로
+   * 돌린다:
+   *
+   * - `snooze`: 다시 볼 날(`resurfacing_snoozed_at`)을 처리 전 값으로.
+   * - `stop`: 직접 정한 것(`resurfacing_choice`)과 재노출 포함 여부를 처리 전 값으로. 처리 전이
+   *   "정한 적 없음"인 가져온 콘텐츠는 포함 여부를 지금의 폴더 설정에서 다시 정한다 — 중단해
+   *   둔 사이에 바뀐 폴더 설정을 따라가지 못했기 때문이다.
+   * - `trash`: 콘텐츠는 사용자가 복구한다. 여기서는 처리 기록만 지운다.
+   *
+   * 처리한 뒤에 그 값이 따로 바뀌었으면(다른 화면에서 다시 포함시켰다 등) 그 값은 건드리지
+   * 않고 카드만 되돌린다. 처리 전 값을 남기기 전(#206 이전)에 처리한 카드는 다시 볼 날을
+   * 비우고 "정한 적 없음"으로 돌린다. 확인한 시각(`resurfacing_confirmed_at`)과 연 시각은
+   * 되돌리지 않는다 — 카드를 본 것은 사실이다.
+   *
+   * - 처리한 적 없는 카드면 아무것도 바꾸지 않고 그 카드를 준다. 같은 요청을 두 번 보내도
+   *   결과가 같다.
+   * - 가장 최근 회차의 카드가 아니면 409 `RESURFACING_ROUND_PASSED`.
+   * - 콘텐츠가 휴지통에 있으면 409 `RESURFACING_CARD_IN_TRASH` — 어느 액션으로 처리했든 같다.
+   * - 회차에 들어간 적 없는 콘텐츠, 남의 콘텐츠, 없는 콘텐츠는 구분하지 않고 404다.
+   *
+   * 읽기 전용 계정도 되돌린다 — 삭제·복구와 같은 정리 동작으로 본다 (billing.md §5).
+   */
+  app.delete<{ Params: { contentId: string } }>(
+    '/resurfacing/cards/:contentId/action',
+    {
+      preHandler: app.requireAuth,
+      schema: { response: { 200: resurfacingCardJsonSchema } as Record<number, unknown> },
+    },
+    async (request, reply) => {
+      const { contentId } = request.params
+      const userId = request.userId
+      const notFound = () =>
+        reply.status(404).send(errorBody(ERROR_CODES.NOT_FOUND, '재노출 카드를 찾을 수 없습니다'))
+      if (!UUID.test(contentId)) return notFound()
+
+      const result = await db.transaction(async (tx) => {
+        // 그 콘텐츠의 가장 최근 카드. 처리와 되돌리기가 겹치지 않게 잠근다.
+        const [card] = await tx.drizzle
+          .select({
+            roundId: resurfacingRoundItems.roundId,
+            openedAt: resurfacingRoundItems.openedAt,
+            handledAt: resurfacingRoundItems.handledAt,
+            handledAction: resurfacingRoundItems.handledAction,
+            prevSnoozedAt: resurfacingRoundItems.prevSnoozedAt,
+            prevChoice: resurfacingRoundItems.prevChoice,
+            prevIncluded: resurfacingRoundItems.prevIncluded,
+          })
+          .from(resurfacingRoundItems)
+          .innerJoin(resurfacingRounds, eq(resurfacingRounds.id, resurfacingRoundItems.roundId))
+          .where(
+            and(
+              eq(resurfacingRoundItems.contentId, contentId),
+              eq(resurfacingRounds.userId, userId),
+            ),
+          )
+          .orderBy(desc(resurfacingRounds.roundDate))
+          .limit(1)
+          .for('update', { of: resurfacingRoundItems })
+        if (!card) return { kind: 'not_found' as const }
+
+        // 피드가 보여 주는 회차 — 사용자의 가장 최근 회차 — 의 카드만 되돌린다.
+        const [latest] = await tx.drizzle
+          .select({ id: resurfacingRounds.id })
+          .from(resurfacingRounds)
+          .where(eq(resurfacingRounds.userId, userId))
+          .orderBy(desc(resurfacingRounds.roundDate))
+          .limit(1)
+        if (latest?.id !== card.roundId) return { kind: 'round_passed' as const }
+
+        const mine = and(eq(contents.id, contentId), eq(contents.userId, userId))
+        const [content] = await tx.drizzle.select().from(contents).where(mine).for('update')
+        if (!content) return { kind: 'not_found' as const }
+
+        const done = (row: typeof content) => ({
+          kind: 'ok' as const,
+          card: {
+            content: toContent(row),
+            openedAt: card.openedAt?.toISOString() ?? null,
+          } satisfies ResurfacingCard,
+        })
+
+        // 처리한 적 없는 카드다(이미 되돌린 것 포함). 바꾸지 않는다.
+        if (card.handledAt === null) return done(content)
+        if (content.archiveState === 'trashed') return { kind: 'in_trash' as const }
+
+        await tx.drizzle
+          .update(resurfacingRoundItems)
+          .set({
+            handledAt: null,
+            handledAction: null,
+            prevSnoozedAt: null,
+            prevChoice: null,
+            prevIncluded: null,
+          })
+          .where(
+            and(
+              eq(resurfacingRoundItems.roundId, card.roundId),
+              eq(resurfacingRoundItems.contentId, contentId),
+            ),
+          )
+
+        // 다시 볼 날이 이 카드가 정한 그대로일 때만 돌린다.
+        if (
+          card.handledAction === 'snoozed' &&
+          content.resurfacingSnoozedAt?.getTime() === card.handledAt.getTime()
+        ) {
+          const [row] = await tx.drizzle
+            .update(contents)
+            .set({ resurfacingSnoozedAt: card.prevSnoozedAt })
+            .where(mine)
+            .returning()
+          return done(row!)
+        }
+
+        // 여전히 중단일 때만 돌린다. 그 사이 다시 포함시켰으면 그대로 둔다.
+        if (card.handledAction === 'stopped' && content.resurfacingChoice === 'stopped') {
+          let included = card.prevIncluded ?? true
+          if (card.prevChoice === null && content.source === 'import') {
+            // 정한 적 없는 가져온 콘텐츠는 폴더 설정을 따른다 (resurfacing.md §5).
+            included =
+              content.importedFolder !== null &&
+              (await tx.drizzle.$count(
+                resurfacingFolders,
+                and(
+                  eq(resurfacingFolders.userId, userId),
+                  eq(resurfacingFolders.folder, content.importedFolder),
+                ),
+              )) > 0
+          }
+          const [row] = await tx.drizzle
+            .update(contents)
+            .set({ resurfacingChoice: card.prevChoice, resurfacingIncluded: included })
+            .where(mine)
+            .returning()
+          return done(row!)
+        }
+
+        return done(content)
+      })
+
+      if (result.kind === 'not_found') return notFound()
+      if (result.kind === 'round_passed') {
+        return reply
+          .status(409)
+          .send(
+            errorBody(
+              ERROR_CODES.RESURFACING_ROUND_PASSED,
+              '지나간 회차의 카드는 되돌릴 수 없습니다',
+            ),
+          )
+      }
+      if (result.kind === 'in_trash') {
+        return reply
+          .status(409)
+          .send(
+            errorBody(
+              ERROR_CODES.RESURFACING_CARD_IN_TRASH,
+              '휴지통에 있는 콘텐츠의 카드는 되돌릴 수 없습니다. 먼저 복구하세요',
+            ),
+          )
+      }
+      return reply.status(200).send(result.card)
     },
   )
 }

@@ -418,6 +418,32 @@ describe('읽기 전용 계정이 바꾸지 못하는 것 (billing.md §5)', () 
     expect((await call(app, user, 'GET', '/resurfacing/feed')).statusCode).toBe(200)
   })
 
+  it('처리해 둔 재노출 카드는 되돌릴 수 있다 — 삭제·복구와 같은 정리 동작이다', async () => {
+    const app = newApp()
+    const user = await newUser('read_only')
+    const id = await seed(user.id, { resurfacingChoice: 'stopped', resurfacingIncluded: false })
+    const [round] = await db.drizzle
+      .insert(resurfacingRounds)
+      .values({ userId: user.id, roundDate: '2026-01-10' })
+      .returning()
+    // 읽기 전용이 되기 전에 "재노출 중단"으로 처리해 둔 카드다.
+    await db.drizzle.insert(resurfacingRoundItems).values({
+      roundId: round!.id,
+      contentId: id,
+      position: 0,
+      handledAt: new Date(),
+      handledAction: 'stopped',
+      prevIncluded: true,
+    })
+
+    const undone = await call(app, user, 'DELETE', `/resurfacing/cards/${id}/action`)
+
+    expect(undone.statusCode).toBe(200)
+    const row = await rowOf(id)
+    expect(row!.resurfacingChoice).toBeNull()
+    expect(row!.resurfacingIncluded).toBe(true)
+  })
+
   it('체험과 유료 사용자는 메모와 재노출 설정을 바꾼다', async () => {
     const app = newApp()
     for (const plan of ['trial', 'paid'] as const) {

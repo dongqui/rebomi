@@ -1523,3 +1523,43 @@ describe('재노출 피드 — getResurfacingFeed() · actOnResurfacingCard()', 
     expect(spy.mock.calls[0]?.[1]?.body).toBeUndefined()
   })
 })
+
+describe('카드 처리 되돌리기 — undoResurfacingCard()', () => {
+  it('그 카드의 action 경로로 본문 없이 DELETE하고 되돌린 카드를 돌려준다', async () => {
+    const card = { content: CONTENT, openedAt: '2026-12-04T01:00:00.000Z' }
+    const spy = stubFetch(() => Promise.resolve(json(card)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    expect(await client.undoResurfacingCard(CONTENT.id)).toEqual(card)
+
+    expect(spy.mock.calls[0]?.[0]).toBe(`http://api.test/resurfacing/cards/${CONTENT.id}/action`)
+    expect(spy.mock.calls[0]?.[1]?.method).toBe('DELETE')
+    expect(spy.mock.calls[0]?.[1]?.body).toBeUndefined()
+    expect(bearerOf(spy.mock.calls[0]?.[1])).toBe('Bearer t0ken')
+  })
+
+  it('되돌릴 수 없는 이유를 코드로 가른다', async () => {
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    for (const [status, code] of [
+      [409, 'RESURFACING_ROUND_PASSED'],
+      [409, 'RESURFACING_CARD_IN_TRASH'],
+      [404, 'NOT_FOUND'],
+    ] as const) {
+      stubFetch(() =>
+        Promise.resolve(json({ error: { code, message: '되돌릴 수 없습니다' } }, status)),
+      )
+
+      await expect(client.undoResurfacingCard(CONTENT.id)).rejects.toMatchObject({ status, code })
+    }
+  })
+
+  it('카드 모양이 아닌 응답은 MALFORMED_RESPONSE 다', async () => {
+    stubFetch(() => Promise.resolve(json(CONTENT)))
+    const client = createApiClient({ baseUrl: 'http://api.test', tokenStore: storeWith('t0ken') })
+
+    await expect(client.undoResurfacingCard(CONTENT.id)).rejects.toMatchObject({
+      code: 'MALFORMED_RESPONSE',
+    })
+  })
+})

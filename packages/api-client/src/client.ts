@@ -19,6 +19,7 @@ import {
   refreshResponseSchema,
   resurfacingFeedSchema,
   resurfacingSettingsSchema,
+  undoResurfacingCardResponseSchema,
   searchResponseSchema,
   LOGIN_NAME_MAX_LENGTH,
   type AuthProvider,
@@ -43,6 +44,7 @@ import {
   type ListContentsQuery,
   type ListContentsResponse,
   type PushPlatform,
+  type ResurfacingCard,
   type ResurfacingCardAction,
   type ResurfacingFeed,
   type ResurfacingSettings,
@@ -308,6 +310,18 @@ export type ApiClient = {
    * 회차에 들어간 적 없는 콘텐츠면 `NOT_FOUND` 코드의 `ApiError` 를 던진다.
    */
   actOnResurfacingCard(contentId: string, action: ResurfacingCardAction): Promise<Content>
+  /**
+   * 처리한 재노출 카드(`snooze`·`stop`·`trash`)를 처리하기 전으로 되돌린다. 되돌린 카드를
+   * 돌려주고, 그 카드는 피드에 다시 나온다.
+   *
+   * 처리한 적 없는 카드면 아무것도 바꾸지 않고 그 카드를 준다 — 같은 요청을 다시 보내도 오류가
+   * 아니다. 던지는 `ApiError` 의 코드:
+   *
+   * - `RESURFACING_ROUND_PASSED` 지나간 회차의 카드다. 되돌릴 수 없다.
+   * - `RESURFACING_CARD_IN_TRASH` 콘텐츠가 휴지통에 있다. 먼저 복구해야 한다.
+   * - `NOT_FOUND` 회차에 들어간 적 없는 콘텐츠다.
+   */
+  undoResurfacingCard(contentId: string): Promise<ResurfacingCard>
   /**
    * 여러 콘텐츠를 한 번에 휴지통으로 보낸다 (최대 100개). 없거나 내 것이 아닌 ID는
    * `notFound` 로 돌아오고 나머지는 삭제된다. 되돌릴 때는 `restoreContent` 를 하나씩 부른다.
@@ -705,6 +719,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         method: 'POST',
         authenticated: true,
       }),
+    undoResurfacingCard: (contentId) =>
+      request(
+        `/resurfacing/cards/${encodeURIComponent(contentId)}/action`,
+        undoResurfacingCardResponseSchema,
+        { method: 'DELETE', authenticated: true },
+      ),
     deleteNote: (id) =>
       request(`/contents/${encodeURIComponent(id)}/note`, contentSchema, {
         method: 'DELETE',

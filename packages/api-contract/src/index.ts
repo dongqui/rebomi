@@ -133,6 +133,7 @@ export {
   RESURFACING_INCLUDED_FOLDERS_MAX,
   TIMEZONE_MAX_LENGTH,
   resurfacingCardActionSchema,
+  resurfacingCardJsonSchema,
   resurfacingCardSchema,
   resurfacingFeedJsonSchema,
   resurfacingFeedSchema,
@@ -141,6 +142,7 @@ export {
   resurfacingSettingsSchema,
   setContentResurfacingRequestSchema,
   timezoneSchema,
+  undoResurfacingCardResponseSchema,
   updateResurfacingSettingsRequestSchema,
   type ResurfacingCard,
   type ResurfacingCardAction,
@@ -148,6 +150,7 @@ export {
   type ResurfacingFrequency,
   type ResurfacingSettings,
   type SetContentResurfacingRequest,
+  type UndoResurfacingCardResponse,
   type UpdateResurfacingSettingsRequest,
 } from './resurfacing.js'
 export {
