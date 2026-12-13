@@ -787,6 +787,17 @@ export const resurfacingRoundItems = pgTable(
     handledAt: timestamp('handled_at', { withTimezone: true }),
     /** 무엇으로 처리했는가. 처리하지 않았으면 null. */
     handledAction: text('handled_action', { enum: RESURFACING_CARD_ACTIONS }),
+    /**
+     * 처리하기 전의 값. 처리를 되돌릴 때(`DELETE /resurfacing/cards/:contentId/action`) 이 값으로
+     * 돌린다. 처리하지 않은 카드와 이 열이 생기기 전에 처리한 카드는 셋 다 null이다.
+     *
+     * - `prev_snoozed_at`: "나중에 다시 보기" 전의 `contents.resurfacing_snoozed_at`.
+     * - `prev_choice`·`prev_included`: "재노출 중단" 전의 `contents.resurfacing_choice`·
+     *   `resurfacing_included`. `prev_included` 가 null이면 남겨 둔 값이 없다는 뜻이다.
+     */
+    prevSnoozedAt: timestamp('prev_snoozed_at', { withTimezone: true }),
+    prevChoice: text('prev_choice', { enum: RESURFACING_CHOICES }),
+    prevIncluded: boolean('prev_included'),
   },
   (table) => [
     primaryKey({ columns: [table.roundId, table.contentId] }),

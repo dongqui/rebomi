@@ -239,6 +239,13 @@
       "when": 1796910883648,
       "tag": "0033_deleted_identities",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797204055808,
+      "tag": "0034_resurfacing_card_undo",
+      "breakpoints": true
     }
   ]
 }
