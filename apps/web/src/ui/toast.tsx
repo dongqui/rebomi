@@ -32,7 +32,9 @@ export function useToast(): ToastApi {
 /**
  * 화면 아래에 잠깐 뜨는 알림 (디자인의 Toast). 한 번에 하나만 뜬다.
  *
- * `toastMs` 뒤에 스스로 사라진다 — 되돌리기도 그때까지만 할 수 있다.
+ * `toastMs` 뒤에 스스로 사라진다 — 되돌리기도 그때까지만 할 수 있다. 알림에 초점이 있거나
+ * 포인터가 올라가 있는 동안에는 사라지지 않고, 벗어나면 그때부터 다시 센다 — 키보드로
+ * "되돌리기"에 닿았는데 누르기 전에 사라지지 않게 한다.
  */
 export function ToastProvider({
   toastMs = 4500,
@@ -42,18 +44,23 @@ export function ToastProvider({
   children: ReactNode
 }) {
   const [toast, setToast] = useState<Toast | null>(null)
+  /** 초점이 있거나 포인터가 올라가 있어 붙잡아 둔 동안. 새 알림은 늘 놓인 채로 시작한다. */
+  const [held, setHeld] = useState(false)
 
   useEffect(() => {
-    if (toast === null) return
+    if (toast === null || held) return
     const timer = setTimeout(() => setToast(null), toastMs)
     return () => clearTimeout(timer)
-  }, [toast, toastMs])
+  }, [toast, toastMs, held])
 
-  const show = useCallback(
-    (message: string, action?: ToastAction) => setToast(action ? { message, action } : { message }),
-    [],
-  )
-  const dismiss = useCallback(() => setToast(null), [])
+  const show = useCallback((message: string, action?: ToastAction) => {
+    setHeld(false)
+    setToast(action ? { message, action } : { message })
+  }, [])
+  const dismiss = useCallback(() => {
+    setHeld(false)
+    setToast(null)
+  }, [])
   const api = useMemo(() => ({ show, dismiss }), [show, dismiss])
 
   return (
@@ -62,13 +69,20 @@ export function ToastProvider({
 
       {toast !== null && (
         <div className="pointer-events-none fixed inset-x-0 bottom-7 z-[60] flex justify-center px-4">
-          <div className="pointer-events-auto flex items-center gap-4 rounded-2xl bg-strong px-5 py-3.5 text-[15px] font-medium text-bg shadow-[0_8px_24px_rgba(0,0,0,0.18)]">
+          <div
+            onFocus={() => setHeld(true)}
+            onBlur={() => setHeld(false)}
+            onPointerEnter={() => setHeld(true)}
+            onPointerLeave={() => setHeld(false)}
+            className="pointer-events-auto flex items-center gap-4 rounded-2xl bg-strong px-5 py-3.5 text-[15px] font-medium text-bg shadow-[0_8px_24px_rgba(0,0,0,0.18)]"
+          >
             <p role="status">{toast.message}</p>
             {toast.action && (
               <button
                 type="button"
                 onClick={() => {
                   const { run } = toast.action!
+                  setHeld(false)
                   setToast(null)
                   run()
                 }}
