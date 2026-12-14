@@ -20,7 +20,7 @@ export function fakeGoogleSdk(credential: string | undefined = 'google-id-token'
       },
       renderButton: (parent) => {
         const button = document.createElement('button')
-        button.textContent = 'Google로 로그인'
+        button.textContent = 'Google로 계속하기'
         button.addEventListener('click', () => callback?.(credential ? { credential } : {}))
         parent.replaceChildren(button)
       },

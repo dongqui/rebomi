@@ -151,7 +151,7 @@ describe('LoginScreen', () => {
     const appleButton = await screen.findByRole<HTMLButtonElement>('button', {
       name: 'Apple로 계속하기',
     })
-    await userEvent.click(screen.getByText('Google로 로그인'))
+    await userEvent.click(screen.getByText('Google로 계속하기'))
 
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('로그인하고 있어요'))
     const googleBox = document.querySelector('[data-login-method="google"]')
@@ -179,7 +179,7 @@ describe('LoginScreen', () => {
   it('영어 화면에서는 오류도 영어다', async () => {
     setupEnglish([google()], { status: 403, body: errorBody('EMAIL_NOT_VERIFIED') })
 
-    await userEvent.click(await screen.findByText('Google로 로그인'))
+    await userEvent.click(await screen.findByText('Google로 계속하기'))
 
     expect((await screen.findByRole('alert')).textContent).toBe(
       'This account’s email isn’t verified. Please use a different account.',
@@ -189,7 +189,7 @@ describe('LoginScreen', () => {
   it('이유를 모르는 실패는 영어 화면에서 영어 기본 문구로 알린다', async () => {
     setupEnglish([google()], { status: 500, body: errorBody('INTERNAL') })
 
-    await userEvent.click(await screen.findByText('Google로 로그인'))
+    await userEvent.click(await screen.findByText('Google로 계속하기'))
 
     expect((await screen.findByRole('alert')).textContent).toBe(
       'We couldn’t sign you in. Please try again.',
@@ -224,7 +224,7 @@ describe('LoginScreen', () => {
   it('Google로 로그인하면 신원 토큰을 서버에 보내고 앱 화면으로 간다', async () => {
     const { requests } = setup([google()])
 
-    await userEvent.click(await screen.findByText('Google로 로그인'))
+    await userEvent.click(await screen.findByText('Google로 계속하기'))
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/app'))
     expect(loginRequests(requests)[0]).toMatchObject({
@@ -278,7 +278,7 @@ describe('LoginScreen', () => {
   it('Google이 신원 토큰을 주지 않으면 실패를 알린다', async () => {
     const { requests } = setup([google(fakeGoogleSdk('').sdk)])
 
-    await userEvent.click(await screen.findByText('Google로 로그인'))
+    await userEvent.click(await screen.findByText('Google로 계속하기'))
 
     expect((await screen.findByRole('alert')).textContent).toMatch(/Google/)
     expect(loginRequests(requests)).toHaveLength(0)
@@ -304,7 +304,7 @@ describe('LoginScreen', () => {
   ])('서버가 %s 로 거부하면 이유를 보이고 로그인되지 않는다', async (code, status, message) => {
     setup([google()], { status, body: errorBody(code) })
 
-    await userEvent.click(await screen.findByText('Google로 로그인'))
+    await userEvent.click(await screen.findByText('Google로 계속하기'))
 
     expect((await screen.findByRole('alert')).textContent).toMatch(message)
     expect(replace).not.toHaveBeenCalled()
@@ -313,7 +313,7 @@ describe('LoginScreen', () => {
   it('로그인 중 서버에 닿지 못하면 연결 오류를 보인다', async () => {
     setup([google()], 'offline')
 
-    await userEvent.click(await screen.findByText('Google로 로그인'))
+    await userEvent.click(await screen.findByText('Google로 계속하기'))
 
     expect((await screen.findByRole('alert')).textContent).toMatch(/서버에 연결할 수 없어요/)
     expect(replace).not.toHaveBeenCalled()
@@ -332,9 +332,9 @@ describe('LoginScreen', () => {
       </SessionProvider>,
     )
 
-    await userEvent.click(await screen.findByText('Google로 로그인'))
+    await userEvent.click(await screen.findByText('Google로 계속하기'))
     await screen.findByRole('alert')
-    await userEvent.click(screen.getByText('Google로 로그인'))
+    await userEvent.click(screen.getByText('Google로 계속하기'))
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/app'))
     expect(screen.queryByRole('alert')).toBeNull()
@@ -349,7 +349,7 @@ describe('LoginScreen', () => {
     )
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/app'))
-    expect(screen.queryByText('Google로 로그인')).toBeNull()
+    expect(screen.queryByText('Google로 계속하기')).toBeNull()
   })
 
   it('서버에 닿지 못해 로그인 여부를 모르면 연결 오류와 다시 시도를 보인다', async () => {
@@ -375,7 +375,7 @@ describe('LoginScreen', () => {
     }
     setup([google(), email])
 
-    expect(await screen.findByText('Google로 로그인')).toBeTruthy()
+    expect(await screen.findByText('Google로 계속하기')).toBeTruthy()
     await userEvent.click(screen.getByText('이메일로 로그인'))
     expect((await screen.findByRole('alert')).textContent).toMatch(/로그인하지 못했어요/)
   })
