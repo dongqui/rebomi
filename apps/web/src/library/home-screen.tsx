@@ -7,6 +7,7 @@ import {
   ResurfacingPending,
   ResurfacingSection,
 } from '@/resurfacing/resurfacing-section'
+import { useResurfacingView } from '@/resurfacing/view-store'
 import { IMPORT_PATH, PLAN_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
 import { ArrowLink, Button, ButtonLink } from '@/ui/buttons'
@@ -31,18 +32,25 @@ const SKELETON_ROWS = [
 /**
  * 최근 저장의 한 줄. 보통은 제목 | 요약 | 열기 세 칸이다. 넓은 화면(`desk`)에서는 재발견 옆의
  * 좁은 단에 놓이므로 제목과 열기를 한 줄에, 요약을 그 아래에 둔다.
+ *
+ * 재발견을 목록으로 볼 때는 홈이 한 단이라(`WIDE`) 넓은 화면에서도 세 칸이다 (디자인의 같은
+ * 화면, Issue #209).
  */
-const ROW =
-  'grid items-center gap-x-6 gap-y-1 border-t border-line py-3.5 roomy:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_auto] desk:grid-cols-[minmax(0,1fr)_auto] desk:gap-y-2'
-const ROW_SUMMARY = 'desk:col-span-2 desk:row-start-2 desk:pl-14'
-const ROW_OPEN = 'desk:col-start-2 desk:row-start-1'
+const ROW_BASE =
+  'grid items-center gap-x-6 gap-y-1 border-t border-line py-3.5 roomy:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_auto]'
+const BESIDE = {
+  row: `${ROW_BASE} desk:grid-cols-[minmax(0,1fr)_auto] desk:gap-y-2`,
+  summary: 'desk:col-span-2 desk:row-start-2 desk:pl-14',
+  open: 'desk:col-start-2 desk:row-start-1',
+}
+const WIDE: typeof BESIDE = { row: ROW_BASE, summary: '', open: '' }
 
 /** 불러오는 동안의 최근 저장. 목록의 줄과 같은 상자를 쓴다: 대표 이미지, 제목과 정보, 요약 두 줄, 열기. */
-function RecentSkeleton() {
+function RecentSkeleton({ layout }: { layout: typeof BESIDE }) {
   return (
     <div>
       {SKELETON_ROWS.map(([title, summary]) => (
-        <div key={title} className={ROW}>
+        <div key={title} className={layout.row}>
           <div className="flex min-w-0 items-center gap-3">
             <Bone className="size-11 flex-none rounded-[10px]" />
             <div className="min-w-0 flex-1">
@@ -54,12 +62,12 @@ function RecentSkeleton() {
               </div>
             </div>
           </div>
-          <div className={`min-w-0 text-sm ${ROW_SUMMARY}`}>
+          <div className={`min-w-0 text-sm ${layout.summary}`}>
             <TextBone className="w-full" />
             <TextBone className={summary} />
           </div>
           <Bone
-            className={`h-8 w-10 justify-self-start rounded-lg roomy:justify-self-end ${ROW_OPEN}`}
+            className={`h-8 w-10 justify-self-start rounded-lg roomy:justify-self-end ${layout.open}`}
           />
         </div>
       ))}
@@ -105,6 +113,9 @@ function ReadOnlyNotice() {
  * 읽기 전용 계정(체험이나 구독이 끝남)에게는 "오늘의 재발견"을 통째로 감추고 그 자리에 안내와
  * "구독하기"를 둔다. 최근 저장은 그대로다 — 저장한 것이 없어도 첫 사용 안내 대신 이 안내를
  * 보인다(새로 저장할 수 없다). 요금제를 아직 모르는 동안에는 재발견의 뼈대만 둔다.
+ *
+ * 재발견을 목록으로 보는 동안에는(resurfacing.md RES-10, `view-store.ts`) 넓은 화면에서도 한
+ * 단이다 — 목록이 위, 최근 저장이 그 아래다 (디자인 RebomiWeb의 "목록으로 보기").
  */
 export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date }) {
   const copy = useCopy()
@@ -112,6 +123,8 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
   const readOnly = plan.value === 'read_only'
   // 저장일 표기의 기준 시각. 화면이 뜰 때 한 번 정한다.
   const [now] = useState(clock)
+  const listView = useResurfacingView()[0] === 'list' && !readOnly
+  const layout = listView ? WIDE : BESIDE
 
   if (!readOnly && library.load.kind === 'ready' && library.items.length === 0) {
     return (
@@ -136,8 +149,8 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
   return (
     <div
       className={
-        // 읽기 전용이면 재발견이 없어 한 단이다 (디자인의 같은 화면).
-        readOnly
+        // 읽기 전용이면 재발견이 없어 한 단이다 (디자인의 같은 화면). 목록으로 볼 때도 한 단이다.
+        readOnly || listView
           ? undefined
           : 'desk:grid desk:grid-cols-[minmax(0,560px)_minmax(0,1fr)] desk:items-start desk:gap-x-12'
       }
@@ -150,7 +163,10 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
         <ResurfacingPending />
       )}
 
-      <section aria-labelledby="recent-heading" className={readOnly ? 'mt-10' : 'mt-10 desk:mt-3'}>
+      <section
+        aria-labelledby="recent-heading"
+        className={readOnly || listView ? 'mt-10' : 'mt-10 desk:mt-3'}
+      >
         <div className="mb-2 flex items-center justify-between gap-3">
           <h2 id="recent-heading" className="text-[17px] font-semibold text-strong">
             {copy.home.recent}
@@ -162,7 +178,7 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
         {library.load.kind === 'loading' &&
           (library.items.length === 0 ? (
             <Loading label={copy.home.loading}>
-              <RecentSkeleton />
+              <RecentSkeleton layout={layout} />
             </Loading>
           ) : (
             <p role="status" className="border-t border-line py-3.5 text-sub">
@@ -185,7 +201,7 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
         {library.items.length > 0 && (
           <ul>
             {library.items.slice(0, RECENT_COUNT).map((content) => (
-              <li key={content.id} className={ROW}>
+              <li key={content.id} className={layout.row}>
                 <div className="flex min-w-0 items-center gap-3">
                   <ContentThumb
                     url={content.imageUrl}
@@ -197,14 +213,14 @@ export function HomeScreen({ now: clock = () => new Date() }: { now?: () => Date
                 <ContentSummary
                   content={content}
                   clamp={2}
-                  className={`min-w-0 text-sm ${ROW_SUMMARY}`}
+                  className={`min-w-0 text-sm ${layout.summary}`}
                 />
                 <a
                   href={content.url}
                   target="_blank"
                   rel="noreferrer"
                   aria-label={copy.home.openLabel(content.title ?? content.url)}
-                  className={`-ml-2.5 inline-flex h-8 items-center justify-self-start rounded-lg px-2.5 text-sm font-medium text-link hover:bg-link-weak roomy:ml-0 roomy:justify-self-end ${ROW_OPEN}`}
+                  className={`-ml-2.5 inline-flex h-8 items-center justify-self-start rounded-lg px-2.5 text-sm font-medium text-link hover:bg-link-weak roomy:ml-0 roomy:justify-self-end ${layout.open}`}
                 >
                   {copy.home.open}
                 </a>

@@ -26,7 +26,7 @@ export type Resurfacing = {
   load: FeedLoad
   /** 가장 최근 회차. 만들어진 적이 없으면 null이다. */
   round: ResurfacingFeed['round']
-  /** 아직 처리하지 않은 카드. 넘긴 카드도 여기 남아 있다. */
+  /** 아직 처리하지 않은 카드. 넘긴 카드도 여기 남아 있다. 목록 보기는 이것을 모두 보인다. */
   cards: ResurfacingCard[]
   /** 지금 맨 위에 있는 카드의 자리. `cards.length` 면 끝까지 본 것이다. */
   index: number
@@ -139,6 +139,10 @@ export function useResurfacing(client: ResurfacingClient, library: Library): Res
   useEffect(() => {
     cardsRef.current = cards
   }, [cards])
+  const indexRef = useRef(index)
+  useEffect(() => {
+    indexRef.current = index
+  }, [index])
 
   const skip = useCallback(() => {
     setRestored(null)
@@ -173,16 +177,25 @@ export function useResurfacing(client: ResurfacingClient, library: Library): Res
     [client],
   )
 
-  /** 카드를 화면에서 빼고 서버에 알린다. 실패하면 제자리에 되돌린다. */
+  /**
+   * 카드를 화면에서 빼고 서버에 알린다. 실패하면 제자리에 되돌린다.
+   *
+   * 목록 보기에서는 지금 보던 카드보다 앞의 카드도 처리한다 (Issue #209). 그때는 자리를 하나
+   * 당겨, 하나씩 보기로 돌아가도 보던 카드가 그대로 맨 위에 있게 한다.
+   */
   const handle = useCallback(
     (card: ResurfacingCard, action: 'snooze' | 'stop' | 'trash', onDone: () => void) => {
       const { id } = card.content
-      if (!cardsRef.current.some((item) => item.content.id === id)) return
+      const at = cardsRef.current.findIndex((item) => item.content.id === id)
+      if (at === -1) return
+      const ahead = at < indexRef.current
       setRestored(null)
       setCards((current) => current.filter((item) => item.content.id !== id))
+      if (ahead) setIndex((current) => Math.max(current - 1, 0))
 
       client.actOnResurfacingCard(id, action).then(onDone, (error: unknown) => {
         setCards((current) => putInRound(current, card, orderRef.current))
+        if (ahead) setIndex((current) => current + 1)
         // 읽기 전용 계정이라 거부된 것은 이유를 알린다 — 다시 시도해도 되지 않는다.
         toast.show(
           action === 'trash'

@@ -1,7 +1,10 @@
 'use client'
 
 import type { ResurfacingCard } from '@rebomi/api-contract'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { ContentSummary, summaryViewOf } from '@/library/content-summary'
+import { ContentThumb } from '@/library/content-thumb'
+import { formatSavedAgo } from '@/library/labels'
 import { LIBRARY_PATH } from '@/library/library-query'
 import { RESURFACING_SETTINGS_PATH } from '@/shell/app-shell'
 import { useCopy } from '@/shell/locale-context'
@@ -13,6 +16,7 @@ import { ResurfacingCardView } from './resurfacing-card'
 import { useResurfacingContext } from './resurfacing-provider'
 import type { MailAsk } from './use-mail-ask'
 import type { Resurfacing } from './use-resurfacing'
+import { useResurfacingView } from './view-store'
 
 /** 이만큼 넘게 끌고 놓으면 그 방향의 동작을 한다. */
 const SWIPE_PX = 96
@@ -25,8 +29,20 @@ const calm = () =>
   typeof window.matchMedia !== 'function' ||
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** 카드의 더 보기 메뉴: 재노출 중단 (디자인 RbActions에서 버튼으로 나온 것을 뺀 나머지). */
-function CardMenu({ onStop }: { onStop: () => void }) {
+/**
+ * 더 보기 메뉴 (디자인 RbActions에서 버튼으로 나온 것을 뺀 나머지). 카드에서는 재노출 중단
+ * 하나이고 위로 열린다. 목록의 줄(`row`)에서는 작은 버튼에 아래로 열리고, 자세히 보기도 여기
+ * 있다.
+ */
+function CardMenu({
+  onStop,
+  onDetail,
+  row = false,
+}: {
+  onStop: () => void
+  onDetail?: () => void
+  row?: boolean
+}) {
   const copy = useCopy()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -53,16 +69,25 @@ function CardMenu({ onStop }: { onStop: () => void }) {
   }, [open])
 
   return (
-    <div ref={root} className="relative z-[6] flex-none">
+    <div
+      ref={root}
+      className={`relative flex-none ${row ? 'ml-auto' : ''} ${open || !row ? 'z-[6]' : ''}`}
+    >
       <IconButton
-        size="L"
+        size={row ? 'S' : 'L'}
         aria-label={copy.resurfacing.more}
         title={copy.resurfacing.more}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <svg
+          width={row ? 20 : 22}
+          height={row ? 20 : 22}
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
           <circle cx="5" cy="12" r="1.8" />
           <circle cx="12" cy="12" r="1.8" />
           <circle cx="19" cy="12" r="1.8" />
@@ -73,8 +98,23 @@ function CardMenu({ onStop }: { onStop: () => void }) {
         <div
           role="menu"
           aria-label={copy.resurfacing.more}
-          className="absolute right-0 bottom-[calc(100%+6px)] z-20 w-max min-w-40 rounded-2xl border border-line bg-floating p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.14)]"
+          className={`absolute right-0 z-20 w-max min-w-40 rounded-2xl border border-line bg-floating p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.14)] ${
+            row ? 'top-[calc(100%+6px)]' : 'bottom-[calc(100%+6px)]'
+          }`}
         >
+          {onDetail && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onDetail()
+              }}
+              className="flex h-10 w-full cursor-pointer items-center rounded-[10px] px-3 text-left text-strong hover:bg-fill-pressed"
+            >
+              {copy.resurfacing.details}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -126,11 +166,12 @@ function Deck({
   useEffect(() => () => clearTimeout(timer.current), [])
 
   // 되돌려서 다시 보이는 카드로 초점을 옮긴다 — "되돌리기"를 누르면 알림이 닫혀 초점이 갈 곳이
-  // 없고, 화면 읽기 프로그램은 카드가 돌아온 것을 알 수 없다.
+  // 없고, 화면 읽기 프로그램은 카드가 돌아온 것을 알 수 없다. 초점이 다른 곳에 있으면 뺏지
+  // 않는다 — 되돌린 뒤에 보기를 바꾸는 버튼을 눌렀을 때 초점은 그 버튼에 남는다.
   const restoredId = resurfacing.restored?.contentId
   const cardId = card.content.id
   useEffect(() => {
-    if (restoredId === cardId) top.current?.focus()
+    if (restoredId === cardId && document.activeElement === document.body) top.current?.focus()
   }, [restoredId, cardId])
 
   const stamps = (shown: 'later' | 'delete' | null, opacity = 1) => {
@@ -339,6 +380,118 @@ function Deck({
   )
 }
 
+const Dot = () => <span aria-hidden="true">·</span>
+
+/**
+ * 목록의 한 줄 (디자인 RebomiWeb의 "목록으로 보기", RES-10): 출처·저장일·본문 상태 → 제목 →
+ * 요약 → 동작(RbActions `two`, S), 오른쪽에 대표 이미지.
+ *
+ * 동작은 카드와 같다: 원문 보기, 나중에, 삭제, 더 보기(자세히 보기·재노출 중단). 원문이 사라진
+ * 줄에는 디자인대로 원문 보기와 나중에가 없다 — 삭제와 더 보기만 있다.
+ */
+function ListRow({
+  card,
+  now,
+  justOpened,
+  restored,
+  onOpen,
+  onDetail,
+  onLater,
+  onStop,
+  onDelete,
+}: {
+  card: ResurfacingCard
+  now: Date
+  justOpened: boolean
+  /** 방금 되돌려 다시 보이는 줄이다. 초점을 이 줄로 옮긴다 (`Deck` 과 같다). */
+  restored: boolean
+  onOpen: () => void
+  onDetail: () => void
+  onLater: () => void
+  onStop: () => void
+  onDelete: () => void
+}) {
+  const copy = useCopy()
+  const t = copy.resurfacing
+  const { content } = card
+  const titleId = useId()
+  const row = useRef<HTMLElement>(null)
+  const title = content.title ?? content.url
+  const dead = content.linkState === 'dead'
+  const openedLabel = justOpened ? t.justOpened : card.openedAt !== null ? t.opened : null
+
+  useEffect(() => {
+    if (restored && document.activeElement === document.body) row.current?.focus()
+  }, [restored])
+
+  return (
+    <article
+      ref={row}
+      aria-labelledby={titleId}
+      data-card={content.id}
+      tabIndex={-1}
+      className="flex gap-6 border-t border-line py-5"
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[13px] text-muted">
+          <span>{content.domain}</span>
+          <Dot />
+          <time dateTime={content.savedAt}>{formatSavedAgo(content.savedAt, now, copy)}</time>
+          <Dot />
+          <span>{copy.extraction[content.extractionLevel]}</span>
+          {openedLabel !== null && (
+            <>
+              <Dot />
+              <span>{openedLabel}</span>
+            </>
+          )}
+        </div>
+        <h2
+          id={titleId}
+          className="text-lg leading-[1.4] font-semibold [overflow-wrap:anywhere] text-pretty text-strong"
+        >
+          {title}
+        </h2>
+        {dead && (
+          <span className="text-xs font-semibold text-muted">
+            {summaryViewOf(content).kind === 'summary' ? t.labelDead : t.dGone}
+          </span>
+        )}
+        <ContentSummary content={content} />
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {!dead && (
+            <a
+              href={content.url}
+              target="_blank"
+              rel="noreferrer"
+              onClick={onOpen}
+              // 새 탭으로 여는 가운데 클릭도 원문을 연 것이다.
+              onAuxClick={(event) => {
+                if (event.button === 1) onOpen()
+              }}
+              aria-label={copy.home.openLabel(title)}
+              className="inline-flex h-8 items-center rounded-[10px] bg-brand px-3 text-[13px] leading-[1.252] font-semibold text-on-brand hover:opacity-90"
+            >
+              {copy.home.open}
+            </a>
+          )}
+          {!dead && (
+            <Button variant="weak" size="S" aria-label={t.laterLong} onClick={onLater}>
+              {t.later}
+            </Button>
+          )}
+          <Button variant="danger" size="S" aria-label={t.deleteLong} onClick={onDelete}>
+            {t.del}
+          </Button>
+          <CardMenu row onDetail={onDetail} onStop={onStop} />
+        </div>
+      </div>
+      <ContentThumb url={content.imageUrl} className="h-[88px] w-[132px] flex-none rounded-xl" />
+    </article>
+  )
+}
+
 /**
  * 불러오는 동안의 자리. 뒤에 올 수 있는 것(회차가 없다는 안내, 카드, 마쳤다는 화면) 가운데
  * 카드 넘기기(`Deck`)와 같은 상자를 쓴다: 카드 한 장, 버튼 줄, 안내 한 줄. 회차가 없거나 다
@@ -423,6 +576,33 @@ function DeckSkeleton() {
   )
 }
 
+/** 목록 보기의 뼈대. 줄 수는 미리 알 수 없어 세 줄을 둔다. */
+function ListSkeleton() {
+  return (
+    <div data-testid="resurfacing-skeleton-list">
+      {(['w-[64%]', 'w-[48%]', 'w-[72%]'] as const).map((title) => (
+        <div key={title} className="flex flex-col gap-1.5 border-t border-line py-5">
+          <div className="text-[13px]">
+            <TextBone className="w-44 max-w-full" />
+          </div>
+          <div className="text-lg leading-[1.4]">
+            <TextBone className={title} />
+          </div>
+          <div>
+            <TextBone className="w-full" />
+            <TextBone className="w-[58%]" />
+          </div>
+          <div className="mt-2 flex gap-2">
+            <Bone className="h-8 w-[74px] rounded-[10px]" />
+            <Bone className="h-8 w-[58px] rounded-[10px]" />
+            <Bone className="h-8 w-[46px] rounded-[10px]" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /**
  * 메일로도 받을지 권하는 카드 (`use-mail-ask.ts`). `placeholder` 면 같은 크기의 빈 카드다 —
  * 권할지 정해지기 전에 자리를 잡아 둔다.
@@ -465,30 +645,61 @@ function MailAskCard({
 
 /** "오늘의 재발견" 구역의 너비. 첫 사용 안내(`home-screen.tsx`)도 같은 자리에 놓인다. */
 export const RESURFACING_SECTION_CLASS = 'mx-auto mt-3 max-w-[560px] wide:mx-0 wide:max-w-[600px]'
+/** 목록 보기일 때의 너비 (디자인의 780px). 홈은 그때 한 단이다 (`home-screen.tsx`). */
+export const RESURFACING_LIST_SECTION_CLASS = 'mt-3 max-w-[780px]'
 
 /**
- * "오늘의 재발견" 머리: 제목, 지금 몇 번째 카드인지(카드를 넘기는 동안만), 재노출 설정으로
- * 가는 링크 (RES-6). 저장한 것이 없는 첫 사용 화면에도 같은 머리가 있다.
+ * "오늘의 재발견" 머리: 제목, 지금 몇 번째 카드인지(카드를 넘기는 동안만), 보기를 바꾸는
+ * 버튼(카드가 있을 때만, RES-10), 재노출 설정으로 가는 링크 (RES-6). 목록 보기(`sub`)에서는
+ * 제목 아래에 한 줄이 붙는다. 저장한 것이 없는 첫 사용 화면에도 같은 머리가 있다.
+ *
+ * 보기를 바꾸는 버튼의 이름은 누르면 바뀔 보기다("목록으로 보기" ↔ "하나씩 보기", 디자인의
+ * `viewLabel`). 이름이 바뀌므로 `aria-pressed` 는 두지 않는다 — 둘을 함께 쓰면 거꾸로 읽힌다.
  */
-export function ResurfacingHeading({ position }: { position?: { index: number; total: number } }) {
+export function ResurfacingHeading({
+  position,
+  toggle,
+  sub = false,
+}: {
+  position?: { index: number; total: number }
+  toggle?: { label: string; onToggle: () => void }
+  sub?: boolean
+}) {
   const t = useCopy().resurfacing
 
   return (
-    <div className="mb-5 flex items-baseline gap-3">
-      <h1 id="resurfacing-heading" className="text-2xl leading-[1.35] font-bold text-strong">
-        {t.today}
-      </h1>
-      {position && (
-        <span
-          aria-label={t.position(position.index, position.total)}
-          className="text-sm text-muted tabular-nums"
-        >
-          {position.index} / {position.total}
-        </span>
-      )}
-      <span className="ml-auto flex-none">
+    // 좁은 화면에서 버튼과 링크가 제목 옆에 들어가지 않으면 다음 줄로 내려간다.
+    <div
+      className={`mb-5 flex flex-wrap justify-between gap-x-4 gap-y-1 ${sub ? 'items-end' : 'items-baseline'}`}
+    >
+      <div className="min-w-0">
+        <div className="flex items-baseline gap-3">
+          <h1 id="resurfacing-heading" className="text-2xl leading-[1.35] font-bold text-strong">
+            {t.today}
+          </h1>
+          {position && (
+            <span
+              aria-label={t.position(position.index, position.total)}
+              className="text-sm text-muted tabular-nums"
+            >
+              {position.index} / {position.total}
+            </span>
+          )}
+        </div>
+        {sub && <p className="mt-1 text-sub">{t.sub}</p>}
+      </div>
+      <div className="ml-auto flex flex-none items-center gap-5">
+        {toggle && (
+          <button
+            type="button"
+            onClick={toggle.onToggle}
+            className="inline-flex flex-none cursor-pointer items-center text-sm leading-[1.5] font-medium text-link hover:underline"
+          >
+            {toggle.label}
+          </button>
+        )}
         <ArrowLink href={RESURFACING_SETTINGS_PATH}>{t.settings}</ArrowLink>
-      </span>
+      </div>
     </div>
   )
 }
@@ -501,12 +712,16 @@ export function ResurfacingHeading({ position }: { position?: { index: number; t
 export function ResurfacingPending() {
   const copy = useCopy()
   const [shape] = useState(rememberedShape)
+  const list = useResurfacingView()[0] === 'list'
 
   return (
-    <section aria-labelledby="resurfacing-heading" className={RESURFACING_SECTION_CLASS}>
-      <ResurfacingHeading />
+    <section
+      aria-labelledby="resurfacing-heading"
+      className={list ? RESURFACING_LIST_SECTION_CLASS : RESURFACING_SECTION_CLASS}
+    >
+      <ResurfacingHeading sub={list} />
       <Loading label={copy.home.loading}>
-        {shape === 'deck' ? <DeckSkeleton /> : <CardSkeleton />}
+        {shape !== 'deck' ? <CardSkeleton /> : list ? <ListSkeleton /> : <DeckSkeleton />}
       </Loading>
     </section>
   )
@@ -522,9 +737,13 @@ export function ResurfacingPending() {
  * 회차를 처음 보는 브라우저에서는 카드 위에 메일로도 받을지 한 번 권한다 (§5 이메일,
  * `use-mail-ask.ts`, 디자인의 같은 카드).
  *
- * 디자인의 "목록으로 보기"는 없다 — 카드를 하나씩 넘기는 보기만 있다. "나중에"·"재노출
- * 중단"·삭제의 알림에는 "되돌리기"가 있고, 되돌린 카드는 회차의 제자리에 다시 보인다
- * (`use-resurfacing.ts`, Issue #207).
+ * 카드가 있으면 머리의 버튼으로 하나씩 넘기는 보기와 목록 보기를 오간다 (RES-10, Issue #209,
+ * `view-store.ts`). 목록은 이번 회차에서 아직 처리하지 않은 카드를 — 넘긴 것도 — 모두 줄로
+ * 보이고, 줄의 동작은 카드와 같은 상태·같은 알림을 쓴다. 목록에서 모두 처리하면 하나씩 보기와
+ * 같은 마친 화면이 나온다. 목록에는 넘기기가 없어서, 줄이 남아 있는 동안에는 마친 화면이 없다.
+ *
+ * "나중에"·"재노출 중단"·삭제의 알림에는 "되돌리기"가 있고, 되돌린 카드는 회차의 제자리에
+ * 다시 보인다 (`use-resurfacing.ts`, Issue #207).
  */
 export function ResurfacingSection({ now }: { now: Date }) {
   const copy = useCopy()
@@ -533,6 +752,8 @@ export function ResurfacingSection({ now }: { now: Date }) {
   const { load, round, cards, index, current, tally, mailAsk } = resurfacing
   const [detail, setDetail] = useState<ResurfacingCard | null>(null)
   const [deleting, setDeleting] = useState<ResurfacingCard | null>(null)
+  const [view, setView] = useResurfacingView()
+  const list = view === 'list'
 
   // 홈이 뜰 때마다, 그리고 회차를 받았을 때 메일 수신을 권할지 다시 본다.
   const hasRound = load.kind === 'ready' && round !== null
@@ -544,10 +765,33 @@ export function ResurfacingSection({ now }: { now: Date }) {
   // 회차는 왔지만 메일 권유를 보일지 아직 모른다. 그동안은 뼈대를 둔다 (`MailAsk.settled`).
   const askPending = hasRound && !mailAsk.settled
   const ready = load.kind === 'ready' && !askPending
-  const showsDeck = hasRound && current !== undefined
+  // 목록은 넘긴 카드도 보인다 — 카드가 하나라도 남아 있으면 마친 화면이 아니다.
+  const showsCards = hasRound && (list ? cards.length > 0 : current !== undefined)
+  const cardsSkeleton = list ? <ListSkeleton /> : <DeckSkeleton />
+  const openDetail = (card: ResurfacingCard) => {
+    setDetail(card)
+    resurfacing.view(card)
+  }
   useEffect(() => {
-    if (ready) rememberShape(showsDeck ? 'deck' : 'card')
-  }, [ready, showsDeck])
+    if (ready) rememberShape(showsCards ? 'deck' : 'card')
+  }, [ready, showsCards])
+
+  // 목록에서 줄을 처리하면 그 줄의 버튼이 사라져 초점이 갈 곳이 없다. 처리하기 직전에 초점을
+  // 넘겨받을 줄(다음 줄, 없으면 앞줄)을 정해 두고, 줄이 빠진 뒤에 그리로 옮긴다.
+  const rows = useRef<HTMLDivElement>(null)
+  const heir = useRef<string | null>(null)
+  const handOver = (card: ResurfacingCard) => {
+    if (!list) return
+    const at = cards.findIndex((item) => item.content.id === card.content.id)
+    heir.current = (cards[at + 1] ?? cards[at - 1])?.content.id ?? null
+  }
+  const shown = cards.map((card) => card.content.id).join(' ')
+  useEffect(() => {
+    const id = heir.current
+    heir.current = null
+    if (id === null || document.activeElement !== document.body) return
+    rows.current?.querySelector<HTMLElement>(`[data-card="${id}"]`)?.focus()
+  }, [shown])
 
   const doneRows = (
     [
@@ -559,16 +803,28 @@ export function ResurfacingSection({ now }: { now: Date }) {
   ).filter(([count]) => count > 0)
 
   return (
-    <section aria-labelledby="resurfacing-heading" className={RESURFACING_SECTION_CLASS}>
+    <section
+      aria-labelledby="resurfacing-heading"
+      className={list ? RESURFACING_LIST_SECTION_CLASS : RESURFACING_SECTION_CLASS}
+    >
       <ResurfacingHeading
-        position={current ? { index: index + 1, total: cards.length } : undefined}
+        position={!list && current ? { index: index + 1, total: cards.length } : undefined}
+        toggle={
+          ready && round !== null && cards.length > 0
+            ? {
+                label: list ? t.oneView : t.listView,
+                onToggle: () => setView(list ? 'deck' : 'list'),
+              }
+            : undefined
+        }
+        sub={list}
       />
 
       {mailAsk.visible && <MailAskCard mailAsk={mailAsk} />}
 
       {load.kind === 'loading' && (
         <Loading label={copy.home.loading}>
-          {skeletonShape === 'deck' ? <DeckSkeleton /> : <CardSkeleton />}
+          {skeletonShape === 'deck' ? cardsSkeleton : <CardSkeleton />}
         </Loading>
       )}
 
@@ -576,7 +832,7 @@ export function ResurfacingSection({ now }: { now: Date }) {
         <Loading label={copy.home.loading}>
           {/* 권유가 뜰 자리. 답한 적 없는 브라우저에서만 여기 오고, 그때는 대개 권한다. */}
           <MailAskCard mailAsk={mailAsk} placeholder />
-          {current ? <DeckSkeleton /> : <CardSkeleton />}
+          {showsCards ? cardsSkeleton : <CardSkeleton />}
         </Loading>
       )}
 
@@ -605,19 +861,36 @@ export function ResurfacingSection({ now }: { now: Date }) {
         </div>
       )}
 
-      {ready && round !== null && current && (
-        <Deck
-          resurfacing={resurfacing}
-          now={now}
-          onDetail={(card) => {
-            setDetail(card)
-            resurfacing.view(card)
-          }}
-          onDelete={setDeleting}
-        />
+      {ready && showsCards && list && (
+        <div ref={rows}>
+          {cards.map((card) => (
+            <ListRow
+              key={card.content.id}
+              card={card}
+              now={now}
+              justOpened={resurfacing.justOpened(card.content.id)}
+              restored={resurfacing.restored?.contentId === card.content.id}
+              onOpen={() => resurfacing.open(card)}
+              onDetail={() => openDetail(card)}
+              onLater={() => {
+                handOver(card)
+                resurfacing.later(card)
+              }}
+              onStop={() => {
+                handOver(card)
+                resurfacing.stop(card)
+              }}
+              onDelete={() => setDeleting(card)}
+            />
+          ))}
+        </div>
       )}
 
-      {ready && round !== null && !current && (
+      {ready && showsCards && !list && (
+        <Deck resurfacing={resurfacing} now={now} onDetail={openDetail} onDelete={setDeleting} />
+      )}
+
+      {ready && round !== null && !showsCards && (
         <div className="rounded-3xl border border-line bg-surface p-6">
           <h2 className="mb-1.5 text-xl leading-[1.4] font-bold text-strong">{t.doneTitle}</h2>
           <p className="text-base text-sub">{cards.length > 0 ? t.doneSkipped : t.nextTime}</p>
@@ -660,6 +933,7 @@ export function ResurfacingSection({ now }: { now: Date }) {
           cancelLabel={copy.search.cancel}
           onCancel={() => setDeleting(null)}
           onConfirm={() => {
+            handOver(deleting)
             resurfacing.trash(deleting)
             setDeleting(null)
           }}
