@@ -9,8 +9,9 @@ import type { Locale } from '@/lib/locale'
 import type { Theme } from '@/theme/theme'
 
 /*
- * 로그인한 뒤의 화면(`/app`)의 문구. 디자인(RebomiWeb, rebomi-kit)에 있는 것은 그 문구
- * 그대로이고, 디자인에 없는 것(링크 저장 대화상자, 오류, 주소 일치)은 같은 말투로 썼다.
+ * 로그인한 뒤의 화면(`/app`)의 문구. 디자인(RebomiWeb, rebomi-kit과 화면별 파일)의 문구와 같다.
+ * 코드에서 먼저 정한 것(링크 저장 대화상자, 오류, 주소 일치 등)은 디자인에 그대로 넣었다 (#212).
+ * 디자인에 넣지 않은 것은 그 자리에 적어 두었다.
  */
 /** 로그인 수단의 이름. 고유한 이름이라 두 언어에서 같다. */
 const PROVIDER_NAMES: Record<AuthProvider, string> = { google: 'Google', apple: 'Apple' }
@@ -488,7 +489,6 @@ const ko: AppCopy = {
   saveLink: '링크 저장',
   account: {
     title: '마이페이지',
-    // 디자인에 없는 문구다.
     loadFailed: '계정 정보를 불러오지 못했어요. 다시 시도해 주세요.',
     edit: '고치기',
     nameLabel: '이름',
@@ -496,7 +496,6 @@ const ko: AppCopy = {
     cancel: '취소',
     nameHint: '50자까지 쓸 수 있어요.',
     nameEmpty: '이름을 입력해 주세요.',
-    // 디자인에 없는 문구다.
     saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
     // 수단이 하나일 때가 디자인의 문구다. 둘일 때("Google, Apple로 로그인함")는 디자인에 없다.
     signedWith: (providers) => `${providers.map(providerName).join(', ')}로 로그인함`,
@@ -519,7 +518,7 @@ const ko: AppCopy = {
     // 화면 테마. 고른 값은 이 브라우저에만 남는다.
     appearance: '화면',
     themes: { system: '시스템 설정', light: '라이트', dark: '다크' },
-    // 웹에만 있는 묶음이다. exportFailed·exportRateLimited는 디자인에 없는 문구다.
+    // 웹에만 있는 묶음이다.
     data: '내 데이터',
     exportData: '데이터 내보내기',
     exportDesc: '저장한 링크와 메모, 요약을 JSON 파일로 받아요.',
@@ -539,7 +538,6 @@ const ko: AppCopy = {
     // 확인 절차(계정 이메일 입력)는 account.md §4가 정했다.
     deleteEmailLabel: '확인을 위해 계정 이메일을 입력해 주세요.',
     deleteConfirm: '삭제하기',
-    // 아래 둘은 디자인에 없는 문구다.
     deleteFailed: '계정을 삭제하지 못했어요. 다시 시도해 주세요.',
     deleteMismatch: '계정의 이메일과 달라요. 다시 확인해 주세요.',
   },
@@ -547,7 +545,6 @@ const ko: AppCopy = {
     title: '재노출 설정',
     back: '마이페이지로',
     sub: '저장한 것을 얼마나 자주 다시 보여드릴지 정해 주세요.',
-    // 아래 둘은 디자인에 없는 문구다.
     loadFailed: '재노출 설정을 불러오지 못했어요. 다시 시도해 주세요.',
     saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
     freqTitle: '얼마나 자주',
@@ -574,7 +571,6 @@ const ko: AppCopy = {
     back: '마이페이지로',
     sub: '불편한 점이나 바라는 점을 알려 주세요. 메일로 답해 드려요.',
     // 디자인은 "…com으로"다. 주소의 끝 글자에 따라 조사가 달라져 "주소로"로 적었다 (sentDesc도).
-    // 계정 이메일을 모를 때의 말은 디자인에 없다.
     replyNote: (email) => (email ? `${email} 주소로 답해 드려요.` : '답은 계정 이메일로 드려요.'),
     label: '문의 내용',
     placeholder: '무엇을 도와드릴까요?',
@@ -583,7 +579,7 @@ const ko: AppCopy = {
     count: (length, max) => `${formatCount(length)} / ${formatCount(max)}`,
     send: '보내기',
     sending: '보내는 중이에요',
-    // sending·empty·rateLimited·again은 디자인에 없는 문구다. empty는 서버가 빈 문의를
+    // empty는 서버가 빈 문의를
     // 거부했을 때만 보인다 — 화면에서는 보내기 버튼이 꺼져 있다.
     empty: '문의 내용을 입력해 주세요.',
     rateLimited: '잠시 뒤에 다시 보내 주세요.',
@@ -610,21 +606,17 @@ const ko: AppCopy = {
     uploading: '올리는 중이에요',
     dropHint: 'Chrome에서 내보낸 HTML 파일',
     badFile: 'Chrome 북마크 파일이 아니에요. Chrome에서 내보낸 HTML 파일을 올려 주세요.',
-    // 여기부터 retry까지는 디자인에 없는 문구다.
     noBookmarks: '이 파일에는 가져올 수 있는 북마크가 없어요.',
     tooLarge: '파일이 너무 커요. 북마크를 나눠서 내보낸 뒤 다시 올려 주세요.',
     failed: '가져오지 못했어요. 다시 시도해 주세요.',
     retry: '다시 시도',
     imported: (count) => `북마크 ${formatCount(count)}개를 가져왔어요`,
-    // 디자인에 없는 문구다.
     nothingNew: '새로 가져온 북마크가 없어요',
     duplicates: (count) => `이미 저장한 ${formatCount(count)}개는 건너뛰었어요.`,
-    // 디자인에 없는 문구다.
     skipped: (count) => `웹 주소가 아닌 ${formatCount(count)}개는 가져오지 않았어요.`,
     reading: '페이지를 읽는 중이에요',
     progress: (done, total) => `${formatCount(done)} / ${formatCount(total)}`,
     leave: '이 화면을 떠나도 계속돼요. 가져온 북마크는 벌써 보관함과 검색에 나와요.',
-    // 디자인에 없는 문구다.
     progressFailed: '진행 상태를 불러오지 못했어요. 곧 다시 확인할게요.',
     openLibrary: '보관함 열기',
     doneTitle: (count) => `${formatCount(count)}개를 모두 읽었어요`,
@@ -647,7 +639,6 @@ const ko: AppCopy = {
     title: '요금제',
     back: '마이페이지로',
     sub: '가입하면 14일 동안 모든 기능을 써 볼 수 있어요. 그 뒤에는 구독하면 계속 쓸 수 있어요.',
-    // 디자인에 없는 문구다.
     loadFailed: '요금제를 불러오지 못했어요. 다시 시도해 주세요.',
     nowTitle: '지금 요금제',
     usage: '이번 달 AI 요약',
@@ -665,8 +656,6 @@ const ko: AppCopy = {
     over: '이번 달 한도를 다 썼어요. 새로 저장한 것은 기다렸다가 다음 달 한도가 돌아오면 요약해요.',
     ending: (date) =>
       `해지했어요. ${koDay(date)}까지는 모든 기능을 쓰고, 그 뒤로 읽기 전용이 돼요. 저장한 것은 그대로 보고 찾을 수 있지만, 새로 저장할 수는 없어요.`,
-    // billingIssue, paidVia, manageHint, manageStore, manageUnavailable, contact는 디자인에 없는
-    // 문구다.
     billingIssue: '결제에 문제가 있어요. 결제한 곳에서 결제 수단을 확인해 주세요.',
     paidVia: {
       paddle: '웹에서 결제한 구독이에요.',
@@ -689,7 +678,6 @@ const ko: AppCopy = {
     buyDesc: '매달 결제돼요. 언제든 해지할 수 있어요.',
     subscribe: '구독하기',
     noteWeb: '결제 화면으로 이어져요.',
-    // 여기부터 started까지는 디자인에 없는 문구다(payFailed 제외).
     notReady: '웹 결제를 준비하고 있어요. 아직 여기서 구독할 수 없어요.',
     configFailed: '결제 정보를 불러오지 못했어요. 다시 시도해 주세요.',
     opening: '결제 화면을 여는 중이에요',
@@ -725,7 +713,7 @@ const ko: AppCopy = {
     desc: '저장해 둔 것은 그대로 보고 찾을 수 있어요. 새로 저장하기와 다시 보여주기는 멈춰 있어요.',
     subscribe: '구독하기',
     save: '체험이나 구독이 끝나서 새로 저장할 수 없어요.',
-    // 디자인에 없는 문구다. 저장의 알림과 같은 말투로 썼다.
+    // 저장이 아닌 바꾸기가 거부됐을 때. 저장의 알림과 같은 말투로 썼다.
     change: '체험이나 구독이 끝나서 바꿀 수 없어요.',
   },
   home: {
@@ -773,7 +761,6 @@ const ko: AppCopy = {
   resurfacing: {
     today: '오늘의 재발견',
     position: (index, total) => `${total}개 중 ${index}번째`,
-    // 디자인에 없는 문구다.
     loadFailed: '오늘의 재발견을 불러오지 못했어요.',
     // 디자인은 왼쪽이 넘기기, 오른쪽이 보관이다. 밀기를 다시 정하면서 고쳤다 (2026-12-03).
     cardLabel: '지금 콘텐츠. 왼쪽으로 밀면 삭제하고 오른쪽으로 밀면 나중에 다시 봐요',
@@ -797,7 +784,7 @@ const ko: AppCopy = {
     keyPoints: '핵심 내용',
     aiNote: 'AI가 본문에서 뽑았어요. 원문과 다를 수 있어요.',
     justOpened: '방금 열어 봄',
-    // 디자인에 없는 문구다: 이전에 들어왔을 때 연 카드.
+    // 이전에 들어왔을 때 연 카드.
     opened: '열어 봄',
     sumPending: '요약을 준비하고 있어요. 제목과 출처는 먼저 볼 수 있어요.',
     sumFailed: ['요약을 만들지 못했어요.', '제목과 출처를 보고 판단해 주세요.'],
@@ -822,7 +809,6 @@ const ko: AppCopy = {
       `${count}${{ day: '일', week: '주', month: '달', year: '년' }[unit]} 전 저장`,
     msgLater: '다음에 다시 보여드릴게요',
     msgStop: '홈에 다시 보여드리지 않을게요',
-    // 아래 셋은 디자인에 없는 문구다.
     actionFailed: '처리하지 못했어요. 다시 시도해 주세요.',
     undoRoundPassed: '지난 재발견의 카드라서 되돌릴 수 없어요.',
     undoCardFailed: '휴지통에서 되살렸지만 카드는 되돌리지 못했어요.',
@@ -835,7 +821,7 @@ const ko: AppCopy = {
       '다시 보여드리는 날 아침에 계정 이메일로도 보내 드려요. 재노출 설정에서 언제든 끌 수 있어요.',
     mailAskAccept: '메일로 받기',
     mailAskDismiss: '괜찮아요',
-    // 아래 둘은 디자인에 없는 문구다: 권유에 답한 뒤의 알림.
+    // 권유에 답한 뒤의 알림.
     mailAskDone: '이제 메일로도 보내 드려요',
     mailAskFailed: '저장하지 못했어요. 다시 시도해 주세요.',
     dSavedOn: '저장한 날',
@@ -876,7 +862,7 @@ const ko: AppCopy = {
       '저장한 콘텐츠가 아직 없어요',
       '링크를 저장하거나, 다른 앱에서 Rebomi로 공유해 보세요.',
     ],
-    // 디자인에 없는 문구다: 고른 폴더에 남은 것이 없을 때.
+    // 고른 폴더에 남은 것이 없을 때.
     emptyFolder: ['이 폴더에는 콘텐츠가 없어요', '다른 폴더를 고르거나 모든 폴더를 보세요.'],
     emptyTrashed: ['휴지통이 비어 있어요', '삭제한 콘텐츠가 여기 보여요.'],
     deleteTitle: '이 콘텐츠를 삭제할까요?',
@@ -888,7 +874,6 @@ const ko: AppCopy = {
       count === null
         ? '휴지통의 콘텐츠와 요약, 메모가 모두 영구히 삭제돼요. 되돌릴 수 없어요.'
         : `${count}개의 콘텐츠와 요약, 메모가 모두 영구히 삭제돼요. 되돌릴 수 없어요.`,
-    // 아래 넷은 디자인에 없는 문구다.
     restored: '보관함으로 되돌렸어요',
     restoreFailed: '복구하지 못했어요. 다시 시도해 주세요.',
     foreverFailed: '완전히 지우지 못했어요. 다시 시도해 주세요.',
@@ -901,14 +886,12 @@ const ko: AppCopy = {
     memoPlaceholder: '왜 저장했는지 적어 두세요',
     memoHint: (max) => `한 줄, ${max}자까지 쓸 수 있어요.`,
     memoSave: '저장',
-    // 디자인에 없는 문구다.
     memoFailed: '메모를 저장하지 못했어요. 다시 시도해 주세요.',
     select: '고르기',
     picked: (count) => `${count}개 골랐어요`,
     pickLabel: (title) => `‘${title}’ 고르기`,
     bulkTitle: (count) => `${count}개를 삭제할까요?`,
     bulkDesc: () => '휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.',
-    // 디자인에 없는 문구다.
     bulkTrashed: (count) => `${count}개를 휴지통으로 옮겼어요`,
     tidyTitle: (count) => `열리지 않는 링크가 ${count}개 있어요`,
     tidyDesc: '삭제하면 휴지통으로 옮겨요. 휴지통에서 복구할 수 있어요.',

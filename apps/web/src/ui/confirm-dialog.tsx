@@ -14,14 +14,19 @@ type Props = {
   children?: ReactNode
   /** 확인 버튼을 끈다 (확인용 입력이 아직 맞지 않을 때). */
   confirmDisabled?: boolean
-  /** 확인 버튼의 모양. `danger` 는 되돌릴 수 없는 동작이다. */
+  /**
+   * 확인 버튼의 모양. 기본인 `danger` 는 붉게 채운 버튼이다 — 이 창은 삭제 앞에서만 쓴다.
+   * `fill` 은 먹색 주 버튼이다.
+   */
   confirmVariant?: 'fill' | 'danger'
   /** 확인한 동작이 진행 중이다. 두 버튼이 꺼지고 Esc와 바깥을 눌러도 닫히지 않는다. */
   busy?: boolean
 }
 
 /**
- * 되돌리기 어려운 동작 앞의 확인 (디자인의 Dialog `confirm`).
+ * 되돌리기 어려운 동작 앞의 확인 (디자인의 Dialog `confirm`, RebomiAccount의 계정 삭제 확인).
+ *
+ * 모양은 디자인대로다: 너비는 400px까지, 버튼은 오른쪽에 모아 취소 다음에 확인을 둔다.
  *
  * 열리면 초점이 취소에 간다 — Enter를 잘못 눌러도 실행되지 않는다. Esc와 바깥을 누르는
  * 것은 취소다.
@@ -38,7 +43,7 @@ export function ConfirmDialog({
   onCancel,
   children,
   confirmDisabled = false,
-  confirmVariant = 'fill',
+  confirmVariant = 'danger',
   busy = false,
 }: Props) {
   const titleId = useId()
@@ -71,7 +76,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-[340px] rounded-3xl bg-floating p-6 shadow-[0_12px_40px_rgba(0,0,0,0.18)]"
+        className="w-full max-w-[400px] rounded-3xl bg-floating px-[22px] pt-6 pb-5 shadow-[0_12px_40px_rgba(0,0,0,0.18)]"
       >
         <h2 id={titleId} className="text-xl leading-[1.4] font-bold text-strong">
           {title}
@@ -91,12 +96,12 @@ export function ConfirmDialog({
             {children}
           </form>
         )}
-        <div className="mt-6 grid grid-cols-2 gap-2">
+        <div className="mt-5 flex justify-end gap-2">
           <Button variant="weak" disabled={busy} onClick={onCancel}>
             {cancelLabel}
           </Button>
           <Button
-            variant={confirmVariant}
+            variant={confirmVariant === 'danger' ? 'dangerFill' : 'fill'}
             disabled={confirmDisabled || busy}
             aria-busy={busy}
             onClick={onConfirm}

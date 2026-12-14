@@ -23,8 +23,8 @@ const gaegu = localFont({
 })
 
 /**
- * 누구나 보는 화면(랜딩)의 최상위 레이아웃. 로그인한 화면은 `(product)` 에 따로 있다 —
- * 그쪽은 아직 디자인을 입히지 않아서 Tailwind의 기본 초기화를 받으면 모습이 바뀐다.
+ * 누구나 보는 화면(랜딩)의 최상위 레이아웃. 로그인 화면과 로그인한 뒤의 화면은 `(product)` 에
+ * 따로 있다 — 그쪽은 요청의 언어와 사용자가 고른 테마를 `<html>` 에 싣는다.
  */
 export default function SiteLayout({ children }: { children: ReactNode }) {
   return (

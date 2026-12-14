@@ -100,9 +100,9 @@ export type LandingCopy = {
     emailError: string
     /** 이메일 저장이 실패했을 때. 디자인에 없는 문구다 (WAIT-4). */
     emailSaveFailed: string
-    /** 수집 고지. 디자인에 없는 문구다 (WAIT-12). */
+    /** 수집 고지 (WAIT-12). */
     privacy: string
-    /** 수집 고지 끝의 개인정보처리방침(`/privacy`) 링크. 디자인에 없는 문구다 (Issue #62). */
+    /** 수집 고지 끝의 개인정보처리방침(`/privacy`) 링크 (Issue #62). */
     privacyLink: string
     doneTitle: string
     doneBody: string

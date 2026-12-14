@@ -116,32 +116,3 @@
     }
   }
 }
-
-/*
- * 아직 디자인을 입히지 않은 화면(로그인, 연결 오류)이 Tailwind의 기본 초기화 전 모습을
- * 유지하게 한다. 그 화면에 디자인을 입히면 이 묶음과 클래스를 함께 지운다.
- */
-@layer base {
-  .rb-plain {
-    padding: 3rem 1.5rem;
-    font-size: 16px;
-    line-height: 1.6;
-  }
-
-  .rb-plain h1 {
-    margin: 0.67em 0;
-    font-weight: 700;
-  }
-
-  .rb-plain p {
-    margin: 1em 0;
-  }
-
-  .rb-plain button {
-    padding: 0.25rem 0.75rem;
-    border: 1px solid var(--rb-border);
-    border-radius: 8px;
-    background: var(--rb-fill-weak);
-    cursor: pointer;
-  }
-}

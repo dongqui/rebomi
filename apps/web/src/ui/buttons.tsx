@@ -23,7 +23,8 @@ const BUTTON_SIZES = {
 
 /**
  * 채운 버튼. `fill` 은 먹색 주 버튼, `weak` 는 옅은 회색 보조 버튼, `danger` 는 되돌릴 수
- * 없는 동작의 보조 버튼이다(디자인의 danger·weak — 옅은 바탕에 붉은 글자).
+ * 없는 동작의 보조 버튼이다(디자인의 danger·weak — 옅은 바탕에 붉은 글자). `dangerFill` 은
+ * 확인 창에서 그 동작을 실행하는 버튼이다(디자인의 danger·fill — 붉은 바탕에 흰 글자).
  */
 export function Button({
   variant = 'fill',
@@ -33,7 +34,7 @@ export function Button({
   children,
   ...rest
 }: ButtonProps & {
-  variant?: 'fill' | 'weak' | 'danger'
+  variant?: 'fill' | 'weak' | 'danger' | 'dangerFill'
   size?: keyof typeof BUTTON_SIZES
   /** 놓인 자리의 너비를 채운다 (나란한 버튼들이 같은 너비를 나눠 가질 때). */
   fullWidth?: boolean
@@ -41,7 +42,9 @@ export function Button({
   const skin =
     variant === 'fill'
       ? 'bg-brand text-on-brand after:bg-black/25'
-      : `bg-fill after:bg-fill-pressed ${variant === 'danger' ? 'text-danger' : 'text-sub'}`
+      : variant === 'dangerFill'
+        ? 'bg-danger text-white after:bg-black/25'
+        : `bg-fill after:bg-fill-pressed ${variant === 'danger' ? 'text-danger' : 'text-sub'}`
   return (
     <button
       type={type}
