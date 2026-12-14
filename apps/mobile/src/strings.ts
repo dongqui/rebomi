@@ -370,6 +370,8 @@ const ko = {
     duplicate: '이미 저장한 링크예요. 맨 위로 올렸어요',
     restored: '휴지통에 있던 링크를 되살렸어요',
     partial: '공유된 글을 함께 저장했어요.',
+    /** iOS Safari에서 공유해 페이지 본문을 함께 저장했다 (capture.md §5의 본문 저장 고지). */
+    body: '본문을 함께 저장했어요.',
     loginTitle: '로그인이 필요해요',
     loginDesc: '저장되지 않았어요. Rebomi에 로그인한 뒤 다시 공유해 주세요.',
     openToLogin: '로그인하러 가기',
@@ -797,6 +799,7 @@ const en: Strings = {
     duplicate: 'You’ve already saved this link. Moved it to the top',
     restored: 'Restored this link from the trash',
     partial: 'Saved the shared text with it.',
+    body: 'Saved the page text with it.',
     loginTitle: 'Sign in to save',
     loginDesc: 'Nothing was saved. Sign in to Rebomi, then share again.',
     openToLogin: 'Go to sign in',

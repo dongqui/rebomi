@@ -8,7 +8,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.rebomi"
+      "bundleIdentifier": "app.rebomi",
+      "entitlements": {
+        "com.apple.security.application-groups": ["group.app.rebomi"]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -29,7 +32,8 @@
       "expo-web-browser",
       "expo-localization",
       "expo-notifications",
-      "./plugins/with-share-intent"
+      "./plugins/with-share-intent",
+      "@bacons/apple-targets"
     ],
     "scheme": "rebomi"
   }

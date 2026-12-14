@@ -5,3 +5,5 @@ dist/
 .superpowers/
 # 스펙·계획·PRD는 기록물이다. 자동 재포맷이 diff를 더럽힌다.
 docs/
+# Safari 안에서 그대로 도는 ES5 스크립트. Prettier가 함수 인자 끝에 쉼표를 붙이면 ES5가 아니게 된다.
+apps/mobile/targets/share/assets/
