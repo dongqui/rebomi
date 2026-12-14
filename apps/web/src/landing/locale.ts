@@ -1,6 +1,7 @@
 import {
   WAITLIST_HEADLINES,
   WAITLIST_HEROES,
+  WAITLIST_UTM_MAX_LENGTH,
   type WaitlistHeadline,
   type WaitlistHero,
   type WaitlistLocale,
@@ -30,4 +31,26 @@ export function pickHeadline(value: string | string[] | undefined): WaitlistHead
  */
 export function pickHero(value: string | string[] | undefined): WaitlistHero {
   return WAITLIST_HEROES.find((hero) => hero === first(value)) ?? DEFAULT_HERO
+}
+
+/** 방문자가 타고 온 주소의 유입 파라미터. 없는 값은 빠진다. */
+export type LandingUtm = { utmSource?: string; utmMedium?: string; utmCampaign?: string }
+
+type Params = { [key: string]: string | string[] | undefined }
+
+/**
+ * 주소의 `utm_source` · `utm_medium` · `utm_campaign` 을 읽는다 (WAIT-13). 설문 응답과 함께
+ * 저장한다. 너무 긴 값은 잘라서 싣는다 — 주소가 이상하다고 등록이 막히면 안 된다.
+ */
+export function pickUtm(params: Params): LandingUtm {
+  const utm: LandingUtm = {}
+  const read = (key: string) => first(params[key])?.trim().slice(0, WAITLIST_UTM_MAX_LENGTH).trim()
+
+  const source = read('utm_source')
+  const medium = read('utm_medium')
+  const campaign = read('utm_campaign')
+  if (source) utm.utmSource = source
+  if (medium) utm.utmMedium = medium
+  if (campaign) utm.utmCampaign = campaign
+  return utm
 }

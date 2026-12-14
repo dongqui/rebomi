@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from 'react'
 import { COPY, type LandingCopy } from './copy'
+import type { LandingUtm } from './locale'
 import { createResponseSaver } from './response-saver'
 import { Button, IconButton, TextButton } from '@/ui/buttons'
 
@@ -69,12 +70,15 @@ export function WaitlistProvider({
   locale,
   headline,
   hero,
+  utm = {},
   children,
 }: {
   client: Pick<ApiClient, 'saveWaitlistResponse'>
   locale: WaitlistLocale
   headline: WaitlistHeadline
   hero: WaitlistHero
+  /** 방문자가 타고 온 주소의 유입 파라미터. 모든 저장에 함께 싣는다 (WAIT-13). */
+  utm?: LandingUtm
   children: ReactNode
 }) {
   const copy = COPY[locale]
@@ -112,7 +116,7 @@ export function WaitlistProvider({
 
   /** 지금까지의 답 전체를 보낸다. "기타"에 적은 글은 그 질문의 답이 기타일 때만 싣는다. */
   const save = (next: Answers, withEmail?: string): Promise<void> => {
-    const body: SaveWaitlistResponseRequest = { locale, headline, hero, ...next }
+    const body: SaveWaitlistResponseRequest = { locale, headline, hero, ...utm, ...next }
     for (const question of QUESTIONS) {
       const text = others[question]?.trim()
       if (next[question] === OTHER && text) body[`${question}Other`] = text
