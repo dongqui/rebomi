@@ -16,13 +16,14 @@ import { useStrings } from '../use-strings'
 import { Deck } from './deck'
 import { DetailSheet } from './detail-sheet'
 import {
+  isUndoable,
   noticeText,
   type ResurfacingState,
   type ResurfacingStore,
   type Tally,
 } from './resurfacing-store'
 
-/** 알림이 스스로 사라지기까지. */
+/** 알림이 스스로 사라지기까지. "되돌리기"는 이 동안만 누를 수 있다. */
 const NOTICE_MS = 6000
 
 type Props = {
@@ -269,7 +270,10 @@ function WeakButton({ label, onPress }: { label: string; onPress(): void }) {
   )
 }
 
-/** 카드에서 한 일의 결과. 화면 맨 아래에 뜨고 잠시 뒤 사라진다. */
+/**
+ * 카드에서 한 일의 결과. 화면 맨 아래에 뜨고 잠시 뒤 사라진다. "나중에"·"재노출 중단"·삭제의
+ * 알림에는 "되돌리기"가 있다 (Issue #208). 되돌리지 못했다는 알림에는 다시 붙지 않는다.
+ */
 export function ResurfacingSnackbar({
   store,
   state,
@@ -288,12 +292,15 @@ export function ResurfacingSnackbar({
 
   if (notice === null) return null
   const text = noticeText(notice, strings)
-  const undoable = notice.kind === 'trashed' || notice.kind === 'undoFailed'
 
   return (
     <Snackbar
       text={text}
-      action={undoable ? { label: strings.search.undo, run: () => void store.undo() } : undefined}
+      action={
+        isUndoable(notice)
+          ? { label: strings.search.undo, run: () => void store.undo() }
+          : undefined
+      }
     />
   )
 }

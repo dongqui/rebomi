@@ -343,7 +343,9 @@ const ko = {
     msgLater: '다음에 다시 보여드릴게요',
     msgStop: '홈에 다시 보여드리지 않을게요',
     actionFailed: '처리하지 못했어요. 다시 시도해 주세요.',
-    restored: '휴지통에서 되살렸어요. 최근 저장에서 볼 수 있어요.',
+    // 처리한 카드를 되돌리지 못했을 때 (Issue #208). 디자인의 공용 kit·웹과 같은 말이다.
+    undoRoundPassed: '지난 재발견의 카드라서 되돌릴 수 없어요.',
+    undoCardFailed: '휴지통에서 되살렸지만 카드는 되돌리지 못했어요.',
     // 회차를 처음 볼 때 한 번 권하는 메일 수신 (resurfacing.md §5 이메일). 문구는 웹 디자인
     // (RebomiWeb)의 것이다 — 모바일 디자인에는 이 카드가 없다.
     mailAskTitle: '메일로도 받아 보시겠어요?',
@@ -769,7 +771,8 @@ const en: Strings = {
     msgLater: 'We’ll show it again later',
     msgStop: 'We won’t show it on home again',
     actionFailed: 'That didn’t go through. Please try again.',
-    restored: 'Restored from the trash. You’ll find it in Recently saved.',
+    undoRoundPassed: 'That card is from an earlier set of finds, so we can’t bring it back.',
+    undoCardFailed: 'Restored from the trash, but we couldn’t bring the card back.',
     mailAskTitle: 'Get these by email too?',
     mailAskDesc:
       'We’ll also email them to your account address on the same mornings. You can turn it off anytime in resurfacing settings.',

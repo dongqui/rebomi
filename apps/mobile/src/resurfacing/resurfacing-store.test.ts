@@ -2,7 +2,12 @@ import type { Content, ResurfacingCard } from '@rebomi/api-contract'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { errorBody, fakeApp, loggedIn, type FakeRequest, type FakeResponse } from '../test/fake-api'
 import { stringsFor } from '../strings'
-import { createResurfacingStore, noticeText, type ResurfacingStore } from './resurfacing-store'
+import {
+  createResurfacingStore,
+  isUndoable,
+  noticeText,
+  type ResurfacingStore,
+} from './resurfacing-store'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -219,7 +224,8 @@ describe('카드 처리', () => {
     await store.later(a)
 
     expect(ids(store)).toEqual([b.content.id])
-    expect(store.getState()).toMatchObject({ index: 0, notice: { kind: 'later' } })
+    expect(store.getState()).toMatchObject({ index: 0 })
+    expect(store.getState().notice).toEqual({ kind: 'later', contentId: a.content.id })
     expect(store.getState().tally.later).toBe(1)
     expect(actions(all)).toEqual([
       expect.objectContaining({ path: actionPath(a, 'snooze'), method: 'POST' }),
@@ -233,7 +239,7 @@ describe('카드 처리', () => {
     await store.stop(a)
 
     expect(ids(store)).toEqual([])
-    expect(store.getState().notice).toEqual({ kind: 'stopped' })
+    expect(store.getState().notice).toEqual({ kind: 'stopped', contentId: a.content.id })
     expect(store.getState().tally.stopped).toBe(1)
     expect(actions(all)[0]).toMatchObject({ path: actionPath(a, 'stop') })
   })
@@ -248,7 +254,7 @@ describe('카드 처리', () => {
     await store.trash(a)
 
     expect(ids(store)).toEqual([b.content.id])
-    expect(store.getState().notice).toEqual({ kind: 'trashed' })
+    expect(store.getState().notice).toEqual({ kind: 'trashed', contentId: a.content.id })
     expect(store.getState().tally.deleted).toBe(1)
     expect(trashedIds).toEqual([a.content.id])
     expect(actions(all)[0]).toMatchObject({ path: actionPath(a, 'trash') })
@@ -316,17 +322,19 @@ describe('카드 처리', () => {
 
   it('알림마다 보이는 말', () => {
     const ko = stringsFor('ko')
+    const contentId = card().content.id
     expect(
-      (['later', 'stopped', 'trashed', 'restored', 'deleteFailed', 'undoFailed'] as const).map(
-        (kind) => noticeText({ kind }, ko),
+      (['later', 'stopped', 'trashed'] as const).map((kind) => noticeText({ kind, contentId }, ko)),
+    ).toEqual([ko.resurfacing.msgLater, ko.resurfacing.msgStop, ko.search.trashed])
+    expect(
+      (['deleteFailed', 'undoFailed', 'undoRoundPassed', 'undoCardFailed'] as const).map((kind) =>
+        noticeText({ kind }, ko),
       ),
     ).toEqual([
-      ko.resurfacing.msgLater,
-      ko.resurfacing.msgStop,
-      ko.search.trashed,
-      ko.resurfacing.restored,
       ko.search.deleteFailed,
       ko.search.undoFailed,
+      ko.resurfacing.undoRoundPassed,
+      ko.resurfacing.undoCardFailed,
     ])
   })
 
@@ -341,44 +349,368 @@ describe('카드 처리', () => {
   })
 })
 
-describe('삭제 되돌리기', () => {
-  const restorePath = (item: ResurfacingCard) => `/contents/${item.content.id}/restore`
+/**
+ * 상태를 쥔 가짜 서버. 처리한 카드는 피드에서 빠지고, 되돌리면 회차의 제자리로 돌아온다.
+ * 휴지통에 있는 콘텐츠의 카드는 되돌려 주지 않는다 (409 `RESURFACING_CARD_IN_TRASH`).
+ */
+function fakeServer(cards: ResurfacingCard[]) {
+  const handled = new Set<string>()
+  const trashed = new Set<string>()
+  const server = {
+    handled,
+    trashed,
+    /** 되돌리기(`DELETE …/action`)에 대신 줄 답. */
+    undoFails: null as FakeResponse | null,
+    /** 복구(`POST /contents/:id/restore`)에 대신 줄 답. */
+    restoreFails: null as FakeResponse | null,
+    handler(request: FakeRequest): FakeResponse {
+      if (isFeed(request)) return feed(cards.filter((item) => !handled.has(item.content.id)))
 
-  it('되살리면 콘텐츠는 돌아오지만 카드는 돌아오지 않고, 그렇게 알린다', async () => {
-    const a = card()
-    const { store, all, restores } = await ready((request) => (isFeed(request) ? feed([a]) : ok(a)))
-    await store.trash(a)
+      const restore = /^\/contents\/([^/]+)\/restore$/.exec(request.path)
+      if (restore) {
+        if (server.restoreFails) return server.restoreFails
+        const item = cards.find((each) => each.content.id === restore[1])
+        if (!item) return { status: 404, body: errorBody('NOT_FOUND') }
+        trashed.delete(item.content.id)
+        return ok(item)
+      }
+
+      const match = /^\/resurfacing\/cards\/([^/]+)\/([^/]+)$/.exec(request.path)
+      const item = cards.find((each) => each.content.id === match?.[1])
+      if (!match || !item) return { status: 404, body: errorBody('NOT_FOUND') }
+      const { id } = item.content
+      if (request.method === 'DELETE') {
+        if (server.undoFails) return server.undoFails
+        if (trashed.has(id)) return { status: 409, body: errorBody('RESURFACING_CARD_IN_TRASH') }
+        handled.delete(id)
+        return { status: 200, body: item }
+      }
+      if (match[2] === 'snooze' || match[2] === 'stop' || match[2] === 'trash') handled.add(id)
+      if (match[2] === 'trash') trashed.add(id)
+      return ok(item)
+    },
+  }
+  return server
+}
+
+const undoPath = (item: ResurfacingCard) => `/resurfacing/cards/${item.content.id}/action`
+const restorePath = (item: ResurfacingCard) => `/contents/${item.content.id}/restore`
+const NO_TALLY = { opened: 0, later: 0, stopped: 0, deleted: 0 }
+
+describe('"나중에"·"재노출 중단" 되돌리기 (Issue #208)', () => {
+  it('나중에: 되돌리면 카드가 회차의 제자리로 돌아오고 화면도 그 카드로 간다', async () => {
+    const [a, b, c] = [card(), card(), card()]
+    const server = fakeServer([a, b, c])
+    const { store, all } = await ready(server.handler)
+    store.skip()
+    await store.later(b)
+    expect(ids(store)).toEqual([a.content.id, c.content.id])
 
     await store.undo()
 
-    expect(all.at(-1)).toMatchObject({ path: restorePath(a), method: 'POST' })
-    expect(ids(store)).toEqual([])
-    expect(store.getState().notice).toEqual({ kind: 'restored' })
+    expect(all.at(-1)).toMatchObject({ path: undoPath(b), method: 'DELETE' })
+    expect(ids(store)).toEqual([a.content.id, b.content.id, c.content.id])
+    expect(store.getState()).toMatchObject({ index: 1, notice: null, tally: NO_TALLY })
+    expect(server.handled.size).toBe(0)
+  })
+
+  it('재노출 중단: 되돌리면 카드가 돌아오고 중단한 수가 줄어든다', async () => {
+    const [a, b] = [card(), card()]
+    const server = fakeServer([a, b])
+    const { store, all } = await ready(server.handler)
+    await store.stop(a)
+    expect(store.getState().tally.stopped).toBe(1)
+
+    await store.undo()
+
+    expect(all.at(-1)).toMatchObject({ path: undoPath(a), method: 'DELETE' })
+    expect(ids(store)).toEqual([a.content.id, b.content.id])
+    expect(store.getState()).toMatchObject({ index: 0, notice: null, tally: NO_TALLY })
+  })
+
+  it('처리한 뒤 다른 카드로 넘어갔어도 되돌린 카드로 돌아온다', async () => {
+    const [a, b, c] = [card(), card(), card()]
+    const { store } = await ready(fakeServer([a, b, c]).handler)
+    await store.later(a)
+    store.skip()
+    expect(store.getState().index).toBe(1)
+
+    await store.undo()
+
+    expect(ids(store)).toEqual([a.content.id, b.content.id, c.content.id])
+    expect(store.getState().index).toBe(0)
+  })
+
+  it('사이의 카드가 빠져 있어도 회차의 순서를 지킨다', async () => {
+    const [a, b, c, d] = [card(), card(), card(), card()]
+    const { store } = await ready(fakeServer([a, b, c, d]).handler)
+    await store.later(c)
+    await store.later(b)
+    // 알림은 마지막에 처리한 b의 것이다.
+    await store.undo()
+
+    expect(ids(store)).toEqual([a.content.id, b.content.id, d.content.id])
+    expect(store.getState().index).toBe(1)
+    expect(store.getState().tally.later).toBe(1)
+  })
+
+  it('마친 화면이 떠 있었으면 카드로 돌아오고 개수가 줄어든다', async () => {
+    const [a, b] = [card(), card()]
+    const { store } = await ready(fakeServer([a, b]).handler)
+    await store.later(a)
+    await store.stop(b)
+    // 남은 카드가 없다 — 마친 화면이다.
+    expect(store.getState()).toMatchObject({ cards: [], index: 0 })
+    expect(store.getState().tally).toMatchObject({ later: 1, stopped: 1 })
+
+    await store.undo()
+
+    expect(ids(store)).toEqual([b.content.id])
+    expect(store.getState().index).toBe(0)
+    expect(store.getState().tally).toMatchObject({ later: 1, stopped: 0 })
+  })
+
+  it('넘긴 카드만 남은 마친 화면에서도 되돌린 카드로 간다', async () => {
+    const [a, b] = [card(), card()]
+    const { store } = await ready(fakeServer([a, b]).handler)
+    store.skip()
+    await store.later(b)
+    // 넘긴 a만 남았고 끝까지 봤다.
+    expect(store.getState()).toMatchObject({ index: 1 })
+    expect(ids(store)).toEqual([a.content.id])
+
+    await store.undo()
+
+    expect(ids(store)).toEqual([a.content.id, b.content.id])
+    expect(store.getState().index).toBe(1)
+  })
+
+  it('두 번 눌러도 한 번만 되돌린다. 알림이 사라진 뒤에는 되돌리지 않는다', async () => {
+    const [a, b] = [card(), card()]
+    const { store, all } = await ready(fakeServer([a, b]).handler)
+    await store.later(a)
+
+    await Promise.all([store.undo(), store.undo()])
+    expect(all.filter((request) => request.method === 'DELETE')).toHaveLength(1)
+    expect(store.getState().tally.later).toBe(0)
+
+    await store.later(b)
+    store.dismissNotice()
+    const sent = all.length
+    await store.undo()
+    expect(all).toHaveLength(sent)
+    expect(ids(store)).toEqual([a.content.id])
+  })
+
+  it('지나간 회차의 카드면 그 이유를 알리고 카드는 처리된 채로 둔다', async () => {
+    const [a, b] = [card(), card()]
+    const server = fakeServer([a, b])
+    const { store, all } = await ready(server.handler)
+    await store.later(a)
+
+    server.undoFails = { status: 409, body: errorBody('RESURFACING_ROUND_PASSED') }
+    await store.undo()
+
+    expect(store.getState().notice).toEqual({ kind: 'undoRoundPassed' })
+    expect(ids(store)).toEqual([b.content.id])
+    expect(store.getState().tally.later).toBe(1)
+
+    // 실패 알림에는 다시 시도가 없다.
+    const sent = all.length
+    await store.undo()
+    expect(all).toHaveLength(sent)
+  })
+
+  it.each<[string, FakeResponse]>([
+    ['서버에 닿지 못함', 'offline'],
+    ['서버 오류', { status: 500, body: errorBody('INTERNAL') }],
+    ['카드가 없음', { status: 404, body: errorBody('NOT_FOUND') }],
+  ])('그 밖의 실패(%s)는 되돌리지 못했다고 알리고 카드는 처리된 채로 둔다', async (_, response) => {
+    const [a, b] = [card(), card()]
+    const server = fakeServer([a, b])
+    const { store } = await ready(server.handler)
+    await store.stop(a)
+
+    server.undoFails = response
+    await store.undo()
+
+    expect(store.getState().notice).toEqual({ kind: 'undoFailed' })
+    expect(ids(store)).toEqual([b.content.id])
+    expect(store.getState().tally.stopped).toBe(1)
+  })
+
+  it('앱을 다시 열어도 되돌린 카드가 피드에 있다', async () => {
+    const [a, b, c] = [card(), card(), card()]
+    const server = fakeServer([a, b, c])
+    const first = await ready(server.handler)
+    await first.store.later(b)
+    await first.store.undo()
+
+    // 같은 서버에서 피드를 처음부터 다시 받는다.
+    const again = await ready(server.handler)
+
+    expect(ids(again.store)).toEqual([a.content.id, b.content.id, c.content.id])
+  })
+
+  it('되돌리지 않았으면 다시 열었을 때 그 카드는 없다', async () => {
+    const [a, b] = [card(), card()]
+    const server = fakeServer([a, b])
+    const first = await ready(server.handler)
+    await first.store.later(a)
+
+    const again = await ready(server.handler)
+
+    expect(ids(again.store)).toEqual([b.content.id])
+  })
+
+  it('같은 회차를 다시 받은 뒤에도 되돌린 카드는 제자리로 간다', async () => {
+    const [a, b, c] = [card(), card(), card()]
+    const { store } = await ready(fakeServer([a, b, c]).handler)
+    await store.later(b)
+    await store.refresh()
+    expect(ids(store)).toEqual([a.content.id, c.content.id])
+
+    await store.undo()
+
+    expect(ids(store)).toEqual([a.content.id, b.content.id, c.content.id])
+    expect(store.getState().index).toBe(1)
+  })
+})
+
+describe('삭제 되돌리기', () => {
+  it('콘텐츠를 휴지통에서 되살린 다음에 카드를 되돌린다 — 카드가 제자리로 돌아온다', async () => {
+    const [a, b] = [card(), card()]
+    const server = fakeServer([a, b])
+    const { store, all, restores } = await ready(server.handler)
+    store.skip()
+    await store.trash(b)
+    const sent = all.length
+
+    await store.undo()
+
+    expect(all.slice(sent).map(({ method, path }) => ({ method, path }))).toEqual([
+      { method: 'POST', path: restorePath(b) },
+      { method: 'DELETE', path: undoPath(b) },
+    ])
+    expect(ids(store)).toEqual([a.content.id, b.content.id])
+    // "최근 저장에서 볼 수 있어요" 같은 알림은 없다 — 카드가 돌아왔다.
+    expect(store.getState()).toMatchObject({ index: 1, notice: null, tally: NO_TALLY })
     expect(restores.count).toBe(1)
+    expect(server.trashed.size).toBe(0)
+
+    await store.undo()
+    expect(all).toHaveLength(sent + 2)
+  })
+
+  it('마친 화면에서 되돌려도 카드로 돌아오고, 다시 열어도 피드에 있다', async () => {
+    const a = card()
+    const server = fakeServer([a])
+    const { store } = await ready(server.handler)
+    await store.trash(a)
+    expect(store.getState().cards).toEqual([])
+
+    await store.undo()
+    expect(ids(store)).toEqual([a.content.id])
+    expect(store.getState().index).toBe(0)
+
+    const again = await ready(server.handler)
+    expect(ids(again.store)).toEqual([a.content.id])
+  })
+
+  it('되살렸지만 카드를 되돌리지 못하면 콘텐츠는 되살린 채로 두고 그렇게 알린다', async () => {
+    const [a, b] = [card(), card()]
+    const server = fakeServer([a, b])
+    const { store, all, restores } = await ready(server.handler)
+    await store.trash(a)
+
+    // 지나간 회차여도 이때는 가리지 않는다.
+    server.undoFails = { status: 409, body: errorBody('RESURFACING_ROUND_PASSED') }
+    await store.undo()
+
+    expect(store.getState().notice).toEqual({ kind: 'undoCardFailed' })
+    expect(ids(store)).toEqual([b.content.id])
+    expect(server.trashed.size).toBe(0)
+    expect(restores.count).toBe(1)
+    // 삭제한 것으로 세지 않는다.
+    expect(store.getState().tally.deleted).toBe(0)
 
     const sent = all.length
     await store.undo()
     expect(all).toHaveLength(sent)
   })
 
-  it('되살리지 못하면 실패를 알리고 다시 되돌릴 수 있다', async () => {
-    const a = card()
-    let online = true
-    const { store, restores } = await ready((request) => {
-      if (isFeed(request)) return feed([a])
-      if (request.path.endsWith('/restore')) return online ? ok(a) : 'offline'
-      return ok(a)
-    })
+  it('되살리지 못하면 카드 되돌리기는 부르지 않고 실패를 알린다. 다시 시도는 없다', async () => {
+    const [a, b] = [card(), card()]
+    const server = fakeServer([a, b])
+    const { store, all, restores } = await ready(server.handler)
     await store.trash(a)
 
-    online = false
+    server.restoreFails = 'offline'
     await store.undo()
-    expect(store.getState().notice).toEqual({ kind: 'undoFailed' })
-    expect(restores.count).toBe(0)
 
-    online = true
+    expect(store.getState().notice).toEqual({ kind: 'undoFailed' })
+    expect(all.filter((request) => request.method === 'DELETE')).toHaveLength(0)
+    expect(ids(store)).toEqual([b.content.id])
+    expect(store.getState().tally.deleted).toBe(1)
+    expect(restores.count).toBe(0)
+    expect(server.trashed.has(a.content.id)).toBe(true)
+
+    const sent = all.length
     await store.undo()
-    expect(store.getState().notice).toEqual({ kind: 'restored' })
+    expect(all).toHaveLength(sent)
+  })
+})
+
+describe('되돌리기의 문구 — 디자인(공용 kit)·웹과 같다', () => {
+  const ko = stringsFor('ko')
+  const en = stringsFor('en')
+  const contentId = card().content.id
+  const both = (notice: Parameters<typeof noticeText>[0]) => [
+    noticeText(notice, ko),
+    noticeText(notice, en),
+  ]
+
+  it('되돌릴 수 있는 알림은 셋이고, 실패 알림에는 "되돌리기"가 붙지 않는다', () => {
+    expect(
+      (['later', 'stopped', 'trashed'] as const).map((kind) => isUndoable({ kind, contentId })),
+    ).toEqual([true, true, true])
+    expect(
+      (
+        [
+          'actionFailed',
+          'refused',
+          'deleteFailed',
+          'undoFailed',
+          'undoRoundPassed',
+          'undoCardFailed',
+        ] as const
+      ).map((kind) => isUndoable({ kind })),
+    ).toEqual([false, false, false, false, false, false])
+  })
+
+  it('한국어와 영어', () => {
+    expect([ko.search.undo, en.search.undo]).toEqual(['되돌리기', 'Undo'])
+    expect(both({ kind: 'later', contentId })).toEqual([
+      '다음에 다시 보여드릴게요',
+      'We’ll show it again later',
+    ])
+    expect(both({ kind: 'stopped', contentId })).toEqual([
+      '홈에 다시 보여드리지 않을게요',
+      'We won’t show it on home again',
+    ])
+    expect(both({ kind: 'trashed', contentId })).toEqual(['휴지통으로 옮겼어요', 'Moved to trash'])
+    expect(both({ kind: 'undoFailed' })).toEqual([
+      '되돌리지 못했어요. 다시 시도해 주세요.',
+      'We couldn’t undo that. Please try again.',
+    ])
+    expect(both({ kind: 'undoRoundPassed' })).toEqual([
+      '지난 재발견의 카드라서 되돌릴 수 없어요.',
+      'That card is from an earlier set of finds, so we can’t bring it back.',
+    ])
+    expect(both({ kind: 'undoCardFailed' })).toEqual([
+      '휴지통에서 되살렸지만 카드는 되돌리지 못했어요.',
+      'Restored from the trash, but we couldn’t bring the card back.',
+    ])
   })
 })
 
