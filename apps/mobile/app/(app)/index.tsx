@@ -6,7 +6,7 @@ import { useAppStores } from '../../src/shell/app-stores'
 
 /** 홈 탭. */
 export default function Home() {
-  const { recent, resurfacing, mailAsk, plan } = useAppStores()
+  const { recent, resurfacing, mailAsk, resurfacingView, plan } = useAppStores()
   const router = useRouter()
   // 재노출 설정에 다녀왔으면 메일 수신 권유를 다시 본다 — 거기서 켰으면 거둔다.
   useFocusEffect(useCallback(() => void mailAsk.recheck(), [mailAsk]))
@@ -17,6 +17,7 @@ export default function Home() {
       store={recent}
       resurfacing={resurfacing}
       mailAsk={mailAsk}
+      resurfacingView={resurfacingView}
       plan={plan}
       openUrl={openOriginal}
       onOpenAccount={() => router.push('/account')}

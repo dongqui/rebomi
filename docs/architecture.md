@@ -130,6 +130,7 @@ billing ─→ db, core          (api와 worker가 쓴다. 결제 서비스(Reve
 - 처리한 카드("나중에"·"재노출 중단"·삭제)는 화면 아래 알림의 "되돌리기"로 알림이 떠 있는 6초 안에 되돌릴 수 있다(Issue #208, 웹의 #207과 같은 규칙 — §6 "카드 처리 되돌리기"). 스토어의 `undo()`가 떠 있는 알림의 카드를 `DELETE /resurfacing/cards/:contentId/action`으로 되돌리고, 돌려받은 카드를 피드로 받은 회차의 순서에서 제자리에 넣어 그 카드를 맨 위에 보이며(마친 화면이 떠 있었으면 카드로 돌아온다), 마친 화면의 개수를 그만큼 줄인다. 삭제는 `POST /contents/:id/restore`가 성공한 다음에 부른다 — 복구는 됐는데 카드를 되돌리지 못하면 콘텐츠는 복구된 채로 두고 알린다. 되돌리지 못하면 카드는 처리된 채로 두고, `RESURFACING_ROUND_PASSED`는 그 이유를, 그 밖의 실패는 되돌리지 못했다고 알린다. 실패 알림에는 "되돌리기"가 다시 붙지 않는다.
 - 삭제한 카드는 홈의 최근 저장에서도 바로 빠지고, 되돌리면 홈이 최근 저장을 다시 받는다. 검색에서 지운 콘텐츠의 카드도 바로 빠진다(`shell/app-stores.tsx`).
 - 끝까지 보면 이번에 한 일(열어 봄·나중에·중단·삭제)의 수를 돌려주고, 넘긴 카드가 남아 있으면 처음부터 다시 볼 수 있다.
+- 머리의 버튼으로 하나씩 넘기는 보기와 목록 보기를 오간다(Issue #210, resurfacing RES-10 — 웹의 #209와 같은 규칙, §6 "웹의 목록 보기"). 새 API는 없다. 보기(`deck`/`list`)는 `resurfacing/view-store.ts`가 쥐고 기기의 `expo-secure-store`(`rebomi.resurfacing-view`)에만 남긴다 — 읽기 전에는 뼈대를 둔다. 무엇을 보일지(뼈대·카드·목록·마친 화면, 버튼의 유무)는 React를 모르는 `resurfacing/section-view.ts`의 `sectionViewOf`가 정하고, 홈의 구성(`library/home-view.ts`)도 그것을 본다 — 목록으로 보는 동안에는 목록 아래에 최근 저장이 온다. 목록(`resurfacing/list.tsx`)은 스토어의 `cards`(처리하지 않은 카드, 넘긴 것 포함)를 모두 줄로 보이고 줄의 동작은 카드와 같은 스토어 함수를 부른다. 보던 카드보다 앞의 카드를 처리하면(또는 다른 화면에서 지워 빠지면) 스토어가 `index`를 하나 당기고, 실패해 카드가 돌아오면 다시 민다.
 
 **모바일의 마이페이지 (2026-12-04, Issue #56)** — `apps/mobile/src/account/`, `apps/mobile/app/account.tsx`.
 

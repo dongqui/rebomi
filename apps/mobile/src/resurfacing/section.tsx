@@ -15,6 +15,7 @@ import { Snackbar } from '../ui/snackbar'
 import { useStrings } from '../use-strings'
 import { Deck } from './deck'
 import { DetailSheet } from './detail-sheet'
+import { ResurfacingList } from './list'
 import {
   isUndoable,
   noticeText,
@@ -22,6 +23,8 @@ import {
   type ResurfacingStore,
   type Tally,
 } from './resurfacing-store'
+import { sectionViewOf, toggleLabelOf } from './section-view'
+import type { ResurfacingView } from './view-store'
 
 /** 알림이 스스로 사라지기까지. "되돌리기"는 이 동안만 누를 수 있다. */
 const NOTICE_MS = 6000
@@ -29,6 +32,9 @@ const NOTICE_MS = 6000
 type Props = {
   store: ResurfacingStore
   state: ResurfacingState
+  /** 하나씩 보기인가 목록인가 (RES-10). 기기에 남겨 둔 값을 아직 읽지 못했으면 null이다. */
+  view: ResurfacingView | null
+  onChangeView(view: ResurfacingView): void
   /** 저장한 콘텐츠가 하나도 없다 — 회차가 없다는 안내 대신 저장하는 법을 알린다. */
   first?: boolean
   /** 원문을 연다. */
@@ -43,10 +49,16 @@ type Props = {
  *
  * 받는 중 · 받지 못함 · 회차 없음(저장한 것이 없음) · 카드 · 마침을 서로 다르게 보인다.
  * 카드에서 한 일은 스토어가 서버에 알리고, 결과 알림은 화면 아래 `ResurfacingSnackbar` 가 보인다.
+ *
+ * 카드가 있으면 머리의 버튼으로 하나씩 넘기는 보기와 목록 보기를 오간다 (RES-10, Issue #210,
+ * `section-view.ts`). 목록의 줄은 카드와 같은 스토어를 쓴다 — 목록에서 한 처리는 하나씩 보기로
+ * 돌아가도 그대로이고, 알림과 되돌리기도 같다. 줄의 더 보기 메뉴에는 "자세히 보기"가 먼저 온다.
  */
 export function ResurfacingSection({
   store,
   state,
+  view,
+  onChangeView,
   first = false,
   openUrl,
   onOpenLibrary,
@@ -57,10 +69,12 @@ export function ResurfacingSection({
   const t = strings.resurfacing
   const window = useWindowDimensions()
   const [detailId, setDetailId] = useState<string | null>(null)
-  const [menuFor, setMenuFor] = useState<ResurfacingCard | null>(null)
+  // 목록의 줄에서 연 메뉴에는 "자세히 보기"가 있다 — 카드에는 카드 안에 있다.
+  const [menu, setMenu] = useState<{ card: ResurfacingCard; details: boolean } | null>(null)
 
-  const { load, round, cards, index } = state
-  const showing = load.kind === 'ready' && round !== null && index < cards.length
+  const { load, cards, index } = state
+  const shown = sectionViewOf(state, view)
+  const { toggleTo } = shown
   // 작은 화면에서도 버튼까지 한눈에 들어오게 카드 높이를 화면에 맞춘다.
   const height = Math.max(440, Math.min(580, window.height - 320))
   // 자세히 보기는 카드가 처리돼 사라지면 함께 닫힌다.
@@ -69,6 +83,10 @@ export function ResurfacingSection({
   const open = (card: ResurfacingCard) => {
     store.open(card)
     openUrl(card.content.url)
+  }
+  const openDetail = (card: ResurfacingCard) => {
+    store.view(card)
+    setDetailId(card.content.id)
   }
   const askDelete = (card: ResurfacingCard) => {
     Alert.alert(strings.search.deleteTitle, strings.search.deleteDesc, [
@@ -87,7 +105,7 @@ export function ResurfacingSection({
         <Text accessibilityRole="header" style={[styles.heading, { color: theme.textStrong }]}>
           {t.today}
         </Text>
-        {showing && (
+        {shown.position && (
           <Text
             accessibilityLabel={t.position(index + 1, cards.length)}
             style={[styles.position, { color: theme.textMuted }]}
@@ -95,9 +113,24 @@ export function ResurfacingSection({
             {index + 1} / {cards.length}
           </Text>
         )}
+        {/* 이름이 누르면 바뀔 보기라서 눌린 상태를 따로 두지 않는다 (디자인의 TextButton M). */}
+        {toggleTo !== null && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={toggleLabelOf(toggleTo, strings)}
+            hitSlop={10}
+            onPress={() => onChangeView(toggleTo)}
+            style={({ pressed }) => [styles.toggle, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Text style={[styles.toggleLabel, { color: theme.textSub }]}>
+              {toggleLabelOf(toggleTo, strings)}
+            </Text>
+          </Pressable>
+        )}
       </View>
+      {shown.sub && <Text style={[styles.sub, { color: theme.textSub }]}>{t.sub}</Text>}
 
-      {load.kind === 'loading' && (
+      {shown.body === 'loading' && (
         <View
           accessibilityRole="progressbar"
           accessibilityLabel={strings.home.loading}
@@ -111,7 +144,7 @@ export function ResurfacingSection({
       )}
 
       {/* 받지 못한 것을 "다시 만나볼 콘텐츠가 없어요"로 보이게 하지 않는다. */}
-      {load.kind === 'failed' && (
+      {shown.body === 'failed' && load.kind === 'failed' && (
         <View style={[styles.box, styles.padded, { backgroundColor: theme.surface }]}>
           <Text accessibilityRole="alert" style={[styles.body, { color: theme.textSub }]}>
             {load.reason === 'unreachable' ? strings.unreachable : t.loadFailed}
@@ -121,7 +154,7 @@ export function ResurfacingSection({
       )}
 
       {/* 저장한 것이 하나도 없으면 카드는 하나다 — 기다리라는 말 대신 저장하는 법을 알린다. */}
-      {load.kind === 'ready' && round === null && (
+      {shown.body === 'none' && (
         <View style={[styles.box, styles.padded, { backgroundColor: theme.surface }]}>
           <Text accessibilityRole="header" style={[styles.title, { color: theme.textStrong }]}>
             {first ? strings.home.firstTitle : t.noneTitle}
@@ -137,7 +170,7 @@ export function ResurfacingSection({
         </View>
       )}
 
-      {load.kind === 'ready' && round !== null && !showing && (
+      {shown.body === 'done' && (
         <Done
           tally={state.tally}
           skipped={cards.length}
@@ -146,7 +179,19 @@ export function ResurfacingSection({
         />
       )}
 
-      {showing && (
+      {shown.body === 'list' && (
+        <ResurfacingList
+          cards={cards}
+          opened={state.opened}
+          now={now}
+          onOpen={open}
+          onLater={(card) => void store.later(card)}
+          onAskDelete={askDelete}
+          onMore={(card) => setMenu({ card, details: true })}
+        />
+      )}
+
+      {shown.body === 'deck' && (
         <Deck
           cards={cards}
           index={index}
@@ -154,15 +199,12 @@ export function ResurfacingSection({
           now={now}
           height={height}
           onOpen={open}
-          onDetail={(card) => {
-            store.view(card)
-            setDetailId(card.content.id)
-          }}
+          onDetail={openDetail}
           onSkip={store.skip}
           onBack={store.back}
           onLater={(card) => void store.later(card)}
           onAskDelete={askDelete}
-          onMore={setMenuFor}
+          onMore={(card) => setMenu({ card, details: false })}
         />
       )}
 
@@ -174,25 +216,42 @@ export function ResurfacingSection({
         onClose={() => setDetailId(null)}
       />
 
-      <Sheet open={menuFor !== null} onClose={() => setMenuFor(null)} closeLabel={t.close}>
+      <Sheet open={menu !== null} onClose={() => setMenu(null)} closeLabel={t.close}>
         {/* 무엇의 메뉴인지 콘텐츠 제목을 함께 보인다 (디자인의 BottomSheet title·subtitle). */}
         <View style={styles.menuHead}>
           <Text accessibilityRole="header" style={[styles.menuTitle, { color: theme.textStrong }]}>
             {t.more}
           </Text>
-          {menuFor !== null && (
+          {menu !== null && (
             <Text numberOfLines={1} style={[styles.menuSubtitle, { color: theme.textSub }]}>
-              {menuFor.content.title ?? menuFor.content.url}
+              {menu.card.content.title ?? menu.card.content.url}
             </Text>
           )}
         </View>
+        {menu?.details === true && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.details}
+            onPress={() => {
+              const { card } = menu
+              setMenu(null)
+              openDetail(card)
+            }}
+            style={({ pressed }) => [
+              styles.menuRow,
+              pressed && { backgroundColor: theme.fillWeak },
+            ]}
+          >
+            <Text style={[styles.menuLabel, { color: theme.textStrong }]}>{t.details}</Text>
+          </Pressable>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t.stop}
           accessibilityHint={t.stopDesc}
           onPress={() => {
-            const card = menuFor
-            setMenuFor(null)
+            const card = menu?.card
+            setMenu(null)
             if (card) void store.stop(card)
           }}
           style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: theme.fillWeak }]}
@@ -313,10 +372,13 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     flexDirection: 'row',
     alignItems: 'baseline',
-    justifyContent: 'space-between',
+    gap: 10,
   },
   heading: { fontSize: 22, lineHeight: 30.8, fontWeight: '700' },
   position: { fontSize: 14, fontVariant: ['tabular-nums'] },
+  toggle: { marginLeft: 'auto' },
+  toggleLabel: { fontSize: 15, fontWeight: '500' },
+  sub: { fontSize: 15, lineHeight: 22.5, paddingHorizontal: 24, marginTop: -6, paddingBottom: 14 },
   box: { marginHorizontal: 16, borderRadius: 24 },
   padded: { padding: 24, gap: 8, alignItems: 'flex-start' },
   skeleton: { padding: 24, gap: 12 },

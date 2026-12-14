@@ -1,5 +1,7 @@
 import type { KnownPlan } from '../billing/known-plan'
 import type { ResurfacingState } from '../resurfacing/resurfacing-store'
+import { sectionViewOf } from '../resurfacing/section-view'
+import type { ResurfacingView } from '../resurfacing/view-store'
 import type { RecentState } from './recent-store'
 
 /** 홈이 무엇을 보일지. */
@@ -31,6 +33,8 @@ export type HomeView = {
  * 오늘의 카드를 넘겨 보는 동안에는 최근 저장을 보이지 않는다 — 카드 한 장에 집중한다.
  * 끝까지 봤거나, 다시 만나볼 것이 없거나, 피드를 받지 못했으면 그 아래에 최근 저장이 온다.
  * 피드를 받는 동안에도 보이지 않는다 — 보였다가 카드가 오면 사라지는 일이 없게 한다.
+ * 목록으로 보는 동안(RES-10)에는 디자인대로 목록 아래에 최근 저장이 온다. 고른 보기를 아직
+ * 모르면(`view` 가 null) 피드를 받는 중과 같다.
  *
  * 읽기 전용 계정에게는 "오늘의 재발견"을 통째로 감추고 안내와 최근 저장을 보인다 (디자인의
  * `isReadOnly`·`showRes`). 저장한 것이 없어도 저장하는 법 대신 이 안내다 — 새로 저장할 수 없다.
@@ -41,6 +45,7 @@ export function homeViewOf(
   feed: Pick<ResurfacingState, 'load' | 'round' | 'cards' | 'index'>,
   recent: Pick<RecentState, 'load' | 'items'>,
   plan: KnownPlan,
+  view: ResurfacingView | null = 'deck',
 ): HomeView {
   if (plan.value === 'read_only') {
     return { readOnly: true, resurfacing: 'hidden', first: false, showRecent: true }
@@ -49,11 +54,11 @@ export function homeViewOf(
     return { readOnly: false, resurfacing: 'pending', first: false, showRecent: false }
   }
   const first = recent.load.kind === 'ready' && recent.items.length === 0
-  const inDeck = feed.load.kind === 'ready' && feed.round !== null && feed.index < feed.cards.length
+  const section = sectionViewOf(feed, view).body
   return {
     readOnly: false,
     resurfacing: 'shown',
     first,
-    showRecent: !first && !inDeck && feed.load.kind !== 'loading',
+    showRecent: !first && section !== 'deck' && section !== 'loading',
   }
 }

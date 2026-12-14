@@ -68,6 +68,18 @@ describe('homeViewOf', () => {
     ).toEqual(shown(false, false))
   })
 
+  it('목록으로 보는 동안에는 목록 아래에 최근 저장이 온다 (RES-10)', () => {
+    expect(homeViewOf(feed(), saved(3), TRIAL, 'list')).toEqual(shown(false, true))
+    expect(homeViewOf(feed(), saved(3), TRIAL, 'deck')).toEqual(shown(false, false))
+    // 끝까지 넘겼어도 목록에는 카드가 있다 — 그 아래에 그대로 보인다.
+    expect(homeViewOf(feed({ index: 2 }), saved(3), TRIAL, 'list').showRecent).toBe(true)
+  })
+
+  it('고른 보기를 아직 모르면 피드를 받는 중과 같다 — 보였다가 사라지지 않게', () => {
+    expect(homeViewOf(feed(), saved(3), TRIAL, null)).toEqual(shown(false, false))
+    expect(homeViewOf(feed({ cards: [] }), saved(3), TRIAL, null).showRecent).toBe(false)
+  })
+
   it('최근 저장을 받는 중이거나 받지 못한 것은 그 자리에서 알린다', () => {
     const done = feed({ cards: [] })
     expect(homeViewOf(done, { load: { kind: 'loading' }, items: [] }, TRIAL)).toEqual(

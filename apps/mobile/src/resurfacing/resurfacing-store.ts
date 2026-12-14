@@ -193,7 +193,12 @@ export function createResurfacingStore({
     }
   }
 
-  /** 카드를 화면에서 빼고 서버에 알린다. 실패하면 제자리에 되돌린다. */
+  /**
+   * 카드를 화면에서 빼고 서버에 알린다. 실패하면 제자리에 되돌린다.
+   *
+   * 목록 보기에서는 지금 보던 카드보다 앞의 카드도 처리한다 (Issue #210, 웹의 #209와 같다).
+   * 그때는 자리를 하나 당겨, 하나씩 보기로 돌아가도 보던 카드가 그대로 맨 위에 있게 한다.
+   */
   async function handle(
     card: ResurfacingCard,
     action: 'snooze' | 'stop' | 'trash',
@@ -202,8 +207,9 @@ export function createResurfacingStore({
     const { id } = card.content
     const position = state.cards.findIndex((item) => item.content.id === id)
     if (position === -1) return
+    const ahead = position < state.index
     const remaining = state.cards.filter((item) => item.content.id !== id)
-    set({ cards: remaining, index: clampIndex(state.index, remaining) })
+    set({ cards: remaining, index: clampIndex(state.index - (ahead ? 1 : 0), remaining) })
 
     try {
       await client.actOnResurfacingCard(id, action)
@@ -217,8 +223,11 @@ export function createResurfacingStore({
             : isReadOnlyRefusal(error)
               ? 'refused'
               : 'actionFailed'
+        const cards = [...state.cards.slice(0, at), card, ...state.cards.slice(at)]
         set({
-          cards: [...state.cards.slice(0, at), card, ...state.cards.slice(at)],
+          cards,
+          // 당겼던 자리를 다시 민다.
+          index: clampIndex(state.index + (ahead ? 1 : 0), cards),
           notice: { kind },
         })
       }
@@ -383,9 +392,12 @@ export function createResurfacingStore({
       if (state.notice !== null) set({ notice: null })
     },
     forget(contentId) {
-      if (!state.cards.some((item) => item.content.id === contentId)) return
+      const position = state.cards.findIndex((item) => item.content.id === contentId)
+      if (position === -1) return
       const remaining = state.cards.filter((item) => item.content.id !== contentId)
-      set({ cards: remaining, index: clampIndex(state.index, remaining) })
+      // 보던 카드보다 앞의 카드가 빠지면 자리를 하나 당긴다 — 보던 카드가 그대로다.
+      const index = state.index - (position < state.index ? 1 : 0)
+      set({ cards: remaining, index: clampIndex(index, remaining) })
     },
   }
 }
