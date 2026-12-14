@@ -9,6 +9,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.projectn.rebomi",
+      "appleTeamId": "5JZBZK5HDQ",
       "entitlements": {
         "com.apple.security.application-groups": ["group.app.rebomi"]
       }

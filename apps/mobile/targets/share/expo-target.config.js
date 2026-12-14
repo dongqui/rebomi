@@ -4,7 +4,7 @@
  * 리소스로 실린다. `Info.plist` 는 손으로 쓴 것을 그대로 쓴다.
  *
  * 확장은 React Native 없이 Swift로만 돈다(메모리 120MB 제한) — `exportJs` 를 켜지 않는다.
- * 서명에는 `app.json` 의 `ios.appleTeamId` 가 있어야 한다. 아직 넣지 않았다.
+ * 서명에는 `app.json` 의 `ios.appleTeamId` 가 있어야 한다.
  *
  * @type {import('@bacons/apple-targets/app.plugin').ConfigFunction}
  */
