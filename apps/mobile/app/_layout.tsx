@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar'
 import { pushStore, sessionStore, shareStore } from '../src/api'
 import { SessionProvider, useSession } from '../src/auth/session'
 import { PushAsk } from '../src/push/push-ask'
+import { askAfterExtensionSave } from '../src/share/ios/ask-after-extension-save'
 import { useExtensionConfig } from '../src/share/ios/use-extension-config'
 import { ShareOverlay } from '../src/share/share-overlay'
 import { useTheme } from '../src/theme'
@@ -48,7 +49,11 @@ function Screens() {
         askAfterSave={pushStore.saved}
         onSubscribe={() => router.push('/plan')}
       />
-      <PushAsk store={pushStore} session={sessionStore} />
+      <PushAsk
+        store={pushStore}
+        session={sessionStore}
+        askAfterExtensionSave={askAfterExtensionSave}
+      />
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
     </>
   )

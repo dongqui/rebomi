@@ -47,6 +47,13 @@ enum ShareSession {
     return UserDefaults(suiteName: ShareConstants.appGroup)?
       .string(forKey: ShareConstants.defaultsLocaleKey)
   }
+
+  /// 확장으로 저장했다고 남긴다. 메인 앱이 다음에 열릴 때 이것을 보고 푸시 권한을 묻는다 —
+  /// 확장은 권한 창을 띄우지 못한다. 글자로 남긴다: 메인 앱의 네이티브 모듈이 글자로 읽는다.
+  static func markSaved() {
+    UserDefaults(suiteName: ShareConstants.appGroup)?
+      .set("1", forKey: ShareConstants.defaultsSavedKey)
+  }
 }
 
 /// 저장을 시도한 결과.
@@ -170,6 +177,7 @@ final class ShareSaver {
         var detail = url
         if let title = content["title"] as? String, !title.isEmpty { detail = title }
         let extractionLevel = content["extractionLevel"] as? String ?? ""
+        ShareSession.markSaved()
         finish(.saved(status: status, detail: detail, extractionLevel: extractionLevel))
         return
       }
