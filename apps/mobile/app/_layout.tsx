@@ -3,10 +3,14 @@ import { StatusBar } from 'expo-status-bar'
 import { pushStore, sessionStore, shareStore } from '../src/api'
 import { SessionProvider, useSession } from '../src/auth/session'
 import { PushAsk } from '../src/push/push-ask'
+import { useExtensionConfig } from '../src/share/ios/use-extension-config'
 import { ShareOverlay } from '../src/share/share-overlay'
 import { useTheme } from '../src/theme'
 
 export default function RootLayout() {
+  // iOS 공유 확장이 읽을 API 주소와 화면 언어를 적어 둔다. 로그인 여부와 상관없다.
+  useExtensionConfig()
+
   return (
     <SessionProvider store={sessionStore}>
       <Screens />
