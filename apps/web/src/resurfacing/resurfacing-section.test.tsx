@@ -1035,3 +1035,411 @@ describe('처리한 카드 되돌리기 (RES-5, Issue #207)', () => {
     ).toBeDefined()
   })
 })
+
+describe('목록으로 보기 (RES-10, Issue #209)', () => {
+  const VIEW_KEY = 'rebomi.resurfacing.view'
+  const LIST = '목록으로 보기'
+  const ONE = '하나씩 보기'
+  const three = () =>
+    feedOf([
+      content({ title: '쉬는 법' }),
+      content({ title: '걷는 법' }),
+      content({ title: '자는 법' }),
+    ])
+  const row = (title: string) => screen.getByRole('article', { name: title })
+  const rowTitles = () =>
+    screen.getAllByRole('article').map((item) => within(item).getByRole('heading').textContent)
+  const toList = async () => userEvent.click(await screen.findByRole('button', { name: LIST }))
+
+  it('카드가 있을 때만 전환 버튼이 보인다 — 받는 중, 회차 없음, 모두 처리한 회차에는 없다', async () => {
+    const fake = await setup(
+      { feed: () => ({ status: 200, body: three() }) },
+      { hold: (path) => path === '/resurfacing/feed' },
+    )
+    expect(screen.queryByRole('button', { name: LIST })).toBeNull()
+    fake.release()
+    expect(await screen.findByRole('button', { name: LIST })).toBeDefined()
+    // 이름이 누르면 바뀔 보기라서 눌린 상태를 따로 두지 않는다.
+    expect(button(LIST).getAttribute('aria-pressed')).toBeNull()
+    cleanup()
+
+    await setup({
+      feed: () => ({ status: 200, body: { round: null, cards: [] } }),
+      list: [content()],
+    })
+    await screen.findByText('아직 다시 만나볼 콘텐츠가 없어요')
+    expect(screen.queryByRole('button', { name: LIST })).toBeNull()
+    cleanup()
+
+    await setup({ feed: () => ({ status: 200, body: feedOf([]) }), list: [content()] })
+    await screen.findByRole('heading', { name: DONE })
+    expect(screen.queryByRole('button', { name: LIST })).toBeNull()
+    expect(screen.queryByRole('button', { name: ONE })).toBeNull()
+  })
+
+  it('누르면 이번 회차의 카드가 모두 줄로 보이고, 다시 누르면 하나씩 보기로 돌아온다', async () => {
+    const feed = three()
+    await setup({ feed: () => ({ status: 200, body: feed }) })
+    await card()
+    expect(screen.queryByText('저장해 두고 잊고 있던 콘텐츠예요.')).toBeNull()
+
+    await toList()
+
+    expect(rowTitles()).toEqual(['쉬는 법', '걷는 법', '자는 법'])
+    expect(screen.queryByRole('group', { name: CARD })).toBeNull()
+    // 몇 번째인지는 하나씩 볼 때만 있고, 목록에는 머리 아래에 한 줄이 붙는다.
+    expect(screen.queryByLabelText('3개 중 1번째')).toBeNull()
+    expect(screen.getByText('저장해 두고 잊고 있던 콘텐츠예요.')).toBeDefined()
+    expect(screen.queryByRole('button', { name: '넘기기' })).toBeNull()
+
+    const first = within(row('쉬는 법'))
+    expect(first.getByText('example.com')).toBeDefined()
+    expect(first.getByText('12일 전 저장')).toBeDefined()
+    expect(first.getByText('본문 확보')).toBeDefined()
+    expect(first.getByText(feed.cards[0]!.content.summary!)).toBeDefined()
+    expect(first.getByRole('link', { name: '원문 보기: 쉬는 법' }).getAttribute('href')).toBe(
+      feed.cards[0]!.content.url,
+    )
+    expect(first.getByRole('button', { name: '나중에 다시 보기' }).textContent).toBe('나중에')
+    expect(first.getByRole('button', { name: '삭제하기' }).textContent).toBe('삭제')
+    expect(first.getByRole('button', { name: '더 보기' })).toBeDefined()
+
+    await userEvent.click(button(ONE))
+
+    expect(within(cardNow()).getByRole('heading', { name: '쉬는 법' })).toBeDefined()
+    expect(screen.queryByRole('article')).toBeNull()
+    expect(button(LIST)).toBeDefined()
+  })
+
+  it('넘긴 카드도 목록에 있다 — 끝까지 넘긴 뒤의 마친 화면에서도 목록으로 볼 수 있다', async () => {
+    await setup({
+      feed: () => ({
+        status: 200,
+        body: feedOf([content({ title: '쉬는 법' }), content({ title: '걷는 법' })]),
+      }),
+    })
+    await card()
+    await userEvent.click(button('넘기기'))
+    await userEvent.click(button('넘기기'))
+    expect(await screen.findByRole('heading', { name: DONE })).toBeDefined()
+
+    await userEvent.click(button(LIST))
+
+    expect(rowTitles()).toEqual(['쉬는 법', '걷는 법'])
+    expect(screen.queryByRole('heading', { name: DONE })).toBeNull()
+  })
+
+  it('줄에서 원문을 열면 서버에 알리고 줄은 남는다. 하나씩 보기의 카드에도 열어 봤다고 남는다', async () => {
+    const feed = three()
+    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
+    await toList()
+
+    await userEvent.click(within(row('쉬는 법')).getByRole('link', { name: '원문 보기: 쉬는 법' }))
+
+    await waitFor(() =>
+      expect(acts(fake.requests)).toEqual([`/resurfacing/cards/${feed.cards[0]!.content.id}/open`]),
+    )
+    expect(within(row('쉬는 법')).getByText('방금 열어 봄')).toBeDefined()
+    expect(within(row('걷는 법')).queryByText('방금 열어 봄')).toBeNull()
+
+    await userEvent.click(button(ONE))
+    expect(within(cardNow()).getByText('방금 열어 봄')).toBeDefined()
+  })
+
+  it('줄의 더 보기에서 자세히 보기를 열면 패널이 뜨고 서버에 알린다', async () => {
+    const feed = feedOf([content({ title: '쉬는 법', summaryPoints: ['잘 자는 것이 먼저다'] })])
+    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
+    await toList()
+
+    await userEvent.click(within(row('쉬는 법')).getByRole('button', { name: '더 보기' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: '자세히 보기' }))
+
+    const panel = within(screen.getByRole('dialog', { name: '자세히' }))
+    expect(panel.getByText('잘 자는 것이 먼저다')).toBeDefined()
+    await waitFor(() =>
+      expect(acts(fake.requests)).toEqual([`/resurfacing/cards/${feed.cards[0]!.content.id}/view`]),
+    )
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(row('쉬는 법')).toBeDefined()
+  })
+
+  it('줄에서 "나중에"를 누르면 서버에 알리고 그 줄이 빠진다. 하나씩 보기로 돌아가도 그대로다', async () => {
+    const feed = three()
+    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
+    await toList()
+
+    await userEvent.click(within(row('걷는 법')).getByRole('button', { name: '나중에 다시 보기' }))
+
+    await waitFor(() =>
+      expect(acts(fake.requests)).toEqual([
+        `/resurfacing/cards/${feed.cards[1]!.content.id}/snooze`,
+      ]),
+    )
+    expect(rowTitles()).toEqual(['쉬는 법', '자는 법'])
+    expect(await screen.findByText('다음에 다시 보여드릴게요')).toBeDefined()
+
+    await userEvent.click(button(ONE))
+
+    expect(within(cardNow()).getByRole('heading', { name: '쉬는 법' })).toBeDefined()
+    expect(screen.getByLabelText('2개 중 1번째')).toBeDefined()
+    await userEvent.click(button('넘기기'))
+    expect(within(cardNow()).getByRole('heading', { name: '자는 법' })).toBeDefined()
+    // 목록에서 한 일도 마친 화면의 개수에 들어간다.
+    await userEvent.click(button('넘기기'))
+    expect(doneCount('나중에 다시 볼 콘텐츠')).toBe('1개')
+  })
+
+  it('보던 카드보다 앞의 줄을 처리해도, 하나씩 보기로 돌아가면 보던 카드가 그대로 있다', async () => {
+    await setup({ feed: () => ({ status: 200, body: three() }) })
+    await card()
+    await userEvent.click(button('넘기기'))
+    expect(within(cardNow()).getByRole('heading', { name: '걷는 법' })).toBeDefined()
+
+    await userEvent.click(button(LIST))
+    await userEvent.click(within(row('쉬는 법')).getByRole('button', { name: '나중에 다시 보기' }))
+    await waitFor(() => expect(rowTitles()).toEqual(['걷는 법', '자는 법']))
+    await userEvent.click(button(ONE))
+
+    expect(within(cardNow()).getByRole('heading', { name: '걷는 법' })).toBeDefined()
+    expect(screen.getByLabelText('2개 중 1번째')).toBeDefined()
+  })
+
+  it('줄의 더 보기에서 재노출 중단을 고르면 서버에 알리고 그 줄이 빠진다', async () => {
+    const feed = three()
+    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
+    await toList()
+
+    await userEvent.click(within(row('쉬는 법')).getByRole('button', { name: '더 보기' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: '재노출 중단' }))
+
+    await waitFor(() =>
+      expect(acts(fake.requests)).toEqual([`/resurfacing/cards/${feed.cards[0]!.content.id}/stop`]),
+    )
+    expect(rowTitles()).toEqual(['걷는 법', '자는 법'])
+    expect(await screen.findByText('홈에 다시 보여드리지 않을게요')).toBeDefined()
+
+    await userEvent.click(button(ONE))
+    expect(within(cardNow()).getByRole('heading', { name: '걷는 법' })).toBeDefined()
+    expect(screen.getByLabelText('2개 중 1번째')).toBeDefined()
+  })
+
+  it('줄의 삭제는 확인을 거쳐 휴지통으로 보내고, 최근 저장에서도 빠진다. 취소하면 그대로다', async () => {
+    const feed = three()
+    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
+    await toList()
+    const recent = () => within(screen.getByRole('region', { name: '최근 저장' }))
+    expect(await recent().findByText('쉬는 법')).toBeDefined()
+
+    await userEvent.click(within(row('쉬는 법')).getByRole('button', { name: '삭제하기' }))
+    await userEvent.click(confirmDelete().getByRole('button', { name: '취소' }))
+    expect(acts(fake.requests)).toEqual([])
+    expect(rowTitles()).toEqual(['쉬는 법', '걷는 법', '자는 법'])
+
+    await userEvent.click(within(row('쉬는 법')).getByRole('button', { name: '삭제하기' }))
+    await userEvent.click(confirmDelete().getByRole('button', { name: '삭제하기' }))
+
+    await waitFor(() =>
+      expect(acts(fake.requests)).toEqual([
+        `/resurfacing/cards/${feed.cards[0]!.content.id}/trash`,
+      ]),
+    )
+    expect(rowTitles()).toEqual(['걷는 법', '자는 법'])
+    expect(await screen.findByText('휴지통으로 옮겼어요')).toBeDefined()
+    await waitFor(() => expect(recent().queryByText('쉬는 법')).toBeNull())
+
+    await userEvent.click(button(ONE))
+    expect(within(cardNow()).getByRole('heading', { name: '걷는 법' })).toBeDefined()
+  })
+
+  it('서버가 받지 못하면 줄이 제자리로 돌아오고 알린다. 하나씩 보기의 자리도 그대로다', async () => {
+    await setup({
+      feed: () => ({ status: 200, body: three() }),
+      act: () => ({ status: 500, body: errorBody('INTERNAL') }),
+    })
+    await card()
+    await userEvent.click(button('넘기기'))
+    await userEvent.click(button(LIST))
+
+    await userEvent.click(within(row('쉬는 법')).getByRole('button', { name: '나중에 다시 보기' }))
+
+    expect(await screen.findByText('처리하지 못했어요. 다시 시도해 주세요.')).toBeDefined()
+    expect(rowTitles()).toEqual(['쉬는 법', '걷는 법', '자는 법'])
+    await userEvent.click(button(ONE))
+    expect(within(cardNow()).getByRole('heading', { name: '걷는 법' })).toBeDefined()
+    expect(screen.getByLabelText('3개 중 2번째')).toBeDefined()
+  })
+
+  it('목록에서 한 "나중에"를 되돌리면 서버에 알리고 그 줄이 제자리에 다시 보인다. 초점도 그 줄로 간다', async () => {
+    const feed = three()
+    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
+    await toList()
+
+    await userEvent.click(within(row('걷는 법')).getByRole('button', { name: '나중에 다시 보기' }))
+    await userEvent.click(await screen.findByRole('button', { name: '되돌리기' }))
+
+    await waitFor(() => expect(rowTitles()).toEqual(['쉬는 법', '걷는 법', '자는 법']))
+    expect(undone(fake.requests)).toEqual([
+      `DELETE /resurfacing/cards/${feed.cards[1]!.content.id}/action`,
+    ])
+    expect(screen.queryByText('다음에 다시 보여드릴게요')).toBeNull()
+    expect(document.activeElement).toBe(row('걷는 법'))
+
+    // 하나씩 보기로 돌아가면 되돌린 카드가 보인다. 초점은 누른 버튼에 남는다.
+    await userEvent.click(button(ONE))
+    expect(within(cardNow()).getByRole('heading', { name: '걷는 법' })).toBeDefined()
+    expect(document.activeElement).toBe(button(LIST))
+  })
+
+  it('목록에서 한 삭제를 되돌리면 휴지통에서 복구한 다음 줄을 되돌린다', async () => {
+    const feed = three()
+    const fake = await setup({ feed: () => ({ status: 200, body: feed }) })
+    await toList()
+    const { id } = feed.cards[0]!.content
+
+    await userEvent.click(within(row('쉬는 법')).getByRole('button', { name: '삭제하기' }))
+    await userEvent.click(confirmDelete().getByRole('button', { name: '삭제하기' }))
+    await userEvent.click(await screen.findByRole('button', { name: '되돌리기' }))
+
+    await waitFor(() => expect(rowTitles()).toEqual(['쉬는 법', '걷는 법', '자는 법']))
+    expect(undone(fake.requests)).toEqual([
+      `POST /contents/${id}/restore`,
+      `DELETE /resurfacing/cards/${id}/action`,
+    ])
+  })
+
+  it('목록에서 모두 처리하면 하나씩 보기와 같은 마친 화면이 나오고, 되돌리면 목록으로 돌아온다', async () => {
+    await setup({
+      feed: () => ({
+        status: 200,
+        body: feedOf([content({ title: '쉬는 법' }), content({ title: '걷는 법' })]),
+      }),
+    })
+    await toList()
+
+    await userEvent.click(within(row('쉬는 법')).getByRole('button', { name: '나중에 다시 보기' }))
+    await userEvent.click(within(row('걷는 법')).getByRole('button', { name: '더 보기' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: '재노출 중단' }))
+
+    expect(await screen.findByRole('heading', { name: DONE })).toBeDefined()
+    expect(screen.getByText('다음에 또 골라 둘게요.')).toBeDefined()
+    await waitFor(() => expect(doneCount('다시 보여드리지 않을 콘텐츠')).toBe('1개'))
+    expect(doneCount('나중에 다시 볼 콘텐츠')).toBe('1개')
+    expect(screen.getByRole('link', { name: '보관함 보기' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: '넘긴 콘텐츠 다시 보기' })).toBeNull()
+    expect(screen.queryByRole('article')).toBeNull()
+    // 카드가 없으면 전환 버튼도 없다.
+    expect(screen.queryByRole('button', { name: ONE })).toBeNull()
+
+    await userEvent.click(await screen.findByRole('button', { name: '되돌리기' }))
+
+    await waitFor(() => expect(rowTitles()).toEqual(['걷는 법']))
+    expect(screen.queryByRole('heading', { name: DONE })).toBeNull()
+    expect(button(ONE)).toBeDefined()
+  })
+
+  it('고른 보기는 이 브라우저에 남아, 다시 들어와도 목록으로 보인다. 하나씩 보기로 돌리면 지운다', async () => {
+    const feed = three()
+    await setup({ feed: () => ({ status: 200, body: feed }) })
+    await toList()
+    expect(window.localStorage.getItem(VIEW_KEY)).toBe('list')
+    cleanup()
+
+    await setup({ feed: () => ({ status: 200, body: feed }) })
+    await waitFor(() => expect(rowTitles()).toEqual(['쉬는 법', '걷는 법', '자는 법']))
+    expect(screen.queryByRole('group', { name: CARD })).toBeNull()
+
+    await userEvent.click(button(ONE))
+    expect(window.localStorage.getItem(VIEW_KEY)).toBeNull()
+    cleanup()
+
+    await setup({ feed: () => ({ status: 200, body: feed }) })
+    expect(within(await card()).getByRole('heading', { name: '쉬는 법' })).toBeDefined()
+    expect(screen.queryByRole('article')).toBeNull()
+  })
+
+  it('목록으로 보는 브라우저에서는 불러오는 동안의 뼈대도 목록 모양이다', async () => {
+    window.localStorage.setItem(VIEW_KEY, 'list')
+    window.localStorage.setItem('rebomi.resurfacing.shape', 'deck')
+    const fake = await setup(
+      { feed: () => ({ status: 200, body: three() }) },
+      { hold: (path) => path === '/resurfacing/feed' },
+    )
+
+    expect(await screen.findByTestId('resurfacing-skeleton-list')).toBeDefined()
+    expect(screen.queryByTestId('resurfacing-skeleton-deck')).toBeNull()
+    fake.release()
+    await waitFor(() => expect(rowTitles()).toHaveLength(3))
+    expect(screen.queryByTestId('resurfacing-skeleton-list')).toBeNull()
+  })
+
+  it('원문이 사라진 줄에는 원문 보기와 나중에가 없고, 삭제와 더 보기가 있다', async () => {
+    await setup({
+      feed: () => ({
+        status: 200,
+        body: feedOf([content({ title: '사라진 글', linkState: 'dead' })]),
+      }),
+    })
+    await toList()
+
+    const gone = within(row('사라진 글'))
+    expect(gone.getByText('저장해 둔 AI 요약 · 원문은 사라졌어요')).toBeDefined()
+    expect(gone.queryByRole('link')).toBeNull()
+    expect(gone.queryByRole('button', { name: '나중에 다시 보기' })).toBeNull()
+    expect(gone.getByRole('button', { name: '삭제하기' })).toBeDefined()
+    expect(gone.getByRole('button', { name: '더 보기' })).toBeDefined()
+  })
+
+  it('키보드만으로 보기를 바꾸고 줄을 처리할 수 있다. 처리한 뒤 초점은 다음 줄로 간다', async () => {
+    await setup({ feed: () => ({ status: 200, body: three() }) })
+    const toggle = await screen.findByRole('button', { name: LIST })
+
+    toggle.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(rowTitles()).toHaveLength(3)
+    // 같은 버튼이 이름만 바뀐다 — 초점이 그대로 있다.
+    expect(document.activeElement).toBe(button(ONE))
+
+    const later = within(row('쉬는 법')).getByRole('button', { name: '나중에 다시 보기' })
+    for (let presses = 0; presses < 80 && document.activeElement !== later; presses += 1) {
+      await userEvent.tab()
+    }
+    expect(document.activeElement).toBe(later)
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() => expect(rowTitles()).toEqual(['걷는 법', '자는 법']))
+    expect(document.activeElement).toBe(row('걷는 법'))
+
+    // 더 보기 메뉴는 Esc로 닫히고 초점이 버튼으로 돌아온다.
+    const more = within(row('걷는 법')).getByRole('button', { name: '더 보기' })
+    more.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByRole('menu', { name: '더 보기' })).toBeDefined()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(more)
+  })
+
+  it('영어 화면의 문구', async () => {
+    await setup(
+      { feed: () => ({ status: 200, body: feedOf([content({ title: 'Rest' })]) }) },
+      { locale: 'en' },
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'List view' }))
+
+    expect(screen.getByRole('button', { name: 'One at a time' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'List view' })).toBeNull()
+    expect(screen.getByText('Things you saved and forgot about.')).toBeDefined()
+    const rest = within(screen.getByRole('article', { name: 'Rest' }))
+    expect(rest.getByText('Saved 12 days ago')).toBeDefined()
+    expect(rest.getByRole('link', { name: 'Open original: Rest' }).textContent).toBe(
+      'Open original',
+    )
+    expect(rest.getByRole('button', { name: 'See it again later' }).textContent).toBe('Later')
+    expect(rest.getByRole('button', { name: 'Delete' })).toBeDefined()
+    await userEvent.click(rest.getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('menuitem', { name: 'See details' })).toBeDefined()
+    expect(screen.getByRole('menuitem', { name: 'Stop resurfacing' })).toBeDefined()
+  })
+})

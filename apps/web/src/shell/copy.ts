@@ -346,6 +346,11 @@ export type AppCopy = {
     undoCardFailed: string
     /** 재노출 설정으로 가는 링크. */
     settings: string
+    /** 보기를 바꾸는 버튼. 누르면 바뀔 보기의 이름이다 (디자인 RebomiWeb, Issue #209). */
+    listView: string
+    oneView: string
+    /** 목록 보기에서 머리 아래에 붙는 한 줄. */
+    sub: string
     /** 첫 회차를 볼 때 한 번 권하는 메일 수신 (resurfacing.md §5 이메일, 디자인 RebomiWeb의 홈). */
     mailAskTitle: string
     mailAskDesc: string
@@ -822,6 +827,9 @@ const ko: AppCopy = {
     undoRoundPassed: '지난 재발견의 카드라서 되돌릴 수 없어요.',
     undoCardFailed: '휴지통에서 되살렸지만 카드는 되돌리지 못했어요.',
     settings: '재노출 설정',
+    listView: '목록으로 보기',
+    oneView: '하나씩 보기',
+    sub: '저장해 두고 잊고 있던 콘텐츠예요.',
     mailAskTitle: '메일로도 받아 보시겠어요?',
     mailAskDesc:
       '다시 보여드리는 날 아침에 계정 이메일로도 보내 드려요. 재노출 설정에서 언제든 끌 수 있어요.',
@@ -1281,6 +1289,9 @@ const en: AppCopy = {
     undoRoundPassed: 'That card is from an earlier set of finds, so we can’t bring it back.',
     undoCardFailed: 'Restored from the trash, but we couldn’t bring the card back.',
     settings: 'Resurfacing settings',
+    listView: 'List view',
+    oneView: 'One at a time',
+    sub: 'Things you saved and forgot about.',
     mailAskTitle: 'Get these by email too?',
     mailAskDesc:
       'We’ll also email them to your account address on the same mornings. You can turn it off anytime in resurfacing settings.',
