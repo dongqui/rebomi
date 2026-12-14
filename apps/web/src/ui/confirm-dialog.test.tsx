@@ -44,8 +44,8 @@ describe('확인 창 (ConfirmDialog)', () => {
 
     const dialog = within(screen.getByRole('alertdialog'))
     const confirm = dialog.getByRole('button', { name: '삭제하기' })
-    expect(confirm.className).toContain('bg-danger')
-    expect(confirm.className).toContain('text-white')
+    expect(confirm.className).toContain('bg-danger-fill')
+    expect(confirm.className).toContain('text-on-brand')
     expect(dialog.getByRole('button', { name: '취소' }).className).toContain('bg-fill')
   })
 
@@ -54,7 +54,7 @@ describe('확인 창 (ConfirmDialog)', () => {
 
     const confirm = screen.getByRole('button', { name: '삭제하기' })
     expect(confirm.className).toContain('bg-brand')
-    expect(confirm.className).not.toContain('bg-danger')
+    expect(confirm.className).not.toContain('bg-danger-fill')
   })
 
   it('열리면 초점이 취소에 가고, 두 버튼이 각자의 동작을 한다', async () => {
