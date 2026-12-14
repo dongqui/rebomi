@@ -6,6 +6,8 @@ import { createRecentStore, type RecentStore } from '../library/recent-store'
 import { secureMailAskStorage } from '../resurfacing/mail-ask-storage'
 import { createMailAskStore, type MailAskStore } from '../resurfacing/mail-ask-store'
 import { createResurfacingStore, type ResurfacingStore } from '../resurfacing/resurfacing-store'
+import { secureViewStorage } from '../resurfacing/view-storage'
+import { createViewStore, type ViewStore } from '../resurfacing/view-store'
 import { createSearchStore, type SearchStore } from '../search/search-store'
 
 export type AppStores = {
@@ -13,6 +15,8 @@ export type AppStores = {
   resurfacing: ResurfacingStore
   /** 홈에서 회차를 처음 볼 때 한 번 권하는 메일 수신 (resurfacing.md §5 이메일). */
   mailAsk: MailAskStore
+  /** "오늘의 재발견"을 하나씩 볼지 목록으로 볼지 (RES-10). 기기에 남는다. */
+  resurfacingView: ViewStore
   search: SearchStore
   library: LibraryStore
   /** 홈의 읽기 전용 안내를 정하는 요금제 (billing.md BILL-7). 홈이 앞에 올 때마다 다시 받는다. */
@@ -54,8 +58,9 @@ export function createAppStores(client: ApiClient): AppStores {
     onRestored,
   })
   const mailAsk = createMailAskStore({ client, storage: secureMailAskStorage })
+  const resurfacingView = createViewStore({ storage: secureViewStorage })
   const plan = createKnownPlanStore({ client })
-  return { recent, resurfacing, mailAsk, search, library, plan }
+  return { recent, resurfacing, mailAsk, resurfacingView, search, library, plan }
 }
 
 const AppStoresContext = createContext<AppStores | null>(null)

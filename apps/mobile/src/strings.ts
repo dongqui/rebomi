@@ -293,6 +293,11 @@ const ko = {
   },
   resurfacing: {
     today: '오늘의 재발견',
+    /** 목록 보기에서 제목 아래에 붙는 말 (디자인의 `sub`). */
+    sub: '저장해 두고 잊고 있던 콘텐츠예요.',
+    // 보기를 바꾸는 버튼의 이름은 누르면 바뀔 보기다 (RES-10, 디자인의 `viewLabel`).
+    listView: '목록으로 보기',
+    oneView: '하나씩 보기',
     /** 지금 몇 번째 카드인지 읽어 주는 말. */
     position: (index: number, total: number) => `${total}개 중 ${index}번째`,
     loadFailed: '오늘의 재발견을 불러오지 못했어요.',
@@ -724,6 +729,9 @@ const en: Strings = {
   },
   resurfacing: {
     today: 'Today’s finds',
+    sub: 'Things you saved and forgot about.',
+    listView: 'List view',
+    oneView: 'One at a time',
     position: (index, total) => `${index} of ${total}`,
     loadFailed: 'We couldn’t load today’s finds.',
     cardLabel: 'Current item. Swipe left to delete, right to see it again later',

@@ -15,7 +15,8 @@ import { MailAskCard } from '../resurfacing/mail-ask-card'
 import type { MailAskStore } from '../resurfacing/mail-ask-store'
 import type { ResurfacingStore } from '../resurfacing/resurfacing-store'
 import { ResurfacingSection, ResurfacingSnackbar } from '../resurfacing/section'
-import { useResurfacing } from '../resurfacing/use-resurfacing'
+import { useResurfacing, useResurfacingView } from '../resurfacing/use-resurfacing'
+import type { ViewStore } from '../resurfacing/view-store'
 import type { Strings } from '../strings'
 import { useTheme, type Theme } from '../theme'
 import { IconButton } from '../ui/icon-button'
@@ -32,6 +33,8 @@ type Props = {
   resurfacing: ResurfacingStore
   /** 회차를 처음 볼 때 한 번 권하는 메일 수신. */
   mailAsk: MailAskStore
+  /** "오늘의 재발견"의 고른 보기 (RES-10). */
+  resurfacingView: ViewStore
   /** 읽기 전용 안내를 정하는 요금제. 언제 받는지는 부르는 쪽(홈 탭)이 정한다. */
   plan: KnownPlanStore
   /** 원문을 연다. */
@@ -69,6 +72,7 @@ export function HomeScreen({
   store,
   resurfacing,
   mailAsk,
+  resurfacingView,
   plan,
   openUrl,
   onOpenAccount,
@@ -84,7 +88,9 @@ export function HomeScreen({
   // 저장일 표기의 기준 시각. 목록이 바뀔 때마다 다시 잡는다.
   const now = clock()
 
-  const view = homeViewOf(feed, recent, knownPlan)
+  const feedView = useResurfacingView(resurfacingView)
+
+  const view = homeViewOf(feed, recent, knownPlan, feedView)
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.bg }]}>
@@ -144,6 +150,8 @@ export function HomeScreen({
                 store={resurfacing}
                 // 요금제를 알기 전에는 받은 카드가 있어도 뼈대만 보인다.
                 state={view.resurfacing === 'pending' ? { ...feed, load: PENDING } : feed}
+                view={feedView}
+                onChangeView={resurfacingView.set}
                 first={view.first}
                 openUrl={openUrl}
                 onOpenLibrary={onOpenLibrary}

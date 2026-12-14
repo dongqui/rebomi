@@ -8,6 +8,7 @@ import {
   noticeText,
   type ResurfacingStore,
 } from './resurfacing-store'
+import { sectionViewOf } from './section-view'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -785,5 +786,168 @@ describe('다른 화면에서 지운 콘텐츠', () => {
 
     expect(ids(store)).toEqual([b.content.id])
     expect(all).toHaveLength(sent)
+  })
+})
+
+describe('목록 보기에서의 처리 (RES-10, Issue #210)', () => {
+  /** 화면이 그 보기에서 보이는 것. */
+  const shows = (store: ResurfacingStore, view: 'deck' | 'list') =>
+    sectionViewOf(store.getState(), view)
+  const top = (store: ResurfacingStore) =>
+    store.getState().cards[store.getState().index]?.content.id
+
+  it('목록은 이번 회차의 남은 카드를 — 넘긴 것도 — 회차의 순서대로 모두 보인다', async () => {
+    const [a, b, c] = [card(), card(), card()]
+    const { store } = await ready(fakeServer([a, b, c]).handler)
+    store.skip()
+    store.skip()
+    store.skip()
+
+    // 하나씩 보기로는 끝까지 넘긴 마친 화면이지만 목록에는 셋이 다 있다.
+    expect(shows(store, 'deck').body).toBe('done')
+    expect(shows(store, 'list')).toMatchObject({ body: 'list', toggleTo: 'deck' })
+    expect(ids(store)).toEqual([a.content.id, b.content.id, c.content.id])
+  })
+
+  it('목록에서 한 처리는 하나씩 보기로 돌아가도 그대로다 — 같은 상태·같은 알림·같은 개수', async () => {
+    const [a, b, c, d] = [card(), card(), card(), card()]
+    const server = fakeServer([a, b, c, d])
+    const { store, all, trashedIds } = await ready(server.handler)
+
+    // 목록에서는 맨 위가 아닌 줄도 처리한다.
+    await store.later(c)
+    expect(store.getState().notice).toEqual({ kind: 'later', contentId: c.content.id })
+    await store.stop(d)
+    expect(store.getState().notice).toEqual({ kind: 'stopped', contentId: d.content.id })
+    await store.trash(b)
+    expect(store.getState().notice).toEqual({ kind: 'trashed', contentId: b.content.id })
+    store.open(a)
+
+    await vi.waitFor(() =>
+      expect(actions(all).map(({ path }) => path)).toEqual([
+        actionPath(c, 'snooze'),
+        actionPath(d, 'stop'),
+        actionPath(b, 'trash'),
+        actionPath(a, 'open'),
+      ]),
+    )
+    expect(trashedIds).toEqual([b.content.id])
+    // 하나씩 보기로 돌아가면 남은 카드 하나가 맨 위에 있고, 열어 본 표시도 남아 있다.
+    expect(shows(store, 'deck')).toMatchObject({ body: 'deck', position: true })
+    expect(ids(store)).toEqual([a.content.id])
+    expect(store.getState().opened.has(a.content.id)).toBe(true)
+    expect(store.getState().tally).toEqual({ opened: 1, later: 1, stopped: 1, deleted: 1 })
+  })
+
+  it('보던 카드보다 앞의 줄을 처리하면 자리를 하나 당긴다 — 돌아가도 보던 카드가 맨 위다', async () => {
+    const [a, b, c, d] = [card(), card(), card(), card()]
+    const { store } = await ready(fakeServer([a, b, c, d]).handler)
+    store.skip()
+    store.skip()
+    expect(top(store)).toBe(c.content.id)
+
+    await store.later(a)
+    expect(store.getState().index).toBe(1)
+    expect(top(store)).toBe(c.content.id)
+
+    // 뒤의 줄을 처리하면 자리는 그대로다.
+    await store.stop(d)
+    expect(store.getState().index).toBe(1)
+    expect(top(store)).toBe(c.content.id)
+
+    // 보던 카드 자신을 처리하면 다음 카드가 그 자리에 온다 — 없으면 끝이다.
+    await store.later(c)
+    expect(store.getState().index).toBe(1)
+    expect(ids(store)).toEqual([b.content.id])
+    expect(shows(store, 'deck').body).toBe('done')
+    expect(shows(store, 'list').body).toBe('list')
+  })
+
+  it('앞의 줄을 처리하지 못해 카드가 돌아오면 당겼던 자리를 다시 민다', async () => {
+    const [a, b, c] = [card(), card(), card()]
+    const { store } = await ready((request) => (isFeed(request) ? feed([a, b, c]) : 'offline'))
+    store.skip()
+    store.skip()
+
+    await store.later(a)
+
+    expect(ids(store)).toEqual([a.content.id, b.content.id, c.content.id])
+    expect(store.getState()).toMatchObject({ index: 2, notice: { kind: 'actionFailed' } })
+    expect(top(store)).toBe(c.content.id)
+  })
+
+  it('끝까지 넘긴 뒤 목록에서 앞의 줄을 처리해도 하나씩 보기는 마친 화면 그대로다', async () => {
+    const [a, b] = [card(), card()]
+    const { store } = await ready(fakeServer([a, b]).handler)
+    store.skip()
+    store.skip()
+
+    await store.later(a)
+
+    expect(store.getState()).toMatchObject({ index: 1 })
+    expect(shows(store, 'deck')).toMatchObject({ body: 'done', toggleTo: 'list' })
+  })
+
+  it('목록에서 한 처리를 되돌리면 줄이 회차의 제자리로 돌아오고 개수가 줄어든다', async () => {
+    const [a, b, c] = [card(), card(), card()]
+    const server = fakeServer([a, b, c])
+    const { store, all } = await ready(server.handler)
+    store.skip()
+    store.skip()
+    await store.later(a)
+
+    await store.undo()
+
+    expect(all.at(-1)).toMatchObject({ path: undoPath(a), method: 'DELETE' })
+    expect(ids(store)).toEqual([a.content.id, b.content.id, c.content.id])
+    // 되돌린 카드가 맨 위에 온다 (#208과 같다).
+    expect(store.getState()).toMatchObject({ index: 0, notice: null, tally: NO_TALLY })
+    expect(shows(store, 'list').body).toBe('list')
+  })
+
+  it('목록에서 삭제를 되돌리면 콘텐츠를 되살린 다음 줄이 돌아온다', async () => {
+    const [a, b] = [card(), card()]
+    const server = fakeServer([a, b])
+    const { store, all, restores } = await ready(server.handler)
+    await store.trash(b)
+    const sent = all.length
+
+    await store.undo()
+
+    expect(all.slice(sent).map(({ method, path }) => ({ method, path }))).toEqual([
+      { method: 'POST', path: restorePath(b) },
+      { method: 'DELETE', path: undoPath(b) },
+    ])
+    expect(ids(store)).toEqual([a.content.id, b.content.id])
+    expect(store.getState().tally).toEqual(NO_TALLY)
+    expect(restores.count).toBe(1)
+  })
+
+  it('목록에서 모두 처리하면 하나씩 보기와 같은 마친 화면이고, 되돌리면 목록으로 돌아온다', async () => {
+    const [a, b] = [card(), card()]
+    const { store } = await ready(fakeServer([a, b]).handler)
+    await store.later(a)
+    await store.stop(b)
+
+    expect(shows(store, 'list')).toMatchObject({ body: 'done', toggleTo: null })
+    expect(shows(store, 'deck')).toMatchObject({ body: 'done', toggleTo: null })
+    expect(store.getState().tally).toEqual({ ...NO_TALLY, later: 1, stopped: 1 })
+
+    await store.undo()
+
+    expect(shows(store, 'list')).toMatchObject({ body: 'list', toggleTo: 'deck' })
+    expect(ids(store)).toEqual([b.content.id])
+    expect(store.getState().tally).toEqual({ ...NO_TALLY, later: 1 })
+  })
+
+  it('다른 화면에서 지운 콘텐츠가 보던 카드보다 앞에 있었으면 자리를 당긴다', async () => {
+    const [a, b, c] = [card(), card(), card()]
+    const { store } = await ready(fakeServer([a, b, c]).handler)
+    store.skip()
+    store.skip()
+
+    store.forget(a.content.id)
+
+    expect(top(store)).toBe(c.content.id)
   })
 })

@@ -23,6 +23,21 @@ describe('디자인의 문구', () => {
     expect([ko.resurfacing.more, en.resurfacing.more]).toEqual(['더 보기', 'More'])
   })
 
+  it('홈: 목록으로 보기 (RES-10)', () => {
+    expect([ko.resurfacing.listView, en.resurfacing.listView]).toEqual([
+      '목록으로 보기',
+      'List view',
+    ])
+    expect([ko.resurfacing.oneView, en.resurfacing.oneView]).toEqual([
+      '하나씩 보기',
+      'One at a time',
+    ])
+    expect([ko.resurfacing.sub, en.resurfacing.sub]).toEqual([
+      '저장해 두고 잊고 있던 콘텐츠예요.',
+      'Things you saved and forgot about.',
+    ])
+  })
+
   it('검색: 요약을 기다리는 콘텐츠의 안내와 짧은 열기 버튼', () => {
     expect(ko.search.pendingNote).toBe('요약을 준비 중인 콘텐츠는 제목과 주소로 찾았어요.')
     expect(en.search.pendingNote).toBe(
