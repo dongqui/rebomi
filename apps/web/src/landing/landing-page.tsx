@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { COPY } from './copy'
 import { HeroCard, HeroNotice } from './hero-art'
 import { LandingShell } from './landing-shell'
+import type { LandingUtm } from './locale'
 import { PhonePreview } from './phone-preview'
 import { JoinButton } from './waitlist'
 
@@ -37,10 +38,12 @@ export function LandingPage({
   locale,
   headline,
   hero,
+  utm = {},
 }: {
   locale: WaitlistLocale
   headline: WaitlistHeadline
   hero: WaitlistHero
+  utm?: LandingUtm
 }) {
   const c = COPY[locale]
   const [line1, line2] = c.headlines[headline]
@@ -48,7 +51,7 @@ export function LandingPage({
   const solo = hero === 'none'
 
   return (
-    <LandingShell locale={locale} headline={headline} hero={hero}>
+    <LandingShell locale={locale} headline={headline} hero={hero} utm={utm}>
       <header className={`${wrap} flex h-14 items-center justify-between wide:h-16`}>
         <div className="text-xl font-bold tracking-[-0.01em] text-strong">Rebomi</div>
       </header>

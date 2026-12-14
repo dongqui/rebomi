@@ -84,7 +84,8 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
             '다른 앱에서 공유한 글, 직접 쓴 메모, 가져온 북마크와 그 폴더 이름, 문의하기로 보낸 내용(쓴 앱의 종류와 버전 포함)도 보관해요.',
             '화면 언어와 기기의 시간대를 받고, 저장·검색·재노출에서 한 행동의 기록을 남겨요. 이 기록은 외부 분석 도구로 보내지 않아요.',
             '웹에서는 로그인 상태를 유지하려고 쿠키를 하나 써요.',
-            '출시 전 대기 명단에 등록하면 이메일과 설문 답을 받아요.',
+            '출시 전 대기 명단에 등록하면 이메일과 설문 답, 타고 오신 광고 링크의 정보(있을 때)를 받아요.',
+            '소개 페이지의 방문 수는 Vercel Web Analytics로 세요. 쿠키를 쓰지 않고 누구인지 알아보지 않아요.',
           ],
         },
         {
@@ -190,7 +191,8 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
             'We also keep text you share from other apps, notes you write, bookmarks you import along with their folder names, and messages you send through the contact form (including which app and version you used).',
             'We receive your display language and your device’s time zone, and we record what you do when saving, searching and revisiting. These records aren’t sent to any outside analytics tool.',
             'On the web, we use one cookie to keep you signed in.',
-            'If you join the pre-launch waitlist, we receive your email and survey answers.',
+            'If you join the pre-launch waitlist, we receive your email, your survey answers, and the campaign link you arrived from (if any).',
+            'We count visits to the landing page with Vercel Web Analytics. It uses no cookies and doesn’t identify you.',
           ],
         },
         {
