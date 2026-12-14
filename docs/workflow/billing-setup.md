@@ -99,7 +99,7 @@ RevenueCat은 200이 아니면 실패로 보고 5번까지 다시 보낸다(약 
 
 1. **유료 앱 계약.** "Business"에서 Paid Applications Agreement에 서명하고 "Tax"와 "Banking"을 채운다. 최신 계약에 서명하기 전에는 앱 내 결제를 테스트할 수 없다.
 2. **구독 그룹과 구독.** 앱의 Features 아래 "Subscriptions"에서 "+"로 Subscription Group을 만들고, 그 안에서 "+"로 구독을 만든다: Reference Name, **Product ID**(지워도 다시 쓸 수 없다), 기간(한 달), 가격("Subscription Prices"), 현지화(Subscription Display Name, Description), 심사용 스크린샷, 구독 그룹의 현지화.
-3. **RevenueCat에 앱 더하기.** RevenueCat의 **Apps**에서 App Store 앱을 더한다 — App name, Bundle ID(`app.rebomi`), Shared Secret, In-App Purchase Key가 필요하다.
+3. **RevenueCat에 앱 더하기.** RevenueCat의 **Apps**에서 App Store 앱을 더한다 — App name, Bundle ID(`com.projectn.rebomi` — iOS만 이 이름이다. Android 패키지는 `app.rebomi`), Shared Secret, In-App Purchase Key가 필요하다.
 4. **In-App Purchase Key.** App Store Connect의 Users and Access → Integrations → In-App Purchase에서 **Generate In-App Purchase Key** → **Download API Key**(`.p8`, 한 번만 받을 수 있다). RevenueCat의 **Apps** > 그 앱 > **In-app purchase key configuration**에 `.p8`을 올리고 **Issuer ID**를 넣은 뒤 **Save changes** — "Valid credentials"가 보여야 한다.
 5. **서버 알림.** RevenueCat의 **Apps** > 그 앱 > **Apple Server to Server notification settings** > **Apply in App Store Connect**(Production과 Sandbox 둘 다 잡힌다). 손으로 할 때는 **Apple Server Notification URL**을 복사해 App Store Connect의 **App Information > App Store Server Notifications**의 Production·Sandbox Server URL에 넣고 **Version 2**를 고른다.
 6. §2.3으로 돌아가 이 상품을 `paid` 권한에 붙인다.

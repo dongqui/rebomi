@@ -8,7 +8,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.rebomi",
+      "bundleIdentifier": "com.projectn.rebomi",
       "entitlements": {
         "com.apple.security.application-groups": ["group.app.rebomi"]
       }
