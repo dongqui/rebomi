@@ -16,6 +16,7 @@ import {
   EXTENSION_API_PATHS,
   EXTENSION_DEFAULTS_KEYS,
   EXTENSION_PREPROCESSING_FILE,
+  EXTENSION_SAVED_KEY,
   KEYCHAIN_SERVICE,
   REFRESH_TOKEN_KEY,
 } from './constants'
@@ -51,6 +52,7 @@ describe('ShareConstants.swift', () => {
   it('UserDefaults의 키가 메인 앱이 적는 것과 같다', () => {
     expect(swiftString(swift, 'defaultsApiBaseUrlKey')).toBe(EXTENSION_DEFAULTS_KEYS.apiBaseUrl)
     expect(swiftString(swift, 'defaultsLocaleKey')).toBe(EXTENSION_DEFAULTS_KEYS.locale)
+    expect(swiftString(swift, 'defaultsSavedKey')).toBe(EXTENSION_SAVED_KEY)
   })
 
   it('API 경로와 출처가 계약과 같다', () => {

@@ -17,6 +17,9 @@ enum ShareConstants {
   static let defaultsApiBaseUrlKey = "apiBaseUrl"
   static let defaultsLocaleKey = "locale"
 
+  /// 확장이 저장에 성공하면 App Group의 `UserDefaults` 에 남기는 표시. 메인 앱이 열릴 때 읽고 지운다.
+  static let defaultsSavedKey = "savedByExtension"
+
   static let refreshPath = "/auth/refresh"
   static let contentsPath = "/contents"
 

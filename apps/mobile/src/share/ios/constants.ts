@@ -25,6 +25,12 @@ export const EXTENSION_DEFAULTS_KEYS = {
   locale: 'locale',
 } as const
 
+/**
+ * 확장이 저장에 성공하면 App Group의 `UserDefaults` 에 남기는 표시. 메인 앱은 열릴 때 이것을 보고
+ * 푸시 권한을 묻는다 (resurfacing.md §5 알림) — 확장은 권한 창을 띄우지 못한다.
+ */
+export const EXTENSION_SAVED_KEY = 'savedByExtension'
+
 /** 확장이 직접 부르는 API 경로. 확장은 `packages/api-client` 를 쓸 수 없다. */
 export const EXTENSION_API_PATHS = {
   refresh: '/auth/refresh',
