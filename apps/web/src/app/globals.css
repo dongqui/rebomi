@@ -34,6 +34,8 @@
   /* 검색 결과에서 일치한 글자의 바탕. */
   --rb-mark: light-dark(rgba(39, 63, 199, 0.14), rgba(157, 180, 255, 0.2));
   --rb-danger-text: light-dark(rgb(228, 41, 57), rgb(250, 97, 109));
+  /* 되돌릴 수 없는 동작을 실행하는 채운 버튼의 바탕. 글자는 --rb-on-brand 다 (대비: 라이트 4.7, 다크 5.9). */
+  --rb-danger-fill: light-dark(rgb(207, 34, 52), rgb(250, 97, 109));
   --rb-dim: light-dark(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.56));
 }
 
@@ -82,6 +84,7 @@
   --color-focus: var(--rb-focus);
   --color-mark: var(--rb-mark);
   --color-danger: var(--rb-danger-text);
+  --color-danger-fill: var(--rb-danger-fill);
   --color-dim: var(--rb-dim);
 }
 
