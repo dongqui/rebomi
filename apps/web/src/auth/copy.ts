@@ -24,7 +24,6 @@ export type AuthCopy = {
   googleNoCredential: string
   googleLoadFailed: string
   appleLoadFailed: string
-  appleCancelled: string
   appleFailed: string
   /** 로그인 여부를 확인하는 동안. */
   checking: string
@@ -47,7 +46,6 @@ export const AUTH_COPY: Record<Locale, AuthCopy> = {
     googleLoadFailed:
       'Google 로그인을 불러오지 못했어요. 네트워크나 광고 차단 설정을 확인해 주세요.',
     appleLoadFailed: 'Apple 로그인을 불러오지 못했어요. 네트워크나 광고 차단 설정을 확인해 주세요.',
-    appleCancelled: 'Apple 로그인을 취소했어요.',
     appleFailed: 'Apple로 로그인하지 못했어요. 다시 시도해 주세요.',
     checking: '확인하고 있어요',
     signingIn: '로그인하고 있어요',
@@ -65,7 +63,6 @@ export const AUTH_COPY: Record<Locale, AuthCopy> = {
     googleNoCredential: 'We didn’t get your sign-in details from Google. Please try again.',
     googleLoadFailed: 'Couldn’t load Google sign-in. Check your network or ad blocker settings.',
     appleLoadFailed: 'Couldn’t load Apple sign-in. Check your network or ad blocker settings.',
-    appleCancelled: 'Apple sign-in was canceled.',
     appleFailed: 'We couldn’t sign you in with Apple. Please try again.',
     checking: 'Checking',
     signingIn: 'Signing in',

@@ -15,7 +15,7 @@ export type LoginMethodProps = {
   loading: boolean
   /** 로그인을 실행한다. `run` 이 던지면 로그인 화면이 이유를 보인다. */
   attempt(run: () => Promise<void>): void
-  /** 서버에 보내기 전에 끝났다(취소, 제공자 쪽 실패). 사용자에게 보일 문구를 넘긴다. */
+  /** 서버에 보내기 전에 제공자 쪽에서 실패했다. 사용자에게 보일 문구를 넘긴다. 취소는 알리지 않는다. */
   fail(message: string): void
 }
 

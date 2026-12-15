@@ -256,12 +256,15 @@ describe('LoginScreen', () => {
     })
   })
 
-  it('Apple 로그인 창을 닫으면 취소했다고 알리고 서버에 로그인을 보내지 않는다', async () => {
+  it('Apple 로그인 창을 닫으면 아무것도 알리지 않고 서버에 로그인을 보내지 않는다', async () => {
     const { requests } = setup([apple({ error: 'popup_closed_by_user' })])
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Apple로 계속하기' }))
+    const button = await screen.findByRole('button', { name: 'Apple로 계속하기' })
+    await userEvent.click(button)
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/취소/)
+    // 진행 표시가 걷히고 버튼을 다시 누를 수 있다.
+    await waitFor(() => expect(button).toHaveProperty('disabled', false))
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(loginRequests(requests)).toHaveLength(0)
     expect(replace).not.toHaveBeenCalled()
   })
