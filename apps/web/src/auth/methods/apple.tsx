@@ -100,7 +100,8 @@ export function createAppleMethod({ clientId, redirectUri, loadSdk }: Options): 
         name = appleUserName(result.user)
       } catch (error) {
         const code = appleErrorCode(error)
-        fail(code !== null && CANCELLED.has(code) ? copy.appleCancelled : copy.appleFailed)
+        // 사용자가 창을 닫아 그만둔 것은 알리지 않는다 — 화면은 그대로다 (Google과 같다).
+        if (code === null || !CANCELLED.has(code)) fail(copy.appleFailed)
         return
       } finally {
         setWaiting(false)
