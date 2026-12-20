@@ -662,7 +662,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - **모바일의 읽기 전용 안내 (구현됨, Issue #223, 디자인 RebomiMobile·rebomi-kit·RebomiPlan·RebomiAccount의 앱 화면):** 앱도 요금제를 보고 쓰기를 미리 막지 않는다 — 서버의 403 `PAID_PLAN_REQUIRED`를 따른다(`apps/mobile/src/library/labels.ts`의 `isReadOnlyRefusal`). 앱 안의 저장은 Android 공유 메뉴뿐이다(링크를 넣어 저장하는 화면과 메모 수정이 앱에 없다): 거부되면 저장 화면(`share/share-overlay.tsx`)이 "저장하지 못했어요" 대신 이유와 "구독하기"를 보이고(`share-store.ts`의 `readOnly`·`shareFailureView`), 버튼은 앱에 남아 요금제 화면(`/plan`)을 연다 — 다시 보내지 않는다. 재노출 설정·홈의 메일 수신 권유·재노출 카드의 "나중에"·"재노출 중단"이 거부되면 일반 실패 대신 이유를 보인다(`changeFailureText`, 재노출 스토어의 `refused` 알림). 홈은 `billing/known-plan.ts`의 스토어가 홈 탭이 앞에 올 때마다(당겨서 새로 받을 때도) 받는 `GET /me`의 요금제가 `read_only`면 "오늘의 재발견"과 메일 권유를 그리지 않고 안내 카드와 "구독하기"를 두며 최근 저장은 그대로 보인다(`library/home-view.ts`의 `homeViewOf`). 요금제를 받기 전에는 재발견의 뼈대만 두고, 받지 못하면 전처럼 재발견을 보인다. 요금제 화면과 마이페이지의 구독 카드는 §3 "모바일의 요금제와 앱 내 결제"에 있다. **기기·에뮬레이터에서 확인하지 않았다** — 모바일 테스트로만 확인했다.
 - **`GET /me/plan` (`planStatusSchema`):** `{ plan, trial, ai, subscription }`. `subscription`은 구독을 결제한 적이 있으면 `{ store, status, expiresAt, willRenew, billingIssue, managementUrl }`이고(끝난 구독도 남는다) 없으면 null이다 — 이 필드가 없는 응답도 클라이언트는 null로 읽는다. `trial`은 체험 중일 때만 `{ endsAt, daysLeft }`(남은 날은 올림, 1~14)이고 아니면 null. `plan`은 `trial`·`paid`·`read_only`다. `ai`는 `{ used, limit, resetsAt }`이고 읽기 전용은 null — 체험은 한도가 없어 `limit`과 `resetsAt`이 null이고(처리 수 `used`는 그대로 센다), 유료는 `limit`이 월 한도, `resetsAt`이 다음 달 1일 0시(UTC)다. 대상은 늘 토큰의 사용자다. 클라이언트는 `getPlanStatus()`.
 
-**가져온 콘텐츠의 배치 처리 (구현됨, Issue #217, billing BILL-6).** 북마크 가져오기로 들어온 콘텐츠의 요약·임베딩은 Gemini Batch API로 묶어 보내고, 유료의 월 AI 처리 수에 세지 않는다. **실제 Batch API로는 확인하지 못했다** — 아래 "실제 키로 한 확인".
+**가져온 콘텐츠의 배치 처리 (구현됨, Issue #217, billing BILL-6).** 북마크 가져오기로 들어온 콘텐츠의 요약·임베딩은 Gemini Batch API로 묶어 보내고, 유료의 월 AI 처리 수에 세지 않는다. 실제 Batch API로 요청·응답 모양과 비용을 확인했다(2026-12-21) — 아래 "실제 키로 한 확인".
 
 - **가져온 콘텐츠란** `contents.source = 'import'`인 것이다. 판정은 `apps/worker/src/batch/requests.ts`의 `isImported` 한 곳이다.
 - **세지 않는다 — 배치든 바로든, 체험이든 유료든.** 가져온 콘텐츠의 요약 잡은 `ai_usage`를 올리지 않고(되돌릴 것도 없다) 유료의 한도를 보지 않는다. 임베딩 잡도 유료의 한도를 보지 않는다. 그래서 위 "AI 처리의 집행"의 `limit_waiting`은 직접 저장한 콘텐츠에만 생긴다. 재사용한 요약도 가져온 것이면 세지 않는다. 비용은 그대로 `llm_calls`에 남는다.
@@ -695,7 +695,15 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
 - **얼마나 늦는가.** 모이기를 기다리는 시간(최대 30분 + 실행 간격 5분)에 제공자의 처리 시간(목표 24시간, 대개는 더 빠르다고 문서에 있다)이 더해진다. 그동안 콘텐츠는 "생성 중"이고 키워드 검색과 목록에는 바로 나온다. 최악은 배치 두 번의 기한(30시간씩) 뒤에 바로 처리로 넘어가는 경우다.
 - **제공자 호출은 인터페이스 뒤에 있다.** `GeminiBatchClient`(`apps/worker/src/batch/types.ts` — 요약 배치 만들기, 임베딩 배치 만들기, 조회, 취소, 표시 이름으로 찾기), REST 구현(`gemini-batch.ts` — `fetch`, SDK 없음, 요청을 본문에 싣는 인라인 방식), 테스트용 가짜(`fake.ts`). 실제 구현은 워커의 `main.ts`만 만든다.
 - **계정·콘텐츠를 지우면** `ai_batch_items`가 함께 지워진다(cascade). 이미 제공자에 보낸 배치는 취소하지 않는다 — 결과가 와도 쓸 항목이 없어 버려진다. `ai_batches` 행에는 사용자·콘텐츠·글이 없다. 배치로 보내는 글은 바로 부를 때 보내는 글과 같다.
-- **실제 키로 한 확인 (2026-12-10) — 배치를 만들지 못했다.** `pnpm --filter @rebomi/worker summary:cost --batch`와 `embedding:cost --batch`를 개발용 Gemini 키로 돌렸다. 두 배치 모두 만드는 요청(`POST …/models/{모델}:batchGenerateContent`, `:asyncBatchEmbedContent`)이 HTTP 400 `FAILED_PRECONDITION`("Precondition check failed.")으로 거절됐다. 확인한 것: 같은 키로 모델 목록과 `generateContent`는 된다. 모델 목록에서 `gemini-3.5-flash-lite`는 `batchGenerateContent`를, `gemini-embedding-2`는 `asyncBatchEmbedContent`를 지원한다고 나온다. 요청 하나짜리 최소 본문도 같은 오류이고, 없는 필드를 넣으면 `INVALID_ARGUMENT`("Unknown name")가 나온다 — 본문의 필드 이름은 받아들여졌다. `GET /v1beta/batches`는 200이고 비어 있다. 요청 모양이 아니라 **키의 프로젝트가 배치를 쓸 수 없는 상태**(결제 등록이 없는 프로젝트로 보인다 — 확인하지 못했다)로 판단했다. 그래서 **확인하지 못한 것:** 배치 상태 값의 이름, 결과가 응답의 어디에 실리는지, 결과가 요청 순서대로 오는지와 열쇠를 돌려주는지, 임베딩 결과의 모양과 토큰 수가 오는지, 배치에서 `responseJsonSchema`가 받아들여지는지, 실제 처리 시간. REST 구현은 Gemini 문서(2026-12-10)에 적힌 모양으로 썼고, 문서에서 갈리는 곳(상태 이름의 접두어 `JOB_STATE_`·`BATCH_STATE_`, 결과의 위치 셋)은 모두 읽게 했다. **운영에서 `AI_BATCH_IMPORTS`를 켜기 전에** 배치를 쓸 수 있는 키로 위 두 명령을 돌려 모양을 확인하고 아래 표를 채운다. 끝나기 전에 스크립트가 멈추면 출력된 배치 이름으로 `--batch --resume batches/…`를 붙여 이어서 본다.
+- **실제 키로 한 확인 (2026-12-21) — 배치가 만들어지고 결과를 그대로 읽는다.** 2026-12-10에는 개발용 Gemini 키로 배치를 만드는 요청이 HTTP 400 `FAILED_PRECONDITION`으로 거절됐다 — 키의 프로젝트가 무료 등급이었다. 프로젝트를 유료 등급으로 올린 뒤 같은 키로 `summary:cost --batch`(요청 15개)와 `embedding:cost --batch`(요청 75개)를 돌렸고, REST 구현은 고치지 않았다. 확인한 것:
+  - **만들기:** `POST models/{모델}:batchGenerateContent`·`:asyncBatchEmbedContent`의 답은 `{ name: "batches/…", metadata: { state, displayName, batchStats, … } }`다. 목록(`GET batches`)은 `operations` 아래에 같은 모양으로 오고 표시 이름으로 찾아진다.
+  - **상태 이름:** `BATCH_STATE_PENDING` → `BATCH_STATE_RUNNING` → `BATCH_STATE_SUCCEEDED`. `metadata.state`에 있고, 끝나면 맨 위에 `done: true`가 붙는다.
+  - **결과의 위치:** `response.inlinedResponses.inlinedResponses[]`이고 같은 목록이 `metadata.output.inlinedResponses.inlinedResponses[]`에도 있다 — 요약도 임베딩도 같은 이름이다(`inlinedEmbedContentResponses`는 오지 않았다). 항목은 `{ response, metadata: { key } }`다.
+  - **순서와 열쇠:** 결과는 요청 순서대로 왔고 열쇠를 모두 돌려줬다(15/15, 75/75).
+  - **요약:** `responseJsonSchema`가 배치에서도 받아들여져 15건 모두 같은 파서(`parseGeminiSummary`)로 읽혔다. `usageMetadata`에 입력·출력 토큰 수가 온다.
+  - **임베딩:** 항목마다 `embedding.values`(1024개)와 `usageMetadata.promptTokenCount`가 온다.
+  - **걸린 시간:** 두 배치 모두 약 3분(예시 요청 수십 개일 때다 — 큰 배치의 시간은 재지 않았다).
+  - **확인하지 않은 것:** 항목 하나만 실패한 배치의 모양, 통째로 실패·만료·취소된 배치의 모양, 취소 호출, 대기 토큰 한도에 걸렸을 때의 답. 그리고 `ai-batch` 잡을 실제 키와 DB로 처음부터 끝까지 돌려 보지는 않았다 — 실제 답으로 확인한 것은 REST 구현과 두 파서이고, 잡은 가짜 제공자로 한 테스트다. 끝나기 전에 스크립트가 멈추면 출력된 배치 이름으로 `--batch --resume batches/…`를 붙여 이어서 본다.
 
 **구독 상태 (구현됨 — 서버, Issue #99, billing BILL-4).** 웹의 요금제 화면과 결제는 아래 "웹의 요금제 화면"에, 모바일의 요금제 화면과 앱 내 결제는 §3 "모바일의 요금제와 앱 내 결제"에 있다.
 
@@ -762,7 +770,18 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   | 체험 300건 | $0.13 | $0.35 | $0.93 | $2.1 |
 
 - **영상은 따로다.** YouTube 영상 요약은 길이에 비례한다 — 초당 약 38토큰(§5, 2026-12-04 측정)이라 10분에 약 $0.007, 1시간에 약 $0.04, 상한인 3시간에 약 $0.12다. 한도는 건수로만 세므로 영상만 저장하면 글보다 한 자릿수 이상 비싸다. 지금은 영상도 1건으로 세고, 출시 뒤 실제 비용 기록을 보고 따로 셀지 다시 정한다(2026-12-07 결정, billing §7).
-- **배치 1건당 비용 — 측정하지 못했다 (2026-12-10, Issue #217).** 실제 키로 배치가 만들어지지 않았다(위 "실제 키로 한 확인"). 아래는 **잰 값이 아니라 가격표로 셈한 값**이다: 배치 가격은 표준의 절반(`gemini-3.5-flash-lite` 100만 토큰당 입력 $0.15·출력 $1.25, `gemini-embedding-2` 입력 $0.10 — Gemini 가격 문서, 2026-12-10)이고 토큰 수가 같다고 보면 위 두 표의 절반이다. 요약 + 임베딩 글 1건이 짧은 글 약 $0.0002, 영어 글 약 $0.0006, 한국어 긴 글 약 $0.0016, 가장 비싼 글 약 $0.0035다. 코드가 `llm_calls`에 적는 배치 비용도 이 가격표로 셈한다. 실제 배치 응답의 토큰 수로 잰 값이 나오면 이 줄을 표로 바꾼다(`summary:cost --batch`, `embedding:cost --batch`).
+- **배치 1건당 비용 (2026-12-21 측정, Issue #217).** 같은 예시 글을 Gemini Batch API로 보내 실제 답의 토큰 수로 쟀다(`summary:cost --batch`는 예시마다 세 번의 평균, `embedding:cost --batch`). 가격은 표준의 절반이다(`gemini-3.5-flash-lite` 100만 토큰당 입력 $0.15·출력 $1.25, `gemini-embedding-2` 입력 $0.10). 토큰 수는 바로 부를 때와 같았다(요약의 출력 토큰만 호출마다 조금 다르다).
+
+  | 예시 | 요약 입력 토큰 | 요약 출력 토큰 | 요약 1건 | 임베딩 청크 | 임베딩 입력 토큰 | 임베딩 1건 | 합계 1건 | 1,000건 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 본문 없음 (제목·설명) | — | — | — | 1 | 25 | $0.000003 | $0.000003 | $0.003 |
+  | 한국어 짧은 글 | 455 | 81 | $0.00017 | 1 | 452 | $0.00005 | $0.00022 | $0.22 |
+  | 영어 글 | 1,198 | 222 | $0.00046 | 7 | 1,275 | $0.00013 | $0.00059 | $0.59 |
+  | 한국어 긴 글 | 4,289 | 219 | $0.00092 | 10 | 6,262 | $0.00063 | $0.00154 | $1.54 |
+  | 한·영 혼합 긴 글 | 2,608 | 258 | $0.00071 | 16 | 5,442 | $0.00054 | $0.00126 | $1.26 |
+  | 20만 자 글 | 4,289 | 234 | $0.00094 | 40 | 25,979 | $0.00260 | $0.00353 | $3.53 |
+
+  바로 처리할 때(위 "요약 + 임베딩, 글 1건")의 절반이다. 코드가 `llm_calls`에 적는 배치 비용도 같은 가격으로 셈한다. 청구서의 금액과 대조하지는 않았다.
 - 검색어 임베딩은 검색 한 번에 수십 토큰이라 위 수치에 넣지 않았다.
 - 예시 글로 잰 값이다. 실제 사용자가 한 달에 몇 건을, 어떤 길이로 저장하는지는 아직 모른다 — 출시 뒤 `ai_usage`와 요약 잡의 비용 기록으로 다시 본다.
 
