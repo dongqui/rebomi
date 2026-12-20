@@ -129,7 +129,7 @@ Supabase의 연결 방식은 셋이고, **API·워커·마이그레이션은 트
 | `APPLE_CLIENT_IDS` | 선택 | — | 아니오 | Apple 로그인이 503 | 웹의 `NEXT_PUBLIC_APPLE_CLIENT_ID` 가 이 안에 있어야 한다 |
 | `GEMINI_API_KEY` | 선택(임베딩이 gemini일 때) | 선택 | 예 | 워커: 요약을 만들지 않고 잡이 쌓인다. api: 의미 검색 없이 키워드만 | 임베딩이 gemini면 api = worker |
 | `SUMMARY_MODEL` | — | 선택 | 아니오 | 기본 `gemini-3.5-flash-lite` | — |
-| `AI_BATCH_IMPORTS` | — | 선택: `false`(기본) | 아니오 | 기본 `false` — 가져온 콘텐츠도 요약·임베딩을 바로 처리한다(표준 가격). 유료 한도에는 어느 쪽이든 세지 않는다 | `true`면 Gemini Batch API로 묶어 보낸다([architecture §7](../architecture.md#7-비용-통제와-사용량-집행)). `GEMINI_API_KEY`가 있어야 하고, 임베딩은 `EMBEDDING_PROVIDER`가 `gemini`일 때만 배치로 간다. **실제 키로 배치가 만들어지는지 먼저 확인한다** — 2026-12-10에 개발 키로는 만들어지지 않았다(`FAILED_PRECONDITION`) |
+| `AI_BATCH_IMPORTS` | — | 선택: `false`(기본) | 아니오 | 기본 `false` — 가져온 콘텐츠도 요약·임베딩을 바로 처리한다(표준 가격). 유료 한도에는 어느 쪽이든 세지 않는다 | `true`면 Gemini Batch API로 묶어 보낸다([architecture §7](../architecture.md#7-비용-통제와-사용량-집행)). `GEMINI_API_KEY`가 있어야 하고, 임베딩은 `EMBEDDING_PROVIDER`가 `gemini`일 때만 배치로 간다. 키의 Google 프로젝트가 **유료 등급**이어야 한다 — 무료 등급이면 배치를 만드는 요청이 `FAILED_PRECONDITION`으로 거절된다(거절되면 두 번 시도한 뒤 바로 처리로 넘어간다). 유료 등급 키로는 2026-12-21에 확인했다 |
 | `AI_BATCH_SUMMARY_TOKEN_BUDGET` | — | 선택 | 아니오 | 기본 `8000000` | 끝나지 않은 요약 배치들의 입력 토큰(어림) 합의 상한. 제공자의 대기 토큰 한도 아래로 둔다 |
 | `AI_BATCH_EMBED_TOKEN_BUDGET` | — | 선택 | 아니오 | 기본 `400000` | 임베딩 배치의 같은 상한 |
 | `AI_BATCH_DEADLINE_HOURS` | — | 선택 | 아니오 | 기본 `30` | 보낸 배치가 이 시간 안에 끝나지 않으면 취소하고 다시 시도한다. 제공자는 48시간에 만료시킨다 |
