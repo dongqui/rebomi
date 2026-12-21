@@ -10,7 +10,6 @@ import { createDb, eq, inArray, schema, sql, type Db, type SQL } from '@rebomi/d
 import type { FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from './app.js'
-import { identityHash } from './auth/deleted-identities.js'
 import { signAccessToken } from './auth/tokens.js'
 import type { JobQueue } from './jobs.js'
 import { EXPORT_BATCH_SIZE, EXPORT_RATE_LIMIT } from './routes/account.js'
@@ -47,15 +46,6 @@ afterEach(async () => {
 afterAll(async () => {
   if (createdUserIds.length > 0) {
     await db.drizzle.delete(schema.users).where(inArray(schema.users.id, createdUserIds))
-  }
-  // 지운 계정이 남긴 신원 기록 (billing.md BILL-8).
-  if (usedSubjects.length > 0) {
-    await db.drizzle.delete(schema.deletedIdentities).where(
-      inArray(
-        schema.deletedIdentities.identityHash,
-        usedSubjects.map((subject) => identityHash(JWT_SECRET, 'google', subject)),
-      ),
-    )
   }
   await db.close()
 })

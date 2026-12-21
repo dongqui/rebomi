@@ -39,25 +39,20 @@ describe('LegalPage — 개인정보처리방침', () => {
     expect(text()).toContain('바로 지워요')
   })
 
-  it('계정을 지워도 신원의 해시와 체험 시작일은 남긴다고 적는다 (billing BILL-8)', () => {
+  it('계정을 지운 뒤 신원의 해시를 남긴다는 문단이 없다 (billing BILL-8, 2026-12-21)', () => {
     render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
 
-    expect(text()).toContain(
-      '되돌릴 수 없게 바꾼 값(해시)과, 삭제한 계정의 체험이 시작된 날짜는 남겨요',
-    )
-    expect(text()).toContain('체험을 다시 드리지 않으려는 용도로만 쓰고, 기한 없이 보관해요')
-    expect(text()).toContain('이메일이나 계정, 삭제한 데이터를 되찾을 수 없어요')
-    // "바로 지운다"는 문장이 남는 것이 있음을 가리킨다.
+    expect(text()).not.toContain('해시')
+    expect(text()).not.toContain('체험을 다시 드리지')
+    // 비용 기록처럼 남는 것은 여전히 있다.
     expect(text()).toContain('남는 것은 아래에 적은 것뿐이에요')
   })
 
-  it('영어로도 남는 해시와 체험 시작일을 적는다 (billing BILL-8)', () => {
+  it('영어에도 해시를 남긴다는 문단이 없다 (billing BILL-8, 2026-12-21)', () => {
     render(<LegalPage doc="privacy" locale="en" operator={UNSET} />)
 
-    expect(text()).toContain('We keep an irreversible hash of the identifier')
-    expect(text()).toContain('the date your deleted account’s trial started')
-    expect(text()).toContain('doesn’t start another trial')
-    expect(text()).toContain('with no time limit')
+    expect(text()).not.toContain('irreversible hash')
+    expect(text()).not.toContain('another trial')
     expect(text()).toContain('Only what’s listed below is kept')
   })
 
