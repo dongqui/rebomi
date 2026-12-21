@@ -320,7 +320,7 @@ iOS Safari: 본문 수신 ├─→ 저장 요청 ─→ URL 정규화·중복 �
   - **같은 요청의 반복은 오류가 아니다.** 이미 휴지통인 것을 삭제, 휴지통이 아닌 것을 복구하면 바꾸지 않고 200으로 지금의 콘텐츠를 준다(삭제한 시각도 그대로다). 응답을 받지 못해 다시 보내도 안전하다.
   - **허용하지 않는 전이는 없다.** 상태가 둘뿐이라 에러 코드 `INVALID_STATE_TRANSITION`도 계약에서 지웠다.
 - **북마크 가져오기 API (`POST /imports` · `GET /imports/:id`, 구현됨, import IMP-1~4·7·9):**
-  - 요청은 `{ html }` — Chrome이 내보낸 북마크 HTML 파일의 내용 그대로(1,000만 자까지, `IMPORT_HTML_MAX_LENGTH`). 해석은 서버가 한다(`packages/core`의 `parseBookmarksHtml` — HTML 파서 없이 `<H3>`·`<DL>`·`<A>`만 읽는 순수 함수).
+  - 요청은 `{ html }` — 브라우저가 내보낸 북마크 HTML 파일(Netscape Bookmark File — Chrome·Edge·웨일·Brave·Firefox·Safari가 같은 형식으로 내보낸다, import IMP-10)의 내용 그대로(1,000만 자까지, `IMPORT_HTML_MAX_LENGTH`). 해석은 서버가 한다(`packages/core`의 `parseBookmarksHtml` — HTML 파서 없이 `<H3>`·`<DL>`·`<A>`만 읽는 순수 함수).
   - **등록은 요청 안에서 끝난다.** 콘텐츠 행과 처리 잡만 만들고(500개씩 묶어 INSERT) 페이지를 가져오지 않는다. 가져오기 기록·콘텐츠·잡이 한 트랜잭션이라 잡을 넣지 못하면 아무것도 남지 않는다. 등록된 콘텐츠는 출처 `import`, `metadata_status = pending`, 재노출 포함 여부 `false`로 시작하고 바로 목록과 키워드 검색(제목·주소)에 나온다. 메타데이터 수집은 워커가 최근 북마크부터 차례로 한다(아래 "가져온 콘텐츠의 처리 순서").
   - 저장일(`saved_at`·`first_saved_at`)은 북마크의 `ADD_DATE`다. 없거나 앞날이면 가져온 시점이다.
   - 가져온 폴더는 `contents.imported_folder`에 경로로 남는다 — 바깥 폴더부터 ` / `로 잇는다(`Bookmarks bar / 개발`). 폴더 밖의 북마크는 null. 콘텐츠는 `contents.import_id`로 그 가져오기를 가리킨다(가져오기 기록이 지워지면 null).

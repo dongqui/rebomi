@@ -1,5 +1,9 @@
 /**
- * Chrome 북마크 HTML(Netscape Bookmark File) 파서 (import.md IMP-1, IMP-2, IMP-9).
+ * 브라우저 북마크 HTML(Netscape Bookmark File) 파서 (import.md IMP-1, IMP-2, IMP-9, IMP-10).
+ *
+ * Chrome·Edge·웨일·Brave·Firefox·Safari가 같은 형식으로 내보낸다. 브라우저를 가리지 않고 형식
+ * 표시만 본다. 브라우저마다 다른 것(Firefox의 `<DD>` 설명·`<HR>` 구분선·`place:` 주소, Safari의
+ * 날짜 없는 링크)은 아래에서 읽는 세 가지 밖이거나, 주소를 가르는 쪽에서 걸러진다.
  *
  * 순수 함수다. 파일의 글자만 읽고 네트워크·DB를 모른다. HTML 파서를 쓰지 않는다 —
  * 이 형식은 닫는 태그가 빠진 채로 쓰이고, 필요한 것은 폴더(`<H3>`)·묶음(`<DL>`)·
@@ -19,7 +23,7 @@ export type ParsedBookmark = {
   url: string
   /** 링크의 글. 비어 있으면 null. */
   title: string | null
-  /** Chrome이 기록한 추가 날짜(`ADD_DATE`, 초 단위). 없거나 읽을 수 없으면 null. */
+  /** 브라우저가 기록한 추가 날짜(`ADD_DATE`, 초 단위). 없거나 읽을 수 없으면 null — Safari는 적지 않는다. */
   addedAt: Date | null
   /** 폴더 경로. 바깥 폴더부터 ` / ` 로 잇는다. 폴더 밖의 북마크는 null. */
   folder: string | null
