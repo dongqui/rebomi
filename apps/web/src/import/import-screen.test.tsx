@@ -118,9 +118,9 @@ describe('북마크 가져오기 화면', () => {
 
     expect(await screen.findByRole('button', { name: '파일 고르기' })).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1, name: '북마크 가져오기' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: '먼저 Chrome에서 내보내 주세요' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '먼저 브라우저에서 내보내 주세요' })).toBeTruthy()
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
-    expect(screen.getByText('Chrome에서 내보낸 HTML 파일')).toBeTruthy()
+    expect(screen.getByText('브라우저에서 내보낸 HTML 파일')).toBeTruthy()
     expect(screen.getByRole('link', { name: '마이페이지로' }).getAttribute('href')).toBe(
       '/app/account',
     )
@@ -332,7 +332,7 @@ describe('북마크 가져오기 화면', () => {
 
       const alert = await screen.findByRole('alert')
       expect(alert.textContent).toBe(
-        'Chrome 북마크 파일이 아니에요. Chrome에서 내보낸 HTML 파일을 올려 주세요.',
+        '북마크 파일이 아니에요. 브라우저에서 내보낸 HTML 파일을 올려 주세요.',
       )
       expect(uploadsSent()).toHaveLength(1)
       expect(screen.getByTestId('import-drop').dataset.bad).toBe('true')
@@ -356,9 +356,7 @@ describe('북마크 가져오기 화면', () => {
       open()
       await choose(file(''))
 
-      expect((await screen.findByRole('alert')).textContent).toMatch(
-        /Chrome 북마크 파일이 아니에요/,
-      )
+      expect((await screen.findByRole('alert')).textContent).toMatch(/북마크 파일이 아니에요/)
       expect(uploadsSent()).toHaveLength(0)
     })
 
@@ -422,7 +420,7 @@ describe('북마크 가져오기 화면', () => {
       expect(within(notice).getByText('지금은 북마크를 가져올 수 없어요')).toBeTruthy()
       expect(
         within(notice).getByText(
-          '체험이나 구독이 끝났어요. 구독하면 Chrome 북마크를 개수 제한 없이 가져올 수 있어요.',
+          '체험이나 구독이 끝났어요. 구독하면 북마크를 개수 제한 없이 가져올 수 있어요.',
         ),
       ).toBeTruthy()
       expect(screen.queryByRole('button', { name: '파일 고르기' })).toBeNull()
@@ -478,7 +476,7 @@ describe('북마크 가져오기 화면', () => {
       expect(await screen.findByText('You can’t import bookmarks right now')).toBeTruthy()
       expect(
         screen.getByText(
-          'Your trial or subscription has ended. Subscribe to bring in your Chrome bookmarks, as many as you have.',
+          'Your trial or subscription has ended. Subscribe to bring in your bookmarks, as many as you have.',
         ),
       ).toBeTruthy()
       expect(screen.getByRole('link', { name: 'Subscribe' }).getAttribute('href')).toBe('/app/plan')

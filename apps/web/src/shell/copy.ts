@@ -525,7 +525,7 @@ const ko: AppCopy = {
     exportFailed: '내보내지 못했어요. 다시 시도해 주세요.',
     exportRateLimited: '잠시 뒤에 다시 시도해 주세요.',
     importBookmarks: '북마크 가져오기',
-    importDesc: 'Chrome에 저장해 둔 북마크를 가져와요.',
+    importDesc: '브라우저에 저장해 둔 북마크를 가져와요.',
     support: '고객센터',
     contact: '문의하기',
     // 디자인의 "도움말" 줄은 만들지 않는다 (mypage.md §2).
@@ -592,11 +592,11 @@ const ko: AppCopy = {
   imports: {
     title: '북마크 가져오기',
     back: '마이페이지로',
-    sub: 'Chrome에 저장해 둔 북마크를 가져와요.',
-    howTitle: '먼저 Chrome에서 내보내 주세요',
+    sub: '브라우저에 저장해 둔 북마크를 가져와요.',
+    howTitle: '먼저 브라우저에서 내보내 주세요',
     steps: [
-      'Chrome에서 북마크 관리자를 열어요.',
-      '오른쪽 위 메뉴에서 북마크 내보내기를 골라요.',
+      '브라우저에서 북마크 관리자를 열어요.',
+      '메뉴에서 북마크 내보내기를 골라요. Safari는 파일 메뉴의 내보내기에 있어요.',
       '저장된 HTML 파일을 여기에 올려요.',
     ],
     upTitle: '파일 올리기',
@@ -604,8 +604,8 @@ const ko: AppCopy = {
     choose: '파일 고르기',
     // 디자인은 버튼의 도는 표시로 보인다. 글자로 옮겼다.
     uploading: '올리는 중이에요',
-    dropHint: 'Chrome에서 내보낸 HTML 파일',
-    badFile: 'Chrome 북마크 파일이 아니에요. Chrome에서 내보낸 HTML 파일을 올려 주세요.',
+    dropHint: '브라우저에서 내보낸 HTML 파일',
+    badFile: '북마크 파일이 아니에요. 브라우저에서 내보낸 HTML 파일을 올려 주세요.',
     noBookmarks: '이 파일에는 가져올 수 있는 북마크가 없어요.',
     tooLarge: '파일이 너무 커요. 북마크를 나눠서 내보낸 뒤 다시 올려 주세요.',
     failed: '가져오지 못했어요. 다시 시도해 주세요.',
@@ -631,8 +631,7 @@ const ko: AppCopy = {
     again: '다른 파일 가져오기',
     summaryNote: '요약은 시간을 두고 만들어져요. 하루쯤 걸릴 수 있어요.',
     readOnlyTitle: '지금은 북마크를 가져올 수 없어요',
-    readOnlyDesc:
-      '체험이나 구독이 끝났어요. 구독하면 Chrome 북마크를 개수 제한 없이 가져올 수 있어요.',
+    readOnlyDesc: '체험이나 구독이 끝났어요. 구독하면 북마크를 개수 제한 없이 가져올 수 있어요.',
     subscribe: '구독하기',
   },
   plan: {
@@ -981,7 +980,7 @@ const en: AppCopy = {
     exportFailed: 'We couldn’t export your data. Please try again.',
     exportRateLimited: 'Please try again in a little while.',
     importBookmarks: 'Import bookmarks',
-    importDesc: 'Bring in the bookmarks you saved in Chrome.',
+    importDesc: 'Bring in the bookmarks you saved in your browser.',
     support: 'Help',
     contact: 'Contact us',
     terms: 'Terms',
@@ -1044,20 +1043,19 @@ const en: AppCopy = {
   imports: {
     title: 'Import bookmarks',
     back: 'Back to account',
-    sub: 'Bring in the bookmarks you saved in Chrome.',
-    howTitle: 'Export from Chrome first',
+    sub: 'Bring in the bookmarks you saved in your browser.',
+    howTitle: 'Export from your browser first',
     steps: [
-      'Open the Bookmark manager in Chrome.',
-      'From the menu at the top right, choose Export bookmarks.',
+      'Open the bookmark manager in your browser.',
+      'From its menu, choose Export bookmarks. In Safari, it’s under File › Export.',
       'Upload the HTML file it saves.',
     ],
     upTitle: 'Upload the file',
     dropTitle: 'Drop the file here, or choose it.',
     choose: 'Choose file',
     uploading: 'Uploading…',
-    dropHint: 'An HTML file exported from Chrome',
-    badFile:
-      'This doesn’t look like a Chrome bookmarks file. Upload the HTML file Chrome exported.',
+    dropHint: 'An HTML file exported from your browser',
+    badFile: 'This doesn’t look like a bookmarks file. Upload the HTML file your browser exported.',
     noBookmarks: 'There are no bookmarks we can import in this file.',
     tooLarge: 'This file is too large. Export your bookmarks in smaller parts and try again.',
     failed: 'We couldn’t import that. Please try again.',
@@ -1092,7 +1090,7 @@ const en: AppCopy = {
     summaryNote: 'Summaries are made over time. It can take up to about a day.',
     readOnlyTitle: 'You can’t import bookmarks right now',
     readOnlyDesc:
-      'Your trial or subscription has ended. Subscribe to bring in your Chrome bookmarks, as many as you have.',
+      'Your trial or subscription has ended. Subscribe to bring in your bookmarks, as many as you have.',
     subscribe: 'Subscribe',
   },
   plan: {

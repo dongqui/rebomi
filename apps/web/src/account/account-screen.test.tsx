@@ -520,7 +520,7 @@ describe('마이페이지', () => {
 
     const row = screen.getByRole('link', { name: /북마크 가져오기/ })
     expect(row.getAttribute('href')).toBe('/app/import')
-    expect(row.textContent).toContain('Chrome에 저장해 둔 북마크를 가져와요.')
+    expect(row.textContent).toContain('브라우저에 저장해 둔 북마크를 가져와요.')
     // 데이터 내보내기와 같은 묶음이다.
     const card = screen.getByRole('button', { name: /데이터 내보내기/ }).parentElement
     expect(card?.contains(row)).toBe(true)
