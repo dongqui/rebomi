@@ -253,6 +253,13 @@
       "when": 1797253173159,
       "tag": "0035_waitlist_utm",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797840554433,
+      "tag": "0036_drop_deleted_identities",
+      "breakpoints": true
     }
   ]
 }
