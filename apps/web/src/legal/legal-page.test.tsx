@@ -31,7 +31,7 @@ describe('LegalPage — 개인정보처리방침', () => {
 
     // 휴지통은 자동으로 비우지 않는다 (library LIB-9).
     expect(text()).toContain('휴지통에서 완전히 지우거나 계정을 삭제할 때까지 남아요')
-    expect(text()).not.toContain('30일')
+    expect(text()).not.toMatch(/휴지통[^.]*30일/)
     // 행동 기록·문의·대기 명단은 1년 (architecture §6, mypage D-21, waitlist WAIT-12).
     expect(text()).toMatch(/행동의 기록은 남긴 날부터 1년/)
     expect(text()).toMatch(/문의는 받은 날부터 1년/)
@@ -160,22 +160,108 @@ describe('LegalPage — 개인정보처리방침', () => {
     expect(within(footer).queryByRole('link')).toBeNull()
   })
 
-  it('검토를 마친 문서라고 하지 않고 초안이라고 밝힌다', () => {
+  it('시행일을 적고 초안이나 준비 중이라고 하지 않는다 (2026-12-23 확정)', () => {
     render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
 
-    expect(text()).toContain('초안')
-    expect(text()).toContain('시행일: 정해지면 적어요')
+    expect(text()).toContain('시행일: 2026년 12월 23일')
+    expect(text()).not.toContain('초안')
+    expect(text()).not.toContain('준비 중')
+  })
+
+  it('호스팅 업체와 한국 밖으로 옮기는 것을 업체마다 적는다 (개인정보 보호법 제28조의8)', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 2, name: '한국 밖으로 옮기는 것' })).toBeDefined()
+    for (const vendor of [
+      'Supabase (미국',
+      'Railway (미국',
+      'Vercel (미국',
+      'Google (미국',
+      'Apple (미국',
+      'Resend (미국',
+      'Expo (미국',
+      'RevenueCat (미국',
+      'Paddle (영국',
+    ]) {
+      expect(text()).toContain(vendor)
+    }
+    expect(text()).toContain('제28조의8 제1항 제3호')
+    // 거부하는 방법과 그 효과.
+    expect(text()).toContain('옮기는 것만 따로 거부할 수는 없어요')
+  })
+
+  it('검색어가 Gemini로 나가는 것과 학습에 쓰이지 않는 것을 적는다 (architecture §8)', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    expect(text()).toContain('검색하면 검색어도 Google Gemini API로 보내요')
+    expect(text()).toContain('AI를 학습시키는 데 쓰지 않아요')
+  })
+
+  it('처리방침의 필수 항목이 있다: 목적, 권리, 쿠키, 안전 조치, 만 14세, 보호책임자, 변경 (제30조)', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    for (const name of [
+      '쓰는 목적',
+      '내 정보에 대한 권리',
+      '쿠키',
+      '안전하게 지키는 방법',
+      '어린이',
+      '개인정보 보호책임자와 도움받을 곳',
+      '방침의 변경',
+    ]) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeDefined()
+    }
+    expect(text()).toContain('만 14세 미만은 Rebomi를 쓸 수 없어요')
+    expect(text()).toContain('10일 안에 답해요')
+  })
+
+  it('영어에는 EEA·영국의 법적 근거와 감독 기관에 알릴 권리가 있다', () => {
+    render(<LegalPage doc="privacy" locale="en" operator={UNSET} />)
+
+    expect(text()).toContain('Effective 23 December 2026')
+    expect(text()).not.toMatch(/Draft|Coming soon/i)
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Legal bases (EEA and UK)' }),
+    ).toBeDefined()
+    expect(text()).toContain('complain to your local data protection authority')
+    expect(text()).toContain('Supabase (United States')
   })
 })
 
 describe('LegalPage — 이용약관', () => {
-  it('약관을 보이고, 정하지 않은 것은 준비 중이라고 적는다', () => {
+  it('약관을 보이고, 시행일이 있고 준비 중인 절이 없다 (2026-12-23 확정)', () => {
     render(<LegalPage doc="terms" locale="ko" operator={UNSET} />)
 
     expect(screen.getByRole('heading', { level: 1, name: '이용약관' })).toBeDefined()
-    expect(
-      screen.getByRole('heading', { level: 2, name: '아직 정하지 않은 것 (준비 중)' }),
-    ).toBeDefined()
+    expect(text()).toContain('시행일: 2026년 12월 23일')
+    expect(text()).not.toContain('초안')
+    expect(text()).not.toContain('준비 중')
+  })
+
+  it('나이, 책임의 범위, 준거법을 적는다', () => {
+    render(<LegalPage doc="terms" locale="ko" operator={UNSET} />)
+
+    expect(text()).toContain('만 14세 이상이어야 가입할 수 있어요')
+    expect(screen.getByRole('heading', { level: 2, name: '책임의 범위' })).toBeDefined()
+    // 고의·중과실은 제한하지 않는다 (약관법 제7조).
+    expect(text()).toContain('고의나 중대한 과실로 생긴 손해는 제한 없이 책임져요')
+    expect(text()).toContain('12개월 동안 Rebomi에 결제한 금액까지')
+    expect(screen.getByRole('heading', { level: 2, name: '준거법과 분쟁' })).toBeDefined()
+    // 관할을 특정 법원으로 못박지 않는다 (약관법 제14조).
+    expect(text()).toContain('민사소송법에 따른 관할 법원')
+    // 외국 소비자의 보호는 그대로다 (국제사법 제47조).
+    expect(text()).toContain('사는 나라의 법이 소비자에게 보장하는 보호를 그대로 받고')
+  })
+
+  it('영어 약관에도 같은 조건이 있다', () => {
+    render(<LegalPage doc="terms" locale="en" operator={UNSET} />)
+
+    expect(text()).toContain('Effective 23 December 2026')
+    expect(text()).not.toMatch(/Draft|coming soon/i)
+    expect(text()).toContain('You must be at least 14 to sign up')
+    expect(text()).toContain('fully responsible for harm caused by our intent or gross negligence')
+    expect(text()).toContain('governed by the law of the Republic of Korea')
+    expect(text()).toContain('courts of the country where you live')
   })
 
   it('요금제 문단은 체험·유료·읽기 전용을 말하고 무료 요금제가 없다 (BILL-1)', () => {
