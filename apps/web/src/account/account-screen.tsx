@@ -7,6 +7,7 @@ import {
   type Account,
   type DataExport,
   type PlanStatus,
+  type Subscription,
 } from '@rebomi/api-contract'
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -263,7 +264,13 @@ export function AccountScreen({ client }: { client: Client }) {
           {copy.account.signOut}
         </Button>
         {/* 확인할 이메일을 알아야 하므로 계정 정보를 받은 뒤에만 있다. */}
-        {load.status === 'ready' && <DeleteAccount client={client} email={load.account.email} />}
+        {load.status === 'ready' && (
+          <DeleteAccount
+            client={client}
+            email={load.account.email}
+            subscription={planStatus?.subscription ?? null}
+          />
+        )}
       </div>
     </PageFrame>
   )
@@ -559,6 +566,11 @@ function Identity({
   )
 }
 
+/** 계속 결제되는 구독인가 — 끝나지 않았고 해지를 예약하지 않았다. */
+function isRenewing(subscription: Subscription): boolean {
+  return subscription.status === 'active' && subscription.willRenew
+}
+
 /** 확인 입력과 계정의 이메일이 같은가. 서버처럼 앞뒤 공백과 대소문자를 가리지 않는다. */
 function sameEmail(typed: string, email: string): boolean {
   return typed.trim().toLowerCase() === email.trim().toLowerCase()
@@ -570,13 +582,19 @@ function sameEmail(typed: string, email: string): boolean {
  *
  * 성공하면 `api-client` 가 토큰을 지우고, 세션이 그것을 보고 `signed-out` 이 되어 로그인
  * 화면으로 간다 — 여기서 따로 로그아웃하지 않는다.
+ *
+ * 자동 갱신 중인 구독이 있으면 구독은 저절로 해지되지 않는다고 알린다 (billing.md BILL-11) —
+ * 서버는 결제한 곳의 구독을 해지하지 못한다. 삭제는 막지 않는다. 요금제 정보를 받지 못했으면
+ * (`subscription` 이 null) 안내 없이 지울 수 있다.
  */
 function DeleteAccount({
   client,
   email,
+  subscription,
 }: {
   client: Pick<ApiClient, 'deleteAccount'>
   email: string
+  subscription: Subscription | null
 }) {
   const copy = useCopy()
   const inputId = useId()
@@ -628,6 +646,27 @@ function DeleteAccount({
           onCancel={() => setTyped(null)}
           onConfirm={() => void confirm()}
         >
+          {subscription !== null && isRenewing(subscription) && (
+            <p
+              data-testid="delete-subscription"
+              className="-mt-1.5 mb-[18px] rounded-[14px] bg-fill px-3.5 py-3 text-sm leading-normal text-body"
+            >
+              {copy.account.deleteSubscription[subscription.store]}
+              {subscription.store === 'paddle' && subscription.managementUrl !== null && (
+                <>
+                  <br />
+                  <a
+                    href={subscription.managementUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-block font-semibold text-strong underline underline-offset-2"
+                  >
+                    {copy.account.deleteSubscriptionLink}
+                  </a>
+                </>
+              )}
+            </p>
+          )}
           <label
             htmlFor={inputId}
             className="mb-1.5 block text-sm leading-[1.4] font-semibold text-muted"

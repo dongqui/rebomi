@@ -941,6 +941,112 @@ describe('마이페이지', () => {
       expect(screen.getByRole('button', { name: '로그아웃' })).toBeDefined()
     })
 
+    describe('구독 안내 (billing BILL-11)', () => {
+      const subscribed = (
+        subscription: Partial<NonNullable<PlanStatus['subscription']>> = {},
+      ): PlanStatus => ({
+        plan: 'paid',
+        trial: null,
+        ai: { used: 10, limit: 1000, resetsAt: '2027-01-01T00:00:00.000Z' },
+        subscription: {
+          store: 'paddle',
+          status: 'active',
+          expiresAt: '2027-01-23T03:00:00.000Z',
+          willRenew: true,
+          billingIssue: false,
+          managementUrl: 'https://customer-portal.paddle.com/cpl_test',
+          ...subscription,
+        },
+      })
+      const notice = () => screen.queryByTestId('delete-subscription')
+
+      async function openWithPlan(planStatus: PlanStatus | undefined, locale: Locale = 'ko') {
+        const fake = server(account({ plan: planStatus?.plan ?? 'trial' }), { planStatus, locale })
+        fake.open()
+        // 요금제 정보가 온 뒤에 연다.
+        await waitFor(() =>
+          expect(fake.requests.some((request) => request.path === '/me/plan')).toBe(true),
+        )
+        await screen.findByTestId('account-plan-line')
+        await userEvent.click(
+          await screen.findByRole('button', {
+            name: locale === 'ko' ? '계정 삭제' : 'Delete account',
+          }),
+        )
+        return fake
+      }
+
+      it('자동 갱신 중인 웹 구독이 있으면 먼저 해지하라고 알리고 구독 관리로 가는 링크를 둔다', async () => {
+        await openWithPlan(subscribed())
+
+        expect(notice()?.textContent).toContain(
+          '구독이 아직 갱신되고 있어요. 계정을 삭제해도 구독은 해지되지 않고 계속 결제돼요. 삭제하기 전에 웹의 구독 관리에서 해지해 주세요.',
+        )
+        const link = within(notice()!).getByRole('link', { name: '구독 관리 열기' })
+        expect(link.getAttribute('href')).toBe('https://customer-portal.paddle.com/cpl_test')
+      })
+
+      it.each([
+        ['app_store', 'App Store에서 해지해 주세요'],
+        ['play_store', 'Google Play에서 해지해 주세요'],
+        ['other', '결제한 곳에서 해지해 주세요'],
+      ] as const)('%s 에서 결제한 구독은 그곳을 말하고 링크가 없다', async (store, where) => {
+        await openWithPlan(subscribed({ store, managementUrl: 'https://store.example/manage' }))
+
+        expect(notice()?.textContent).toContain(where)
+        expect(within(notice()!).queryByRole('link')).toBeNull()
+      })
+
+      it('관리 주소가 없는 웹 구독은 글로만 알린다', async () => {
+        await openWithPlan(subscribed({ managementUrl: null }))
+
+        expect(notice()?.textContent).toContain('웹의 구독 관리에서 해지해 주세요')
+        expect(within(notice()!).queryByRole('link')).toBeNull()
+      })
+
+      it('해지를 예약한 구독에는 안내가 없다', async () => {
+        await openWithPlan(subscribed({ willRenew: false }))
+
+        expect(notice()).toBeNull()
+      })
+
+      it('끝난 구독에는 안내가 없다', async () => {
+        await openWithPlan(subscribed({ status: 'expired' }))
+
+        expect(notice()).toBeNull()
+      })
+
+      it('구독이 없는 계정에는 안내가 없다', async () => {
+        await openWithPlan({
+          plan: 'trial',
+          trial: { endsAt: '2027-01-01T00:00:00.000Z', daysLeft: 9 },
+          ai: null,
+          subscription: null,
+        })
+
+        expect(notice()).toBeNull()
+      })
+
+      it('안내가 보여도 이메일을 쓰면 지울 수 있다', async () => {
+        const fake = await openWithPlan(subscribed())
+
+        const input =
+          screen.getByLabelText<HTMLInputElement>('확인을 위해 계정 이메일을 입력해 주세요.')
+        await type(input, 'mina.park@example.com')
+        await userEvent.click(screen.getByRole('button', { name: '삭제하기' }))
+
+        await waitFor(() => expect(deletes(fake.requests)).toHaveLength(1))
+      })
+
+      it('영어로도 알린다', async () => {
+        await openWithPlan(subscribed({ store: 'app_store' }), 'en')
+
+        expect(notice()?.textContent).toContain(
+          'Deleting your account doesn’t cancel it, and you’ll keep being charged. Cancel it in the App Store first.',
+        )
+      })
+    })
+
     it('영어로도 보인다', async () => {
       server(account(), { locale: 'en' }).open()
 

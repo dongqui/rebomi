@@ -100,6 +100,21 @@ const STORE_PLATFORM: Partial<Record<SubscriptionStore, string>> = {
  */
 export type ManageTarget = { kind: 'open'; url: string } | { kind: 'elsewhere'; text: string }
 
+/**
+ * 계정 삭제 확인에 보일 구독 안내 (billing.md BILL-11). 계속 결제되는 구독(끝나지 않았고 해지를
+ * 예약하지 않았다)이 있을 때만 있다 — 서버는 결제한 곳의 구독을 해지하지 못한다. 요금제 정보를
+ * 받지 못했으면 null이다(삭제를 막지 않는다).
+ */
+export function deleteSubscriptionNotice(
+  status: PlanStatus | null,
+  strings: Strings,
+): string | null {
+  const subscription = status?.subscription ?? null
+  if (subscription === null) return null
+  if (subscription.status !== 'active' || !subscription.willRenew) return null
+  return strings.account.deleteSubscription[subscription.store]
+}
+
 export function manageTarget(
   subscription: Subscription,
   platform: string,

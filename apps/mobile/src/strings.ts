@@ -77,6 +77,17 @@ const ko = {
     deleteAccount: '계정 삭제',
     deleteTitle: '계정을 삭제할까요?',
     deleteDesc: '저장한 것과 메모, 요약이 모두 영구히 삭제돼요. 되돌릴 수 없어요.',
+    // 자동 갱신 중인 구독이 있는 계정의 삭제 확인에 보이는 안내 (billing.md BILL-11). 결제한 곳마다 다르다.
+    deleteSubscription: {
+      paddle:
+        '구독이 아직 갱신되고 있어요. 계정을 삭제해도 구독은 해지되지 않고 계속 결제돼요. 삭제하기 전에 웹의 구독 관리에서 해지해 주세요.',
+      app_store:
+        '구독이 아직 갱신되고 있어요. 계정을 삭제해도 구독은 해지되지 않고 계속 결제돼요. 삭제하기 전에 App Store에서 해지해 주세요.',
+      play_store:
+        '구독이 아직 갱신되고 있어요. 계정을 삭제해도 구독은 해지되지 않고 계속 결제돼요. 삭제하기 전에 Google Play에서 해지해 주세요.',
+      other:
+        '구독이 아직 갱신되고 있어요. 계정을 삭제해도 구독은 해지되지 않고 계속 결제돼요. 삭제하기 전에 결제한 곳에서 해지해 주세요.',
+    } as Record<SubscriptionStore, string>,
     // 확인 절차(계정 이메일 입력, account.md §4). 입력란의 이름과 버튼은 디자인의 것이다.
     deleteEmailLabel: '확인을 위해 계정 이메일을 입력해 주세요.',
     deleteConfirm: '삭제하기',
@@ -547,6 +558,16 @@ const en: Strings = {
     deleteTitle: 'Delete your account?',
     deleteDesc:
       'Everything you saved, with its notes and summaries, will be deleted for good. This can’t be undone.',
+    deleteSubscription: {
+      paddle:
+        'Your subscription is still renewing. Deleting your account doesn’t cancel it, and you’ll keep being charged. Cancel it in subscription management on the web first.',
+      app_store:
+        'Your subscription is still renewing. Deleting your account doesn’t cancel it, and you’ll keep being charged. Cancel it in the App Store first.',
+      play_store:
+        'Your subscription is still renewing. Deleting your account doesn’t cancel it, and you’ll keep being charged. Cancel it on Google Play first.',
+      other:
+        'Your subscription is still renewing. Deleting your account doesn’t cancel it, and you’ll keep being charged. Cancel it where you subscribed first.',
+    },
     deleteEmailLabel: 'Type your account email to confirm.',
     deleteConfirm: 'Delete account',
     deleteFailed: 'We couldn’t delete your account. Please try again.',
