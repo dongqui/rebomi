@@ -1,12 +1,12 @@
 import type { Locale } from '@/lib/locale'
-import { DRAFT_DOCS, LEGAL_COPY, LEGAL_DOCS, LEGAL_PATHS, type LegalDoc } from './copy'
+import { DATED_DOCS, LEGAL_COPY, LEGAL_DOCS, LEGAL_PATHS, type LegalDoc } from './copy'
 import type { LegalOperator } from './operator'
 
 /*
  * 개인정보처리방침·이용약관·환불 정책·요금 (디자인 RebomiLegal). 로그인 없이 열린다 — 세션도 API도 쓰지 않는
  * 서버 컴포넌트다. 구성과 치수는 디자인 그대로다: 워드마크와 홈 링크 → 제목 → 네 문서의 칩 →
- * 시행일(초안인 문서만) → 절 → 운영 주체와 연락처. 디자인의 문단은 구성과 어조를 보이는 자리 표시이고, 실제
- * 문구는 `copy.ts` 의 초안이다.
+ * 시행일(방침과 약관만) → 절 → 운영 주체와 연락처. 디자인의 문단은 구성과 어조를 보이는 자리 표시이고, 실제
+ * 문구는 `copy.ts` 에 있다.
  *
  * 디자인과 다른 것: 디자인은 한 화면에서 칩으로 문서를 바꾸지만 여기서는 문서마다 각자의
  * 주소(`/privacy`, `/terms`, `/refund`, `/pricing`)를 갖는다 — 로그인 화면, 마이페이지의 고객센터 묶음, 스토어
@@ -65,7 +65,7 @@ export function LegalPage({
             ))}
           </nav>
 
-          {DRAFT_DOCS.has(doc) && <p className="text-sm leading-normal text-muted">{c.date}</p>}
+          {DATED_DOCS.has(doc) && <p className="text-sm leading-normal text-muted">{c.date}</p>}
 
           {c.sections[doc].map((section) => (
             <section key={section.heading} className="mt-8">
