@@ -2,6 +2,7 @@ import type { WaitlistHeadline, WaitlistHero, WaitlistLocale } from '@rebomi/api
 import type { ReactNode } from 'react'
 import { COPY } from './copy'
 import { HeroCard, HeroNotice } from './hero-art'
+import { LandingFooter } from './landing-footer'
 import { LandingShell } from './landing-shell'
 import type { LandingUtm } from './locale'
 import { PhonePreview } from './phone-preview'
@@ -220,9 +221,7 @@ export function LandingPage({
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className={`${wrap} pt-7 pb-10 text-sm text-muted`}>{c.footer}</div>
-      </footer>
+      <LandingFooter locale={locale} note={c.footer} wrap={wrap} />
     </LandingShell>
   )
 }

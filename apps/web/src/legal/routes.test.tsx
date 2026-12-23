@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import PricingPage from '@/app/(legal)/pricing/page'
 import PrivacyPage from '@/app/(legal)/privacy/page'
+import RefundPage from '@/app/(legal)/refund/page'
 import TermsPage from '@/app/(legal)/terms/page'
 import { pickLegalLocale } from './locale'
 
@@ -45,7 +47,21 @@ describe('/privacy 와 /terms', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('운영 주체는 환경변수에서 온다', async () => {
+  it('/pricing 과 /refund 는 로그인 없이 열린다 (BILL-12)', async () => {
+    const fetchSpy = withoutNetwork()
+    acceptLanguage = 'ko-KR,ko;q=0.9'
+
+    const pricing = render(await PricingPage({ searchParams: Promise.resolve({}) }))
+    expect(screen.getByRole('heading', { level: 1, name: '요금' })).toBeDefined()
+    expect(document.body.textContent).toContain('월 $5.99')
+    pricing.unmount()
+
+    render(await RefundPage({ searchParams: Promise.resolve({}) }))
+    expect(screen.getByRole('heading', { level: 1, name: '환불 정책' })).toBeDefined()
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('운영 주체는 환경변수로 바꿀 수 있고, 없으면 정해진 값이다', async () => {
     vi.stubEnv('NEXT_PUBLIC_LEGAL_OPERATOR', 'Test Operator')
     vi.stubEnv('NEXT_PUBLIC_LEGAL_CONTACT', '')
 
@@ -53,8 +69,7 @@ describe('/privacy 와 /terms', () => {
 
     const footer = screen.getByRole('contentinfo')
     expect(footer.textContent).toContain('Operator: Test Operator')
-    // 값이 없는 연락처는 줄째로 없다.
-    expect(footer.textContent).toBe('Operator: Test Operator')
+    expect(footer.textContent).toContain('Contact: projectn.contact@gmail.com')
   })
 
   it('주소의 ?lang= 이 브라우저 언어보다 먼저다', async () => {

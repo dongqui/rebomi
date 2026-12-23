@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MONTHLY_PRICE } from './copy'
 import { LegalPage } from './legal-page'
-import { legalOperatorFromEnv } from './operator'
+import { DEFAULT_LEGAL_OPERATOR, legalOperatorFromEnv } from './operator'
 
 const UNSET = { operator: null, contact: null }
 
@@ -197,6 +198,42 @@ describe('LegalPage — 이용약관', () => {
     expect(text()).not.toMatch(/\bfree\b/i)
   })
 
+  it('결제·갱신·해지·환불 조건을 적고 준비 중이라고 하지 않는다 (BILL-9, BILL-12)', () => {
+    render(<LegalPage doc="terms" locale="ko" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 2, name: '결제, 갱신, 해지' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: '환불' })).toBeDefined()
+    expect(text()).toContain('매달 자동으로 갱신돼요')
+    expect(text()).toContain('Paddle이 판매자(Merchant of Record)로서')
+    expect(text()).toContain('결제한 기간이 끝날 때까지 쓸 수 있고')
+    expect(text()).toContain('결제한 날부터 14일 안에 요청하면 전액 환불해요')
+    expect(text()).not.toContain('결제·환불 조건은 준비 중')
+  })
+
+  it('영어 약관에도 결제·환불 조건이 있다', () => {
+    render(<LegalPage doc="terms" locale="en" operator={UNSET} />)
+
+    expect(text()).toContain('renews automatically each month until you cancel')
+    expect(text()).toContain('Paddle is the merchant of record')
+    expect(text()).toContain('ask within 14 days of a payment and we refund it in full')
+    expect(text()).not.toContain('Payment and refund terms are coming soon')
+  })
+
+  it('네 문서를 오가는 링크가 있다', () => {
+    render(<LegalPage doc="terms" locale="ko" operator={UNSET} />)
+
+    const nav = screen.getByRole('navigation', { name: '문서' })
+    const hrefs = within(nav)
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')])
+    expect(hrefs).toEqual([
+      ['개인정보처리방침', '/privacy'],
+      ['이용약관', '/terms'],
+      ['환불 정책', '/refund'],
+      ['요금', '/pricing'],
+    ])
+  })
+
   it('두 문서를 오가는 링크가 있고 지금 문서를 표시한다', () => {
     render(<LegalPage doc="terms" locale="en" operator={UNSET} />)
 
@@ -221,14 +258,103 @@ describe('LegalPage — 이용약관', () => {
   })
 })
 
+describe('LegalPage — 환불 정책 (BILL-9)', () => {
+  it('웹 결제는 14일 안에 전액 환불하고, 스토어 결제는 스토어가 정한다고 적는다', () => {
+    render(<LegalPage doc="refund" locale="ko" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 1, name: '환불 정책' })).toBeDefined()
+    expect(text()).toContain('결제한 날부터 14일 안에 요청하면 그 결제를 전액 환불해요')
+    expect(text()).toContain('아래 연락처로 계정 이메일을 적어 보내 주세요')
+    expect(text()).toContain('구독이 바로 끝나고 계정이 읽기 전용이 돼요')
+    expect(text()).toContain('14일이 지난 결제는 환불하지 않아요')
+    expect(text()).toContain('Apple과 Google이 정하고 처리해요')
+  })
+
+  it('영어로도 같은 내용이다', () => {
+    render(<LegalPage doc="refund" locale="en" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Refund policy' })).toBeDefined()
+    expect(text()).toContain('Ask within 14 days of a payment and we refund that payment in full')
+    expect(text()).toContain('decided and handled by Apple and Google')
+  })
+
+  it('초안이라고 적지 않고, 지금 문서가 표시된다', () => {
+    render(<LegalPage doc="refund" locale="ko" operator={UNSET} />)
+
+    expect(text()).not.toContain('초안')
+    const nav = screen.getByRole('navigation', { name: '문서' })
+    expect(within(nav).getByRole('link', { name: '환불 정책' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
+  })
+
+  it('환불을 요청할 연락처가 아래에 보인다', () => {
+    render(<LegalPage doc="refund" locale="ko" operator={DEFAULT_LEGAL_OPERATOR} />)
+
+    const footer = screen.getByRole('contentinfo')
+    expect(footer.textContent).toContain('운영 주체: Project N (프로젝트엔)')
+    expect(within(footer).getByRole('link').getAttribute('href')).toMatch(/^mailto:/)
+  })
+})
+
+describe('LegalPage — 요금 (BILL-12)', () => {
+  it('체험과 유료의 가격, 끝난 뒤의 읽기 전용, 환불을 적는다', () => {
+    render(<LegalPage doc="pricing" locale="ko" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 1, name: '요금' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: '무료 체험 — 14일' })).toBeDefined()
+    expect(
+      screen.getByRole('heading', { level: 2, name: `유료 — 월 ${MONTHLY_PRICE}` }),
+    ).toBeDefined()
+    expect(text()).toContain('AI 요약(월 1,000개까지)')
+    expect(text()).toContain('계정이 읽기 전용이 돼요')
+    expect(text()).toContain('결제한 날부터 14일 안에 요청하면 전액 환불해요')
+    expect(text()).not.toContain('초안')
+  })
+
+  it('영어로도 같은 가격이다', () => {
+    render(<LegalPage doc="pricing" locale="en" operator={UNSET} />)
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Pricing' })).toBeDefined()
+    expect(
+      screen.getByRole('heading', { level: 2, name: `Paid — ${MONTHLY_PRICE} a month` }),
+    ).toBeDefined()
+  })
+
+  it('가격은 약관과 같은 값이고 $5.99다 (billing §2)', () => {
+    expect(MONTHLY_PRICE).toBe('$5.99')
+    render(<LegalPage doc="terms" locale="ko" operator={UNSET} />)
+    expect(text()).toContain(`월 ${MONTHLY_PRICE} 구독`)
+  })
+})
+
+describe('LegalPage — 개인정보처리방침의 결제', () => {
+  it('결제를 맡는 곳과 넘어가는 정보를 적는다 (BILL-12)', () => {
+    render(<LegalPage doc="privacy" locale="ko" operator={UNSET} />)
+
+    expect(text()).toContain('웹에서는 Paddle이, 앱에서는 App Store나 Google Play가 처리해요')
+    expect(text()).toContain('카드 정보는 저희에게 오지 않아요')
+    expect(text()).toContain('RevenueCat에 계정의 식별 번호를 보내요')
+  })
+
+  it('영어로도 적는다', () => {
+    render(<LegalPage doc="privacy" locale="en" operator={UNSET} />)
+
+    expect(text()).toContain('handled by Paddle on the web')
+    expect(text()).toContain('RevenueCat')
+  })
+})
+
 describe('legalOperatorFromEnv', () => {
   afterEach(() => vi.unstubAllEnvs())
 
-  it('환경변수가 없거나 비어 있으면 null이다', () => {
+  it('환경변수가 없거나 비어 있으면 정해진 값이다 (2026-12-23)', () => {
     vi.stubEnv('NEXT_PUBLIC_LEGAL_OPERATOR', '')
     vi.stubEnv('NEXT_PUBLIC_LEGAL_CONTACT', '   ')
 
-    expect(legalOperatorFromEnv()).toEqual({ operator: null, contact: null })
+    expect(legalOperatorFromEnv()).toEqual(DEFAULT_LEGAL_OPERATOR)
+    expect(DEFAULT_LEGAL_OPERATOR.operator).toBe('Project N (프로젝트엔)')
+    expect(DEFAULT_LEGAL_OPERATOR.contact).toMatch(/^[^\s@]+@[^\s@]+$/)
   })
 
   it('환경변수의 값을 앞뒤 공백을 떼고 준다', () => {

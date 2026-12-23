@@ -6,9 +6,12 @@ import type { Locale } from '@/lib/locale'
  * **초안이다.** 법률 검토를 받지 않았다. 문서(docs)에 정해진 사실만 적었고, 정해지지 않은
  * 것(시행일, 나이, 책임 범위, 준거법, 호스팅 업체)은 지어내지 않고 "준비 중"이라고 적었다.
  * 요금제 문단은 디자인의 문구 그대로다 (billing.md BILL-1·BILL-7, 2026-12-10 — 체험·유료와 읽기
- * 전용). 결제·환불 조건은 정해지지 않아(D-29) "준비 중"이라고 적는다. 운영 주체와 연락처는 여기 없다 —
- * 환경변수에서 온다 (`operator.ts`). 값이 없으면 그 줄을 그리지 않아서 "준비 중" 문구도 두지
- * 않는다 (2026-12-10 결정).
+ * 전용). 결제·갱신·해지·환불 조건은 2026-12-23에 정한 대로 적는다 (billing.md BILL-9, BILL-12).
+ * 운영 주체와 연락처는 여기 없다 — `operator.ts` 에 있다.
+ *
+ * 환불 정책(`/refund`)과 요금(`/pricing`)은 같은 틀의 문서다 (Issue #256). 이 둘은 초안이 아니라
+ * 정해진 정책이라 "초안 · 시행일" 줄이 없다. 가격은 `MONTHLY_PRICE` 한 곳에서 온다 — 문서는
+ * API를 부르지 않으므로 서버의 `BILLING_MONTHLY_PRICE_LABEL` 과 손으로 맞춘다.
  *
  * 각 문단의 근거:
  * - 본문 수집: capture.md §5 "본문 저장 고지", architecture.md §8
@@ -18,15 +21,32 @@ import type { Locale } from '@/lib/locale'
  * - 휴지통: library.md LIB-9 / 계정 삭제와 남는 것: account.md §4, architecture.md §8
  * - 다시 가입한 계정의 체험(지운 계정의 기록을 남기지 않는다): billing.md BILL-8, architecture.md §8 "다시 가입"
  * - 행동 기록 1년: architecture.md §6 / 문의 1년: mypage.md §5 (D-21) / 대기 명단 1년: waitlist.md WAIT-12
- * - 요금제: billing.md §2·§5
+ * - 요금제: billing.md §2·§5 / 결제·환불: billing.md BILL-9, BILL-12 / 결제를 맡는 곳: architecture.md §7 "구독 상태"
  *
  * 사실이 바뀌면 그 문서와 이 파일을 함께 고친다. 디자인의 문단은 구성과 어조를 보이는 자리
  * 표시라서 그대로 쓰지 않았다.
  */
 
-export type LegalDoc = 'privacy' | 'terms'
+export type LegalDoc = 'privacy' | 'terms' | 'refund' | 'pricing'
 
-export const LEGAL_PATHS: Record<LegalDoc, string> = { privacy: '/privacy', terms: '/terms' }
+/** 칩에 보이는 순서다. */
+export const LEGAL_DOCS: LegalDoc[] = ['privacy', 'terms', 'refund', 'pricing']
+
+export const LEGAL_PATHS: Record<LegalDoc, string> = {
+  privacy: '/privacy',
+  terms: '/terms',
+  refund: '/refund',
+  pricing: '/pricing',
+}
+
+/** 초안이라 시행일 줄을 보이는 문서. 환불 정책과 요금은 정해진 내용이라 그 줄이 없다. */
+export const DRAFT_DOCS: ReadonlySet<LegalDoc> = new Set(['privacy', 'terms'])
+
+/** 유료의 월 가격 (billing.md §2, 2026-12-07). 서버의 `BILLING_MONTHLY_PRICE_LABEL` 과 같아야 한다. */
+export const MONTHLY_PRICE = '$5.99'
+
+/** 웹 결제의 환불 기간 (billing.md BILL-9). */
+export const REFUND_DAYS = 14
 
 export type LegalSection = { heading: string; paragraphs: string[] }
 
@@ -35,7 +55,7 @@ export type LegalCopy = {
   /** 두 문서를 오가는 링크 묶음의 이름. */
   nav: string
   titles: Record<LegalDoc, string>
-  /** 시행일 자리. 정해지지 않았다. */
+  /** 시행일 자리. 정해지지 않았다. 초안인 문서(`DRAFT_DOCS`)에만 보인다. */
   date: string
   sections: Record<LegalDoc, LegalSection[]>
   operator: string
@@ -72,7 +92,12 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
   ko: {
     toHome: 'Rebomi 홈',
     nav: '문서',
-    titles: { privacy: '개인정보처리방침', terms: '이용약관' },
+    titles: {
+      privacy: '개인정보처리방침',
+      terms: '이용약관',
+      refund: '환불 정책',
+      pricing: '요금',
+    },
     date: '초안 · 시행일: 정해지면 적어요',
     sections: {
       privacy: [
@@ -102,6 +127,7 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
             '재노출 설정에서 “메일로도 받기”를 켠 분께는 재노출 콘텐츠의 제목과 출처를 Resend를 거쳐 계정 이메일로 보내요. 메일 아래의 수신 거부 링크나 재노출 설정에서 끌 수 있어요.',
             '앱에서 알림을 허용한 기기는 그 기기의 푸시 토큰을 보관해요. 재노출 알림은 Expo의 푸시 서비스를 거쳐 Google 또는 Apple을 통해 기기로 가요. 알림에는 콘텐츠의 제목이나 내용이 들어 있지 않아요. 로그아웃하면 토큰을 지우고, 기기 설정에서 알림 권한을 끄면 다음에 앱을 열 때 지워요.',
             '로그인할 때 Google 또는 Apple이 본인임을 확인해 줘요.',
+            '유료 구독의 결제는 웹에서는 Paddle이, 앱에서는 App Store나 Google Play가 처리해요. 카드 정보는 저희에게 오지 않아요. 웹에서 결제할 때 결제 화면에 넣는 이메일과 결제 정보는 Paddle이 받아요. 구독 상태를 확인하려고 구독 관리 서비스 RevenueCat에 계정의 식별 번호를 보내요. 이 번호는 이메일이나 이름이 아니에요.',
             '서버와 데이터베이스를 맡기는 호스팅 업체는 출시 전에 여기에 적어요. (준비 중)',
           ],
         },
@@ -152,8 +178,20 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
         {
           heading: '요금제',
           paragraphs: [
-            '가입하면 14일 동안 모든 기능을 체험할 수 있어요. 그 뒤에는 유료(월 $5.99 구독)로 쓸 수 있어요. 체험이나 구독이 끝나고 결제하지 않으면 계정이 읽기 전용이 돼요. 저장한 것을 보고 찾고 내보낼 수는 있지만 새로 저장할 수는 없어요. 저장한 것은 그대로 남아요.',
-            '결제·환불 조건은 준비 중이에요.',
+            `가입하면 14일 동안 모든 기능을 체험할 수 있어요. 그 뒤에는 유료(월 ${MONTHLY_PRICE} 구독)로 쓸 수 있어요. 체험이나 구독이 끝나고 결제하지 않으면 계정이 읽기 전용이 돼요. 저장한 것을 보고 찾고 내보낼 수는 있지만 새로 저장할 수는 없어요. 저장한 것은 그대로 남아요.`,
+          ],
+        },
+        {
+          heading: '결제, 갱신, 해지',
+          paragraphs: [
+            '구독은 한 달 치를 미리 결제하고, 해지하기 전까지 매달 자동으로 갱신돼요. 웹에서는 판매 대행사인 Paddle이 판매자(Merchant of Record)로서 결제를 처리하고, 앱에서는 App Store나 Google Play가 처리해요.',
+            '언제든 결제한 곳에서 해지할 수 있어요. 해지해도 결제한 기간이 끝날 때까지 쓸 수 있고, 더 결제되지 않아요.',
+          ],
+        },
+        {
+          heading: '환불',
+          paragraphs: [
+            `웹에서 결제한 구독은 결제한 날부터 ${REFUND_DAYS}일 안에 요청하면 전액 환불해요. 앱에서 결제한 구독의 환불은 Apple과 Google이 정해요. 자세한 것은 환불 정책에 있어요.`,
           ],
         },
         {
@@ -171,6 +209,60 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
           ],
         },
       ],
+      refund: [
+        {
+          heading: '웹에서 결제한 구독',
+          paragraphs: [
+            `결제한 날부터 ${REFUND_DAYS}일 안에 요청하면 그 결제를 전액 환불해요. 이유는 묻지 않아요.`,
+          ],
+        },
+        {
+          heading: '요청하는 방법',
+          paragraphs: [
+            '아래 연락처로 계정 이메일을 적어 보내 주세요. 웹 결제는 Paddle이 처리하고, 환불은 결제한 수단으로 돌아가요.',
+          ],
+        },
+        {
+          heading: '환불되면',
+          paragraphs: ['구독이 바로 끝나고 계정이 읽기 전용이 돼요. 저장한 것은 그대로 남아요.'],
+        },
+        {
+          heading: `${REFUND_DAYS}일이 지난 뒤`,
+          paragraphs: [
+            `${REFUND_DAYS}일이 지난 결제는 환불하지 않아요. 해지하면 결제한 기간이 끝날 때까지 쓸 수 있어요.`,
+          ],
+        },
+        {
+          heading: '앱에서 결제한 구독',
+          paragraphs: [
+            'App Store나 Google Play에서 결제한 구독의 환불은 Apple과 Google이 정하고 처리해요. 각 스토어에 요청해 주세요.',
+          ],
+        },
+      ],
+      pricing: [
+        {
+          heading: '무료 체험 — 14일',
+          paragraphs: ['가입한 날부터 14일 동안 모든 기능을 써요. 카드를 등록하지 않아요.'],
+        },
+        {
+          heading: `유료 — 월 ${MONTHLY_PRICE}`,
+          paragraphs: [
+            '저장, 재노출, AI 요약(월 1,000개까지), 의미 검색, 북마크 가져오기를 써요. 매달 결제되고 언제든 해지할 수 있어요. 현지 통화와 세금은 결제 화면에 표시돼요.',
+          ],
+        },
+        {
+          heading: '체험이나 구독이 끝나면',
+          paragraphs: [
+            '계정이 읽기 전용이 돼요. 저장한 것을 보고 찾고 내보낼 수는 있지만 새로 저장할 수는 없어요. 저장한 것은 그대로 남아요.',
+          ],
+        },
+        {
+          heading: '환불',
+          paragraphs: [
+            `웹에서 결제한 구독은 결제한 날부터 ${REFUND_DAYS}일 안에 요청하면 전액 환불해요. 환불 정책을 봐 주세요.`,
+          ],
+        },
+      ],
     },
     operator: '운영 주체',
     contact: '연락처',
@@ -178,7 +270,12 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
   en: {
     toHome: 'Rebomi home',
     nav: 'Documents',
-    titles: { privacy: 'Privacy policy', terms: 'Terms of service' },
+    titles: {
+      privacy: 'Privacy policy',
+      terms: 'Terms of service',
+      refund: 'Refund policy',
+      pricing: 'Pricing',
+    },
     date: 'Draft · Effective date: to be set',
     sections: {
       privacy: [
@@ -208,6 +305,7 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
             'If you turn on email in your resurfacing settings, we send the titles and sources of your resurfaced items to your account email through Resend. You can turn it off from the unsubscribe link at the bottom of the email or in your resurfacing settings.',
             'If you allow notifications in the app, we keep that device’s push token. Resurfacing notifications go to your device through Expo’s push service and then Google or Apple. They don’t contain the titles or contents of what you saved. We delete the token when you sign out, or the next time you open the app after turning off notification permission in your device settings.',
             'Google or Apple confirms who you are when you sign in.',
+            'Payment for a paid subscription is handled by Paddle on the web, and by the App Store or Google Play in the apps. Your card details never reach us. When you pay on the web, Paddle receives the email and payment details you enter at checkout. To check your subscription status we send your account’s ID number to RevenueCat, a subscription management service. That number isn’t your email or name.',
             'The hosting providers for our servers and database will be listed here before launch. (Coming soon)',
           ],
         },
@@ -258,8 +356,20 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
         {
           heading: 'Plans',
           paragraphs: [
-            'When you sign up you get a 14-day trial with every feature. After that, Rebomi is a paid monthly subscription at $5.99 a month. If a trial or subscription ends without payment, your account becomes read-only: you can still view, search and export what you saved, but you can’t save anything new. What you saved is kept.',
-            'Payment and refund terms are coming soon.',
+            `When you sign up you get a 14-day trial with every feature. After that, Rebomi is a paid monthly subscription at ${MONTHLY_PRICE} a month. If a trial or subscription ends without payment, your account becomes read-only: you can still view, search and export what you saved, but you can’t save anything new. What you saved is kept.`,
+          ],
+        },
+        {
+          heading: 'Payment, renewal and cancelling',
+          paragraphs: [
+            'A subscription is paid a month in advance and renews automatically each month until you cancel. On the web, our reseller Paddle is the merchant of record and handles payment; in the apps, the App Store or Google Play does.',
+            'You can cancel any time where you subscribed. You keep access until the end of the period you paid for, and you aren’t charged again.',
+          ],
+        },
+        {
+          heading: 'Refunds',
+          paragraphs: [
+            `For a subscription bought on the web, ask within ${REFUND_DAYS} days of a payment and we refund it in full. Refunds for subscriptions bought in the apps are decided by Apple and Google. The refund policy has the details.`,
           ],
         },
         {
@@ -276,6 +386,62 @@ export const LEGAL_COPY: Record<Locale, LegalCopy> = {
           heading: 'Not decided yet (coming soon)',
           paragraphs: [
             'The effective date, the minimum age, the limits of our responsibility and the governing law haven’t been decided yet. They’ll be added here once they are.',
+          ],
+        },
+      ],
+      refund: [
+        {
+          heading: 'Subscriptions bought on the web',
+          paragraphs: [
+            `Ask within ${REFUND_DAYS} days of a payment and we refund that payment in full. You don’t need to give a reason.`,
+          ],
+        },
+        {
+          heading: 'How to ask',
+          paragraphs: [
+            'Email the contact below and include your account email. Web payments are handled by Paddle, and the refund goes back to the payment method you used.',
+          ],
+        },
+        {
+          heading: 'After a refund',
+          paragraphs: [
+            'Your subscription ends right away and your account becomes read-only. What you saved is kept.',
+          ],
+        },
+        {
+          heading: `After ${REFUND_DAYS} days`,
+          paragraphs: [
+            `We don’t refund payments older than ${REFUND_DAYS} days. If you cancel, you keep access until the end of the period you paid for.`,
+          ],
+        },
+        {
+          heading: 'Subscriptions bought in the apps',
+          paragraphs: [
+            'Refunds for subscriptions bought through the App Store or Google Play are decided and handled by Apple and Google. Please ask them.',
+          ],
+        },
+      ],
+      pricing: [
+        {
+          heading: 'Free trial — 14 days',
+          paragraphs: ['Every feature, for 14 days from sign-up. No card needed.'],
+        },
+        {
+          heading: `Paid — ${MONTHLY_PRICE} a month`,
+          paragraphs: [
+            'Saving, resurfacing, AI summaries (up to 1,000 a month), search by meaning, and bookmark import. Billed monthly; cancel any time. Your local currency and any tax are shown at checkout.',
+          ],
+        },
+        {
+          heading: 'When a trial or subscription ends',
+          paragraphs: [
+            'Your account becomes read-only: you can still view, search and export what you saved, but you can’t save anything new. What you saved is kept.',
+          ],
+        },
+        {
+          heading: 'Refunds',
+          paragraphs: [
+            `For a subscription bought on the web, ask within ${REFUND_DAYS} days of a payment and we refund it in full. See the refund policy.`,
           ],
         },
       ],
