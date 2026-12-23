@@ -14,7 +14,7 @@ async function localeOf({ searchParams }: LegalRouteProps) {
   return pickLegalLocale(params.lang, requestHeaders.get('accept-language'))
 }
 
-/** `/privacy` 와 `/terms` 의 본문. 두 경로가 문서 이름만 달리해 함께 쓴다. */
+/** `/privacy`·`/terms`·`/refund`·`/pricing` 의 본문. 경로들이 문서 이름만 달리해 함께 쓴다. */
 export async function renderLegalRoute(doc: LegalDoc, props: LegalRouteProps) {
   const { locale, lang } = await localeOf(props)
   return <LegalPage doc={doc} locale={locale} lang={lang} operator={legalOperatorFromEnv()} />
