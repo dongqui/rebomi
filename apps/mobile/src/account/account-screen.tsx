@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useSession } from '../auth/session'
 import {
+  deleteSubscriptionNotice,
   planSummary as planSummaryOf,
   type PlanSummary,
   type PlanSummaryStore,
@@ -231,6 +232,7 @@ export function AccountScreen({
         <DeleteDialog
           removal={state.removal}
           email={state.account.email}
+          subscriptionNotice={deleteSubscriptionNotice(planStatus, strings)}
           store={store}
           theme={theme}
         />
@@ -320,11 +322,14 @@ function LinkRow({
 function DeleteDialog({
   removal,
   email,
+  subscriptionNotice,
   store,
   theme,
 }: {
   removal: Removal | null
   email: string
+  /** 계속 결제되는 구독이 있으면 먼저 해지하라는 안내 (billing.md BILL-11). 없으면 null. */
+  subscriptionNotice: string | null
   store: AccountStore
   theme: Theme
 }) {
@@ -364,6 +369,16 @@ function DeleteDialog({
           <Text style={[styles.dialogBody, { color: theme.textSub }]}>
             {strings.account.deleteDesc}
           </Text>
+          {subscriptionNotice !== null && (
+            <Text
+              style={[
+                styles.dialogSubscription,
+                { backgroundColor: theme.fillWeak, color: theme.text },
+              ]}
+            >
+              {subscriptionNotice}
+            </Text>
+          )}
 
           <Text style={[styles.label, styles.dialogLabel, { color: theme.textMuted }]}>
             {strings.account.deleteEmailLabel}
@@ -711,6 +726,15 @@ const styles = StyleSheet.create({
   dialog: { width: '100%', maxWidth: 340, borderRadius: 24, padding: 24 },
   dialogTitle: { fontSize: 20, lineHeight: 28, fontWeight: '700' },
   dialogBody: { fontSize: 15, lineHeight: 22.5, marginTop: 8 },
+  dialogSubscription: {
+    marginTop: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    overflow: 'hidden',
+    fontSize: 14,
+    lineHeight: 21,
+  },
   dialogLabel: { marginTop: 16 },
   dialogEmail: { fontSize: 14, lineHeight: 19.6, marginBottom: 8 },
   dialogButtons: { flexDirection: 'row', gap: 8, marginTop: 24 },

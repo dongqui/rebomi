@@ -7,6 +7,7 @@ import {
   afterTrialNote,
   comparisonRows,
   createPlanSummaryStore,
+  deleteSubscriptionNotice,
   endingText,
   manageTarget,
   noticeText,
@@ -454,5 +455,44 @@ describe('마이페이지가 쓰는 요금제 상태', () => {
     await expect(store.refresh()).resolves.toBeUndefined()
 
     expect(store.getState()).toEqual(trialPlan)
+  })
+})
+
+describe('deleteSubscriptionNotice (billing BILL-11)', () => {
+  const withSubscription = (patch: Partial<Subscription> = {}): PlanStatus => ({
+    ...paidPlan,
+    subscription: subscription(patch),
+  })
+
+  it('자동 갱신 중인 구독이 있으면 결제한 곳에서 먼저 해지하라고 알린다', () => {
+    expect(deleteSubscriptionNotice(withSubscription({ store: 'play_store' }), ko)).toBe(
+      '구독이 아직 갱신되고 있어요. 계정을 삭제해도 구독은 해지되지 않고 계속 결제돼요. 삭제하기 전에 Google Play에서 해지해 주세요.',
+    )
+    expect(deleteSubscriptionNotice(withSubscription({ store: 'app_store' }), ko)).toContain(
+      'App Store에서 해지해 주세요',
+    )
+    expect(deleteSubscriptionNotice(withSubscription({ store: 'paddle' }), ko)).toContain(
+      '웹의 구독 관리에서 해지해 주세요',
+    )
+    expect(deleteSubscriptionNotice(withSubscription({ store: 'other' }), ko)).toContain(
+      '결제한 곳에서 해지해 주세요',
+    )
+  })
+
+  it('영어로도 알린다', () => {
+    expect(deleteSubscriptionNotice(withSubscription({ store: 'app_store' }), en)).toBe(
+      'Your subscription is still renewing. Deleting your account doesn’t cancel it, and you’ll keep being charged. Cancel it in the App Store first.',
+    )
+  })
+
+  it('해지를 예약했거나 끝난 구독에는 없다', () => {
+    expect(deleteSubscriptionNotice(withSubscription({ willRenew: false }), ko)).toBeNull()
+    expect(deleteSubscriptionNotice(withSubscription({ status: 'expired' }), ko)).toBeNull()
+  })
+
+  it('구독이 없거나 요금제 정보를 받지 못했으면 없다', () => {
+    expect(deleteSubscriptionNotice(trialPlan, ko)).toBeNull()
+    expect(deleteSubscriptionNotice(readOnlyPlan, ko)).toBeNull()
+    expect(deleteSubscriptionNotice(null, ko)).toBeNull()
   })
 })
