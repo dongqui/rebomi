@@ -99,11 +99,13 @@ describe('LegalPage — 개인정보처리방침', () => {
   })
 
   it.each(['ko', 'en'] as const)(
-    '운영 주체와 연락처가 둘 다 없으면 아래 묶음을 그리지 않는다 (%s)',
+    '운영 주체와 연락처가 둘 다 없으면 그 두 줄이 없고 사업자 정보만 있다 (%s)',
     (locale) => {
       render(<LegalPage doc="privacy" locale={locale} operator={UNSET} />)
 
-      expect(screen.queryByRole('contentinfo')).toBeNull()
+      const footer = screen.getByRole('contentinfo')
+      expect(within(footer).queryAllByRole('paragraph')).toHaveLength(1)
+      expect(within(footer).getByTestId('business-info')).toBeDefined()
       expect(text()).not.toMatch(/운영 주체:|연락처:|Operator:|Contact:/)
       expect(text()).not.toMatch(/운영자 정보 준비 중|연락처 준비 중|details coming soon/)
     },
@@ -115,8 +117,9 @@ describe('LegalPage — 개인정보처리방침', () => {
     )
 
     const footer = screen.getByRole('contentinfo')
-    expect(footer.textContent).toBe('운영 주체: 시험 운영자')
-    expect(within(footer).queryAllByRole('paragraph')).toHaveLength(1)
+    expect(footer.textContent).toContain('운영 주체: 시험 운영자')
+    expect(footer.textContent).not.toContain('연락처:')
+    expect(within(footer).queryAllByRole('paragraph')).toHaveLength(2)
   })
 
   it('연락처만 있으면 운영 주체 줄은 없다', () => {
@@ -129,8 +132,9 @@ describe('LegalPage — 개인정보처리방침', () => {
     )
 
     const footer = screen.getByRole('contentinfo')
-    expect(footer.textContent).toBe('연락처: help@example.com')
-    expect(within(footer).queryAllByRole('paragraph')).toHaveLength(1)
+    expect(footer.textContent).toContain('연락처: help@example.com')
+    expect(footer.textContent).not.toContain('운영 주체:')
+    expect(within(footer).queryAllByRole('paragraph')).toHaveLength(2)
   })
 
   it('운영 주체와 연락처가 있으면 그 값을 보인다', () => {
@@ -448,5 +452,30 @@ describe('legalOperatorFromEnv', () => {
     vi.stubEnv('NEXT_PUBLIC_LEGAL_CONTACT', 'help@example.com')
 
     expect(legalOperatorFromEnv()).toEqual({ operator: '시험 운영자', contact: 'help@example.com' })
+  })
+})
+
+describe('LegalPage — 사업자 정보 (전자상거래법 제10조)', () => {
+  it.each(['privacy', 'terms', 'refund', 'pricing'] as const)(
+    '%s 문서 아래에 상호, 대표, 사업자등록번호, 통신판매업 신고번호, 주소, 전화가 있다',
+    (doc) => {
+      render(<LegalPage doc={doc} locale="ko" operator={UNSET} />)
+
+      const info = screen.getByTestId('business-info').textContent
+      expect(info).toContain('프로젝트엔 · 대표 김동진')
+      expect(info).toContain('사업자등록번호 432-33-01882')
+      expect(info).toContain('통신판매업신고 제2026-경기이천-0577호')
+      expect(info).toContain('경기도 이천시 경충대로2762번길 29-107, 102-S21호 (관고동)')
+      expect(info).toContain('전화 070-8095-3631')
+    },
+  )
+
+  it('영어에서도 같은 번호가 보인다', () => {
+    render(<LegalPage doc="terms" locale="en" operator={UNSET} />)
+
+    const info = screen.getByTestId('business-info').textContent
+    expect(info).toContain('Business registration no. 432-33-01882')
+    expect(info).toContain('Mail-order business report no. 제2026-경기이천-0577호')
+    expect(info).toContain('Tel +82 70-8095-3631')
   })
 })
