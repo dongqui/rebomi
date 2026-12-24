@@ -1,4 +1,5 @@
 import type { Locale } from '@/lib/locale'
+import { BUSINESS_INFO } from './business'
 import { DATED_DOCS, LEGAL_COPY, LEGAL_DOCS, LEGAL_PATHS, type LegalDoc } from './copy'
 import type { LegalOperator } from './operator'
 
@@ -83,27 +84,31 @@ export function LegalPage({
           ))}
         </main>
 
-        {(operator.operator !== null || operator.contact !== null) && (
-          <footer className="mt-10 border-t border-line pt-5 text-sm leading-[1.6] text-muted">
-            {operator.operator !== null && (
-              <p>
-                {c.operator}: {operator.operator}
-              </p>
-            )}
-            {operator.contact !== null && (
-              <p>
-                {c.contact}:{' '}
-                {isEmail(operator.contact) ? (
-                  <a href={`mailto:${operator.contact}`} className="underline underline-offset-2">
-                    {operator.contact}
-                  </a>
-                ) : (
-                  operator.contact
-                )}
-              </p>
-            )}
-          </footer>
-        )}
+        {/* 운영 주체·연락처 아래에 사업자 정보가 있다 (전자상거래법 제10조). 사업자 정보는 늘 보인다. */}
+        <footer className="mt-10 border-t border-line pt-5 text-sm leading-[1.6] text-muted">
+          {operator.operator !== null && (
+            <p>
+              {c.operator}: {operator.operator}
+            </p>
+          )}
+          {operator.contact !== null && (
+            <p>
+              {c.contact}:{' '}
+              {isEmail(operator.contact) ? (
+                <a href={`mailto:${operator.contact}`} className="underline underline-offset-2">
+                  {operator.contact}
+                </a>
+              ) : (
+                operator.contact
+              )}
+            </p>
+          )}
+          <p data-testid="business-info" className="mt-2 text-[13px]">
+            {BUSINESS_INFO[locale][0]}
+            <br />
+            {BUSINESS_INFO[locale][1]}
+          </p>
+        </footer>
       </div>
     </>
   )

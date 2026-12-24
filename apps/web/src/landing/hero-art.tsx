@@ -20,8 +20,14 @@ export function HeroCard({ copy }: { copy: LandingCopy['card'] }) {
       className="relative mx-auto mt-2 mb-11 h-[480px] w-[300px] select-none wide:mt-7 wide:mr-10"
     >
       <div aria-hidden="true" inert>
-        <div className={`${back} opacity-60`} style={{ transform: 'rotate(-7deg) translate(-20px, 8px)' }} />
-        <div className={`${back} opacity-80`} style={{ transform: 'rotate(5deg) translate(18px, 8px)' }} />
+        <div
+          className={`${back} opacity-60`}
+          style={{ transform: 'rotate(-7deg) translate(-20px, 8px)' }}
+        />
+        <div
+          className={`${back} opacity-80`}
+          style={{ transform: 'rotate(5deg) translate(18px, 8px)' }}
+        />
         <div
           className={`absolute inset-0 rounded-3xl ${cardShadow}`}
           style={{ transform: 'rotate(-1deg)' }}
@@ -29,7 +35,9 @@ export function HeroCard({ copy }: { copy: LandingCopy['card'] }) {
           <div className="absolute inset-0 flex flex-col overflow-hidden rounded-3xl border border-line bg-surface text-[15px] leading-normal text-body">
             <div className="flex min-h-[84px] flex-[0_1_176px] items-end justify-between bg-thumb bg-[repeating-linear-gradient(135deg,transparent_0_10px,rgba(127,127,127,0.08)_10px_20px)] px-3 py-2 font-mono text-[11px] text-muted">
               <span>{copy.thumb}</span>
-              <span className="rounded-md bg-black/60 px-1.5 py-px text-white">{copy.duration}</span>
+              <span className="rounded-md bg-black/60 px-1.5 py-px text-white">
+                {copy.duration}
+              </span>
             </div>
             <div className="flex flex-[1_0_auto] flex-col gap-2 px-5 pt-4 pb-5">
               <div className="line-clamp-2 text-xl leading-[1.4] font-bold text-strong">
