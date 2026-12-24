@@ -287,6 +287,8 @@ export type AppCopy = {
   errors: { unreachable: string; list: string }
   /** 요약 자리에 보이는 말. 요약이 없을 때 그 이유를 서로 다르게 알린다. */
   summary: {
+    /** 요약 위의 이름표. 요약은 AI가 본문을 읽고 만든 것임을 밝힌다 (목록·검색·최근 저장). */
+    aiSummary: string
     pageDescription: string
     pending: string
     failed: string
@@ -767,6 +769,7 @@ const ko: AppCopy = {
     list: '목록을 불러오지 못했어요. 다시 시도해 주세요.',
   },
   summary: {
+    aiSummary: 'AI 요약',
     pageDescription: '페이지 설명',
     pending: '요약을 준비하고 있어요',
     failed: '요약을 만들지 못했어요. 주소로는 찾을 수 있어요.',
@@ -1239,6 +1242,7 @@ const en: AppCopy = {
     list: 'We couldn’t load your list. Please try again.',
   },
   summary: {
+    aiSummary: 'AI summary',
     pageDescription: 'Page description',
     pending: 'Preparing the summary',
     failed: 'Couldn’t create a summary. You can still find it by URL.',

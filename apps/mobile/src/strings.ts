@@ -486,6 +486,7 @@ const ko = {
   } as Record<ExtractionLevel, string>,
   /** 요약 자리에 보이는 말 (summary.md §5). */
   summary: {
+    aiSummary: 'AI 요약',
     pageDescription: '페이지 설명',
     pending: '요약을 준비하고 있어요',
     failed: '요약을 만들지 못했어요',
@@ -905,6 +906,7 @@ const en: Strings = {
   },
   extraction: { full: 'Full text', partial: 'Partial text', metadata_only: 'Metadata only' },
   summary: {
+    aiSummary: 'AI summary',
     pageDescription: 'Page description',
     pending: 'Preparing the summary',
     failed: 'Couldn’t create a summary',

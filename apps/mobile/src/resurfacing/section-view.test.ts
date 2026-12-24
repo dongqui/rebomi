@@ -126,7 +126,7 @@ describe('listRowOf — 목록의 한 줄', () => {
     expect(listRowOf(card({ title: '글', extractionLevel: 'partial' }), false, NOW, ko)).toEqual({
       title: '글',
       facts: ['example.com', '3주 전 저장', ko.extraction.partial],
-      labels: [],
+      labels: ['AI 요약'],
       summary: { text: '요약', muted: false },
       dead: false,
     })
@@ -171,6 +171,11 @@ describe('listRowOf — 목록의 한 줄', () => {
       labels: ['The original page is gone'],
       summary: { text: en.summary.failed, muted: true },
     })
+  })
+
+  it('요약 위에는 AI 요약 이름표가 붙는다', () => {
+    expect(listRowOf(card(), false, NOW, ko).labels).toEqual(['AI 요약'])
+    expect(listRowOf(card(), false, NOW, en).labels).toEqual(['AI summary'])
   })
 
   it('요약이 없으면 그 이유를, 본문이 없으면 페이지 설명을 이름표와 함께 보인다', () => {
