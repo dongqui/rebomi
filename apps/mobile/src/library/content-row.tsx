@@ -14,7 +14,8 @@ type Props = {
 
 /**
  * 최근 저장의 한 줄 (디자인 RebomiMobile의 "최근 저장" 줄): 제목(없으면 주소), 요약 자리,
- * 출처 · 저장일 · 추출 수준. 줄 전체가 원문을 여는 버튼이다.
+ * 출처 · 저장일 · 추출 수준. 줄 전체가 원문을 여는 버튼이다. 요약 앞에는 "AI 요약", 페이지가
+ * 밝힌 설명 앞에는 "페이지 설명" 이름표를 단다.
  */
 export function ContentRow({ content, now, onOpen }: Props) {
   const theme = useTheme()
@@ -39,7 +40,12 @@ export function ContentRow({ content, now, onOpen }: Props) {
 
       {(summary.kind === 'summary' || summary.kind === 'description') && (
         <Text numberOfLines={1} style={[styles.summary, { color: theme.textSub }]}>
-          {summary.kind === 'description' ? `${strings.summary.pageDescription} · ` : ''}
+          <Text style={[styles.label, { color: theme.textMuted }]}>
+            {summary.kind === 'summary'
+              ? strings.summary.aiSummary
+              : strings.summary.pageDescription}
+            {' · '}
+          </Text>
           {summary.text}
         </Text>
       )}
@@ -77,6 +83,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 15, lineHeight: 22.5, fontWeight: '600' },
   summary: { fontSize: 14, lineHeight: 21 },
+  label: { fontWeight: '600' },
   pending: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   facts: { fontSize: 13, lineHeight: 19.5 },

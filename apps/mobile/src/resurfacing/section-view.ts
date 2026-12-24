@@ -76,7 +76,7 @@ export type ListRowView = {
  * 목록의 한 줄 (디자인 RebomiMobile의 목록 시안, 공용 kit의 text 레이아웃). 웹의 `ListRow` 와
  * 같은 규칙이다.
  *
- * 원문이 사라진 줄은 요약 위에 카드와 같은 이름표를 달고(요약이 없으면 "원문 페이지가
+ * 요약 위에는 "AI 요약" 이름표를 단다. 원문이 사라진 줄은 요약 위에 카드와 같은 이름표를 달고(요약이 없으면 "원문 페이지가
  * 사라졌어요"), 원문을 연 줄은 정보 줄 끝에 "방금 열어 봄"(전에 열었으면 "열어 봄")을 단다.
  */
 export function listRowOf(
@@ -101,6 +101,8 @@ export function listRowOf(
   const labels: string[] = []
   if (dead) labels.push(view.kind === 'summary' ? t.labelDead : t.dGone)
   if (view.kind === 'description') labels.push(strings.summary.pageDescription)
+  // 사라진 원문의 요약은 위의 이름표가 이미 AI 요약임을 밝힌다.
+  if (view.kind === 'summary' && !dead) labels.push(strings.summary.aiSummary)
 
   return {
     title: content.title ?? content.url,

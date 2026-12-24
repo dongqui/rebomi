@@ -418,6 +418,11 @@ function ResultRow({
       </Text>
 
       {summary.kind === 'summary' && (
+        <Text style={[styles.evidenceLabel, { color: theme.textMuted }]}>
+          {strings.summary.aiSummary}
+        </Text>
+      )}
+      {summary.kind === 'summary' && (
         <Text style={[styles.body, { color: theme.textSub }]}>
           {inSummary ? <Highlighted match={inSummary} theme={theme} /> : summary.text}
         </Text>

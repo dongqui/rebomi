@@ -345,6 +345,8 @@ describe('요약 자리 (SUM-3~5)', () => {
     })
 
     expect(row.getByText('도파민 단식의 효과를 정리한 글이다.')).toBeDefined()
+    // 요약 위에 AI가 만든 요약임을 밝히는 이름표가 붙는다.
+    expect(row.getByText('AI 요약')).toBeDefined()
     expect(row.getByText('읽을 글')).toBeDefined()
     expect(row.getByText('example.com')).toBeDefined()
   })
@@ -368,6 +370,7 @@ describe('요약 자리 (SUM-3~5)', () => {
     })
 
     expect(row.getByText('페이지 설명')).toBeDefined()
+    expect(row.queryByText('AI 요약')).toBeNull()
     expect(row.getByText('일주일 식재료를 소분하는 방법')).toBeDefined()
   })
 

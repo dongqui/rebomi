@@ -457,7 +457,8 @@ function ListRow({
             {summaryViewOf(content).kind === 'summary' ? t.labelDead : t.dGone}
           </span>
         )}
-        <ContentSummary content={content} />
+        {/* 사라진 원문의 요약은 위의 이름표가 이미 AI 요약임을 밝힌다. */}
+        <ContentSummary content={content} label={!dead} />
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {!dead && (
