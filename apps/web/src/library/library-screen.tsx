@@ -8,6 +8,7 @@ import {
   type ImportedFolder,
 } from '@rebomi/api-contract'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { DetailPanel } from '@/resurfacing/detail-panel'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
@@ -231,6 +232,8 @@ export function LibraryScreen({
   const [picking, setPicking] = useState<{ key: string; ids: ReadonlySet<string> } | null>(null)
   const [memoOf, setMemoOf] = useState<{ key: string; id: string } | null>(null)
   const [deleting, setDeleting] = useState(false)
+  // 자세히 보기로 연 콘텐츠의 id. 목록에서 빠지면(삭제·보기 전환) 패널도 닫힌다.
+  const [detailId, setDetailId] = useState<string | null>(null)
   // 같은 목록으로 돌아와도 이어지지 않게, 목록이 바뀌는 그때 비운다.
   const [seenKey, setSeenKey] = useState(list.key)
   if (seenKey !== list.key) {
@@ -289,6 +292,7 @@ export function LibraryScreen({
         const polled = item.metadataStatus === 'pending' ? fresh.get(item.id) : undefined
         return polled ? { ...polled, note: item.note } : item
       })
+  const detail = detailId === null ? undefined : shown.find((item) => item.id === detailId)
 
   const selecting = all && picking !== null && picking.key === list.key
   const picked = selecting ? shown.filter((item) => picking.ids.has(item.id)) : []
@@ -701,6 +705,12 @@ export function LibraryScreen({
                         </>
                       ) : (
                         <>
+                          <RowAction
+                            label={copy.resurfacing.detailsLabel(title)}
+                            onClick={() => setDetailId(content.id)}
+                          >
+                            {copy.resurfacing.details}
+                          </RowAction>
                           {!dead && (
                             <a
                               href={content.url}
@@ -760,6 +770,10 @@ export function LibraryScreen({
             {copy.home.more}
           </Button>
         </div>
+      )}
+
+      {detail !== undefined && (
+        <DetailPanel content={detail} onOpen={() => {}} onClose={() => setDetailId(null)} />
       )}
 
       {confirm !== null && (

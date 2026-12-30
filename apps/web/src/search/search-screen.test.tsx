@@ -1005,3 +1005,34 @@ describe('삭제', () => {
     expect(actions(requests)).toEqual([])
   })
 })
+
+describe('자세히 보기 (summary.md SUM-7)', () => {
+  it('결과의 자세히 보기는 패널에서 요약과 핵심 내용을 보이고, 거기서 원문을 열면 순위를 알린다', async () => {
+    const items = [
+      result({ title: '첫째' }),
+      result({
+        title: '둘째',
+        summaryStatus: 'done',
+        summary: '둘째 글의 요약이에요.',
+        summaryPoints: ['둘째의 포인트'],
+      }),
+    ]
+    const fake = await setup({ search: () => found(items) })
+    await search('글')
+    await screen.findAllByRole('article')
+
+    await userEvent.click(screen.getByRole('button', { name: '자세히 보기: 둘째' }))
+    const panel = within(screen.getByRole('dialog', { name: '자세히' }))
+    expect(panel.getByText('둘째 글의 요약이에요.')).toBeDefined()
+    expect(panel.getByText('둘째의 포인트')).toBeDefined()
+
+    fireEvent.click(panel.getByRole('link', { name: /둘째/ }))
+
+    expect(screen.queryByRole('dialog', { name: '자세히' })).toBeNull()
+    await waitFor(() =>
+      expect(fake.requests.filter((r) => r.path === '/events').map((r) => r.body)).toEqual([
+        { type: 'search_result_opened', contentId: items[1]!.content.id, position: 2 },
+      ]),
+    )
+  })
+})

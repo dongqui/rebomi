@@ -314,6 +314,8 @@ export type AppCopy = {
     prev: string
     backLong: string
     details: string
+    /** 줄마다 있는 "자세히 보기" 버튼의 이름 (보관함·검색). */
+    detailsLabel: (title: string) => string
     detailTitle: string
     close: string
     aiSummary: string
@@ -795,6 +797,7 @@ const ko: AppCopy = {
     prev: '이전 콘텐츠',
     backLong: '이전 콘텐츠로 돌아가기',
     details: '자세히 보기',
+    detailsLabel: (title) => `자세히 보기: ${title}`,
     detailTitle: '자세히',
     close: '닫기',
     aiSummary: 'AI 요약',
@@ -1266,6 +1269,7 @@ const en: AppCopy = {
     prev: 'Previous item',
     backLong: 'Go back to the previous item',
     details: 'See details',
+    detailsLabel: (title) => `See details: ${title}`,
     detailTitle: 'Details',
     close: 'Close',
     aiSummary: 'AI summary',
