@@ -285,21 +285,23 @@ describe('가져온 폴더 (RES-3)', () => {
     server().open()
 
     await radio('주 3회')
-    expect(screen.queryByRole('heading', { name: '가져온 북마크' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: '다시 보여줄 북마크 폴더' })).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
   })
 
   it('가져온 폴더가 있으면 폴더마다 개수와 함께 보이고, 고르기 전에는 모두 빠져 있다', async () => {
     server({ folders: FOLDERS }).open()
 
-    expect(await screen.findByRole('heading', { level: 2, name: '가져온 북마크' })).toBeDefined()
+    expect(
+      await screen.findByRole('heading', { level: 2, name: '다시 보여줄 북마크 폴더' }),
+    ).toBeDefined()
     expect((await folderBox('개발 / 프론트엔드')).checked).toBe(false)
     expect((await folderBox('읽을거리')).checked).toBe(false)
     expect(screen.getByText('1,212개')).toBeDefined()
     expect(screen.getByText('128개')).toBeDefined()
     expect(
       screen.getByText(
-        '가져온 북마크는 폴더를 고르기 전까지 다시 보여드리지 않아요. 직접 저장한 것은 늘 포함돼요.',
+        '체크한 폴더의 북마크만 다시 보여드려요. 고르지 않은 폴더는 나오지 않아요. 직접 저장한 것은 늘 포함돼요.',
       ),
     ).toBeDefined()
   })
