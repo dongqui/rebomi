@@ -2,13 +2,16 @@
 
 import type { Content } from '@rebomi/api-contract'
 import { useEffect, useRef } from 'react'
+import { ContentSummary, summaryViewOf } from '@/library/content-summary'
 import { formatDate } from '@/library/labels'
 import { useCopy, useLocale } from '@/shell/locale-context'
 import { IconButton } from '@/ui/buttons'
 
 /**
  * 자세히 보기 (디자인 RebomiWeb의 오른쪽 패널). 제목 → 요약 → 자세히 → 원문으로 이어지는
- * 세 번째 단계다: 핵심 내용, 메모, 저장한 날·출처·본문 상태.
+ * 세 번째 단계다: 요약 전체, 핵심 내용, 메모, 저장한 날·출처·본문 상태. 홈의 재노출 카드뿐
+ * 아니라 보관함과 검색의 줄에서도 연다 — 목록은 요약을 두 줄로 자르고, 끝까지 읽는 자리가
+ * 여기다 (summary.md SUM-7).
  *
  * "원문 보기"를 누르면 원문이 새 탭에서 열리고 패널은 닫힌다. 출처는 주소에서 `https://`
  * 를 뗀 것이다. 디자인의 "분량"과 "재노출" 줄은 서버가 주는 값이 없어 싣지 않았다.
@@ -37,6 +40,9 @@ export function DetailPanel({
 
   const dead = content.linkState === 'dead'
   const title = content.title ?? content.url
+  // 원문이 사라진 콘텐츠는 남아 있는 요약만 보인다. 요약 상태 안내는 싣지 않는다.
+  const summary = summaryViewOf(content)
+  const showSummary = !dead || summary.kind === 'summary' || summary.kind === 'description'
   const rows: [string, string][] = [
     [t.dSavedOn, formatDate(new Date(content.savedAt), locale)],
     [t.dSource, content.url.replace(/^https?:\/\//i, '')],
@@ -81,6 +87,8 @@ export function DetailPanel({
         <h2 className="text-xl leading-[1.4] font-bold [overflow-wrap:anywhere] text-strong">
           {title}
         </h2>
+
+        {showSummary && <ContentSummary content={content} className="text-base leading-[1.55]" />}
 
         {content.summaryPoints.length > 0 && (
           <div>

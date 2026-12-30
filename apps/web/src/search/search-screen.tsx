@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ContentFacts } from '@/library/content-meta'
 import { ContentSummary, summaryViewOf } from '@/library/content-summary'
 import { ContentThumb } from '@/library/content-thumb'
+import { DetailPanel } from '@/resurfacing/detail-panel'
 import { useCopy } from '@/shell/locale-context'
 import { Button, IconButton } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
@@ -145,11 +146,13 @@ function ResultRow({
   result,
   now,
   onOpen,
+  onDetail,
   onDelete,
 }: {
   result: SearchResult
   now: Date
   onOpen: () => void
+  onDetail: () => void
   onDelete: () => void
 }) {
   const copy = useCopy()
@@ -190,6 +193,14 @@ function ResultRow({
         >
           {copy.home.open}
         </a>
+        <button
+          type="button"
+          onClick={onDetail}
+          aria-label={copy.resurfacing.detailsLabel(title)}
+          className="inline-flex h-8 cursor-pointer items-center rounded-[10px] bg-fill px-3 text-[13px] leading-[1.252] font-semibold text-strong hover:bg-fill-pressed"
+        >
+          {copy.resurfacing.details}
+        </button>
         <RowMenu onDelete={onDelete} />
       </div>
     </article>
@@ -220,6 +231,8 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
   // 저장일 표기의 기준 시각. 화면이 뜰 때 한 번 정한다.
   const [now] = useState(clock)
   const [deleting, setDeleting] = useState<SearchResult | null>(null)
+  // 자세히 보기로 연 결과와 그 순위. 패널에서 원문을 열면 그 결과를 연 것으로 센다.
+  const [detail, setDetail] = useState<{ result: SearchResult; rank: number } | null>(null)
   // 받은 결과 가운데 요약을 아직 만드는 것이 있을 때만 그 안내를 붙인다 — 없는데 말하지 않는다.
   const somePending =
     view.kind === 'results' &&
@@ -318,6 +331,7 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
               result={result}
               now={now}
               onOpen={() => search.opened(result, index + 1)}
+              onDetail={() => setDetail({ result, rank: index + 1 })}
               onDelete={() => setDeleting(result)}
             />
           ))}
@@ -340,6 +354,14 @@ export function SearchScreen({ now: clock = () => new Date() }: { now?: () => Da
             </div>
           )}
         </>
+      )}
+
+      {detail !== null && (
+        <DetailPanel
+          content={detail.result.content}
+          onOpen={() => search.opened(detail.result, detail.rank)}
+          onClose={() => setDetail(null)}
+        />
       )}
 
       {deleting !== null && (

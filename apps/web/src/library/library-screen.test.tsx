@@ -1331,3 +1331,36 @@ describe('불러오는 동안 (Issue #197)', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 })
+
+describe('자세히 보기 (summary.md SUM-7)', () => {
+  it('줄의 자세히 보기를 누르면 패널에서 요약 전체와 핵심 내용을 보인다', async () => {
+    await setup([
+      saved({
+        title: '긴 글',
+        summaryStatus: 'done',
+        summary: '목록에서는 두 줄로 잘리는 요약이에요.',
+        summaryPoints: ['첫째 포인트', '둘째 포인트'],
+      }),
+    ])
+
+    const row = await rowOf('긴 글')
+    await userEvent.click(row.getByRole('button', { name: '자세히 보기: 긴 글' }))
+
+    const panel = within(screen.getByRole('dialog', { name: '자세히' }))
+    expect(panel.getByText('AI 요약')).toBeDefined()
+    expect(panel.getByText('목록에서는 두 줄로 잘리는 요약이에요.')).toBeDefined()
+    expect(panel.getByText('핵심 내용')).toBeDefined()
+    expect(panel.getByText('둘째 포인트')).toBeDefined()
+    expect(panel.getByRole('link', { name: '원문 보기: 긴 글' })).toBeDefined()
+
+    await userEvent.click(panel.getByRole('button', { name: '닫기' }))
+    expect(screen.queryByRole('dialog', { name: '자세히' })).toBeNull()
+  })
+
+  it('휴지통의 줄에는 자세히 보기가 없다', async () => {
+    await setup([trashed({ title: '버린 글' })], { at: '/app/library?view=trash' })
+
+    const row = await rowOf('버린 글')
+    expect(row.queryByRole('button', { name: /자세히 보기/ })).toBeNull()
+  })
+})
