@@ -63,6 +63,20 @@ beforeAll(async () => {
     response.writeHead(301, { location: '/article' })
     response.end()
   })
+  // 로그인해야 보이는 글: 로그인 화면으로 넘긴다. 그 화면은 글처럼 읽히는 HTML이다.
+  server.on('/members/post', (_request, response) => {
+    response.writeHead(302, { location: '/login?next=%2Fmembers%2Fpost' })
+    response.end()
+  })
+  server.on('/login', (_request, response) => html(response, ARTICLE_HTML))
+  server.on('/forbidden', (_request, response) => {
+    response.writeHead(403)
+    response.end()
+  })
+  server.on('/unauthorized', (_request, response) => {
+    response.writeHead(401)
+    response.end()
+  })
 })
 
 afterEach(async () => {
@@ -282,6 +296,59 @@ describe('content-process 잡', () => {
       // 저장한 주소는 바꾸지 않는다.
       url: server.url('/moved'),
     })
+  })
+
+  it('로그인 화면으로 넘겨지면 그 화면의 제목과 글을 쓰지 않고 본문 없음으로 둔다', async () => {
+    await start()
+    const id = await saveContent(server.url('/members/post'))
+
+    const content = await processed(id)
+
+    expect(content).toMatchObject({
+      metadataStatus: 'failed',
+      extractionLevel: 'metadata_only',
+      summaryStatus: 'no_content',
+      title: null,
+      description: null,
+      imageUrl: null,
+    })
+    expect(await bodyOf(id)).toBeNull()
+    expect(summaryRequests).not.toContain(id)
+    // 다시 시도하지 않는다. 링크가 사라진 것으로 보지도 않는다.
+    expect(server.hits('/members/post')).toBe(1)
+    expect(content.linkGoneSince).toBeNull()
+    expect(logs).toContainEqual({
+      message: 'worker: content-process failed',
+      context: { contentId: id, reason: 'login_redirect', retryCount: 0 },
+    })
+  })
+
+  it('로그인 페이지 자체를 저장했으면 그 페이지를 그대로 처리한다', async () => {
+    await start()
+    const id = await saveContent(server.url('/login'))
+
+    const content = await processed(id)
+
+    expect(content).toMatchObject({ metadataStatus: 'done', extractionLevel: 'full' })
+  })
+
+  it.each([
+    ['403', '/forbidden'],
+    ['401', '/unauthorized'],
+  ])('권한이 없다는 응답(%s)은 다시 시도하지 않고 본문 없음으로 둔다', async (_status, path) => {
+    await start()
+    const id = await saveContent(server.url(path))
+
+    const content = await processed(id)
+
+    expect(content).toMatchObject({
+      metadataStatus: 'failed',
+      extractionLevel: 'metadata_only',
+      summaryStatus: 'no_content',
+    })
+    expect(await bodyOf(id)).toBeNull()
+    expect(server.hits(path)).toBe(1)
+    expect(content.linkGoneSince).toBeNull()
   })
 
   it('저장한 쪽이 먼저 채운 제목은 덮어쓰지 않는다', async () => {

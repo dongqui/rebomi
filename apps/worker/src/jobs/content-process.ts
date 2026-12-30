@@ -2,6 +2,7 @@ import { nextLinkWatch, youtubeVideoIdOf, type ContentProcessPayload } from '@re
 import { and, eq, isNull, schema, sql, type Db } from '@rebomi/db'
 import { extractPage, type ExtractedPage } from '../extract.js'
 import { FetchPageError, type FetchedPage } from '../fetch-page.js'
+import { isLoginRedirect } from '../login-wall.js'
 import { probeResultOfFailure } from '../link-probe.js'
 
 const { contents, contentBodies } = schema
@@ -49,6 +50,7 @@ export type ContentProcessHandler = (
  * | 본문 추출됨 | full | done | 그대로(pending) |
  * | 본문 없음 | 그대로 | done | no_content |
  * | 영구 오류·재시도 소진 | 그대로 | failed | no_content |
+ * | 로그인 화면으로 넘겨짐 (제목·설명·글을 쓰지 않는다) | 그대로 | failed | no_content |
  * | YouTube 영상 — 제목·설명·이미지만 가져온다 | 그대로 | done, 못 가져오면 failed | 그대로(pending). 페이지가 사라졌으면 no_content |
  *
  * 일시 오류는 던져서 pg-boss가 다시 시도하게 한다. 마지막 시도에서는 던지지 않고
@@ -250,6 +252,23 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
     // 서버가 가져오면 로그인 화면이 나오는 곳(Reddit, X)이 많다.
     const keepText = content.extractionLevel === 'partial'
 
+    /**
+     * 페이지를 쓰지 못한다. 실패로 적고, 페이지 없이도 할 수 있는 일(공유 텍스트·영상의 요약,
+     * 제목·설명의 임베딩)은 넘긴다. `gone` 은 페이지가 사라졌다는 뜻이다.
+     */
+    const giveUp = async (context: Record<string, unknown>, gone: boolean): Promise<void> => {
+      // 사라진 페이지의 영상은 모델도 읽지 못한다. 그 밖의 실패(차단, 시간 초과)는 영상과
+      // 무관할 수 있어 요약은 해 본다.
+      const summarize = video && !gone
+      await markFailed(contentId, summarize)
+      if (gone) await startLinkWatch(contentId)
+      // 공유 텍스트가 있으면 페이지를 가져오지 못해도 그 글로 요약한다.
+      if (summarize || keepText) await enqueueSummary(contentId)
+      // 페이지를 가져오지 못해도 저장한 쪽이 보낸 제목·설명·공유 텍스트가 있을 수 있다.
+      await enqueueEmbedding(contentId)
+      log('worker: content-process failed', context)
+    }
+
     let page: FetchedPage
     try {
       page = await fetchPage(content.url)
@@ -263,18 +282,14 @@ export function createContentProcessHandler(deps: ContentProcessDeps): ContentPr
         log('worker: content-process will retry', context)
         throw error
       }
+      await giveUp(context, probeResultOfFailure(error) === 'gone')
+      return
+    }
 
-      // 사라진 페이지의 영상은 모델도 읽지 못한다. 그 밖의 실패(차단, 시간 초과)는 영상과
-      // 무관할 수 있어 요약은 해 본다.
-      const gone = probeResultOfFailure(error) === 'gone'
-      const summarize = video && !gone
-      await markFailed(contentId, summarize)
-      if (gone) await startLinkWatch(contentId)
-      // 공유 텍스트가 있으면 페이지를 가져오지 못해도 그 글로 요약한다.
-      if (summarize || keepText) await enqueueSummary(contentId)
-      // 페이지를 가져오지 못해도 저장한 쪽이 보낸 제목·설명·공유 텍스트가 있을 수 있다.
-      await enqueueEmbedding(contentId)
-      log('worker: content-process failed', context)
+    // 로그인 화면으로 넘겨졌다. 그 화면의 제목과 글은 저장한 글의 것이 아니므로 쓰지 않는다 —
+    // 응답이 401·403인 것과 같게 다룬다 (capture.md CAP-7, `login-wall.ts`).
+    if (isLoginRedirect(content.url, page.url)) {
+      await giveUp({ contentId, reason: 'login_redirect', retryCount: attempt.retryCount }, false)
       return
     }
 
