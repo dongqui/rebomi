@@ -20,7 +20,7 @@ import { Sheet } from '../ui/sheet'
 import { Snackbar } from '../ui/snackbar'
 import { useStrings } from '../use-strings'
 import type { ContentListState } from './content-list'
-import { factsOf, type FailReason } from './labels'
+import { factsOf, summaryViewOf, type FailReason } from './labels'
 import type { LibraryNotice, LibraryStore, LibraryView } from './library-store'
 import { useLibrary } from './use-library'
 
@@ -349,6 +349,8 @@ function Row({
 }) {
   const t = strings.library
   const title = content.title ?? content.url
+  const summary = summaryViewOf(content)
+  const dead = content.linkState === 'dead'
 
   return (
     <View
@@ -363,12 +365,25 @@ function Row({
         <Text style={[styles.meta, { color: theme.textMuted }]}>
           {factsOf(content, now, strings).join(' · ')}
         </Text>
-        {content.summary !== null && content.summary !== '' && (
-          <Text numberOfLines={2} style={[styles.body, styles.gap8, { color: theme.textSub }]}>
-            {content.summary}
+        {(summary.kind === 'summary' || summary.kind === 'description') && (
+          <View style={styles.gap8}>
+            <Text style={[styles.memoLabel, { color: theme.textMuted }]}>
+              {summary.kind === 'summary'
+                ? strings.summary.aiSummary
+                : strings.summary.pageDescription}
+            </Text>
+            <Text numberOfLines={2} style={[styles.body, { color: theme.textSub }]}>
+              {summary.text}
+            </Text>
+          </View>
+        )}
+        {/* 요약이 없으면 그 까닭을 같은 자리에 적는다. 원문이 사라진 줄은 아래의 안내가 대신한다. */}
+        {summary.kind !== 'summary' && summary.kind !== 'description' && !dead && (
+          <Text style={[styles.body, styles.gap8, { color: theme.textMuted }]}>
+            {strings.summary[summary.kind]}
           </Text>
         )}
-        {content.linkState === 'dead' && (
+        {dead && (
           <Text style={[styles.dead, styles.gap8, { color: theme.textSub }]}>{t.deadNote}</Text>
         )}
         {content.note !== null && content.note !== '' && (

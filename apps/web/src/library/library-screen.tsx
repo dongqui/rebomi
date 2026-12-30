@@ -169,6 +169,12 @@ function ListSkeleton() {
   )
 }
 
+/** 요약이나 페이지 설명처럼 글이 있는가. 없으면 요약 자리에는 상태 안내가 온다. */
+function hasSummaryText(content: Content): boolean {
+  const kind = summaryViewOf(content).kind
+  return kind === 'summary' || kind === 'description'
+}
+
 /**
  * 보관함·정리·휴지통 (디자인 RebomiLibrary의 웹, library.md LIB-1·3·4·5·6·7·8·9).
  *
@@ -633,7 +639,9 @@ export function LibraryScreen({
                     <div className="mt-[3px]">
                       <ContentFacts content={content} now={now} />
                     </div>
-                    {summaryViewOf(content).kind === 'summary' && (
+                    {/* 요약이 없으면 그 까닭을 같은 자리에 적는다 (summary.md SUM-3). 원문이 사라진
+                        줄은 아래의 안내가 대신한다. */}
+                    {(!dead || hasSummaryText(content)) && (
                       <ContentSummary content={content} clamp={2} className="mt-2" />
                     )}
                     {dead && <p className="mt-2 text-sm text-sub">{copy.library.deadNote}</p>}
