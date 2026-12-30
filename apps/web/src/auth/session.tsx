@@ -11,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { writeSignedInHint } from './signed-in-hint'
 import type { ObservableTokenStore } from './token-store'
 
 /**
@@ -78,6 +79,12 @@ export function SessionProvider({ client, tokens, children }: Props) {
       }),
     [tokens],
   )
+
+  // 랜딩이 버튼을 고르도록 적어 둔다. 서버에 닿지 못했을 때는 모르는 것이라 그대로 둔다.
+  useEffect(() => {
+    if (status === 'signed-in') writeSignedInHint(true)
+    else if (status === 'signed-out') writeSignedInHint(false)
+  }, [status])
 
   const signIn = useCallback(
     async (provider: AuthProvider, idToken: string, name?: string) => {

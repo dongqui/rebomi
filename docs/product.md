@@ -91,7 +91,7 @@ Readwise·Recall은 "읽은 것의 암기", Rebomi는 "읽지 않은 것의 재�
 | 휴지통 | 삭제한 콘텐츠, 복구, 완전히 지우기, 휴지통 비우기 | [library](features/library.md) |
 | 보관함 | 휴지통에 있지 않은 모든 콘텐츠, 요약, 최근순·오래된 순, 가져온 폴더별 필터, 삭제, 선택 일괄 삭제. Inbox 화면은 두지 않는다(2026-11-30) | [library](features/library.md) |
 | 정리 | 링크 소멸 콘텐츠의 일괄 삭제 제안. 가져오기 직후 진입 유도 | [library](features/library.md) |
-| 랜딩 | 출시 전 대기 명단 등록. 웹의 첫 주소(`/`)이고, 위 화면들은 로그인한 뒤의 `/app` 아래에 있다 | [waitlist](features/waitlist.md) |
+| 랜딩 | 무엇을 하는지 보여 주고 로그인(로그인해 있으면 앱)으로 보낸다. 웹의 첫 주소(`/`)이고, 위 화면들은 로그인한 뒤의 `/app` 아래에 있다 | [waitlist](features/waitlist.md) |
 | 설정 (마이페이지) | 이름·이메일, 요금제, 문의, 로그아웃. 계정·동기화, 재노출 주기·대상, 푸시, 북마크 가져오기, 내보내기·삭제. 설정 화면을 따로 두지 않고 마이페이지가 대신한다(2026-11-25) | [mypage](features/mypage.md), [account](features/account.md), [billing](features/billing.md) |
 
 ## 5. 기능 문서
@@ -106,7 +106,7 @@ Readwise·Recall은 "읽은 것의 암기", Rebomi는 "읽지 않은 것의 재�
 | [resurfacing](features/resurfacing.md) | 재노출 선정, 대상 풀, 홈 피드, 빈도 설정, 푸시 |
 | [library](features/library.md) | 보관함·휴지통, 메모, 필터, 정리 화면, 일괄 삭제 |
 | [billing](features/billing.md) | 체험·유료 요금제와 읽기 전용, AI 한도, 결제 |
-| [waitlist](features/waitlist.md) | 출시 전 대기 명단 랜딩과 수요 확인 설문 (P0 기능이 아니다. 원문에 없어 2026-11-17에 추가) |
+| [waitlist](features/waitlist.md) | 광고 랜딩. 출시 전 대기 명단과 수요 확인 설문이었고 2026-12-30에 로그인 버튼으로 바꿨다 (P0 기능이 아니다. 원문에 없어 2026-11-17에 추가) |
 | [mypage](features/mypage.md) | 마이페이지(설정을 대신한다): 이름·이메일·요금제 표시, 이름 수정, 문의 폼 (원문 §5.6에 화면의 자리가 없어 2026-11-25에 추가) |
 
 ## 6. 우선순위

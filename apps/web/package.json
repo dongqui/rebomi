@@ -15,7 +15,6 @@
     "@paddle/paddle-js": "1.6.6",
     "@rebomi/api-client": "workspace:*",
     "@rebomi/api-contract": "workspace:*",
-    "@rebomi/db": "workspace:*",
     "@vercel/analytics": "^2.0.1",
     "next": "^16.4.6",
     "react": "^19.3.1",

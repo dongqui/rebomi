@@ -1,7 +1,7 @@
-import type { WaitlistLocale } from '@rebomi/api-contract'
 import { BUSINESS_CONTACT_LABEL, BUSINESS_INFO } from '@/legal/business'
 import { LEGAL_COPY, LEGAL_PATHS, type LegalDoc } from '@/legal/copy'
 import { DEFAULT_LEGAL_OPERATOR } from '@/legal/operator'
+import type { LandingLocale } from './locale'
 
 /** 푸터의 문서 링크. 디자인 RebomiLanding의 순서다. */
 const FOOTER_DOCS: LegalDoc[] = ['pricing', 'terms', 'privacy', 'refund']
@@ -16,7 +16,7 @@ export function LandingFooter({
   note,
   wrap,
 }: {
-  locale: WaitlistLocale
+  locale: LandingLocale
   note: string
   /** 랜딩의 가로 폭 묶음. */
   wrap: string

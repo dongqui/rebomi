@@ -1,16 +1,15 @@
-import type { WaitlistHeadline, WaitlistHero, WaitlistLocale } from '@rebomi/api-contract'
 import type { ReactNode } from 'react'
 import { COPY } from './copy'
 import { HeroCard, HeroNotice } from './hero-art'
+import { LandingCta } from './landing-cta'
 import { LandingFooter } from './landing-footer'
-import { LandingShell } from './landing-shell'
-import type { LandingUtm } from './locale'
+import type { LandingHeadline, LandingHero, LandingLocale } from './locale'
 import { PhonePreview } from './phone-preview'
-import { JoinButton } from './waitlist'
 
 /*
- * 대기 명단 랜딩 (waitlist.md WAIT-2). 구성과 치수는 디자인(RebomiLanding) 그대로다:
- * 히어로 → 문제 제기(저장함 더미) → 하는 일 네 가지 → 마지막 등록 버튼 → 푸터.
+ * 랜딩 (waitlist.md WAIT-2). 구성과 치수는 디자인(RebomiLanding) 그대로다:
+ * 히어로 → 문제 제기(저장함 더미) → 하는 일 네 가지 → 마지막 버튼 → 푸터.
+ * 버튼은 로그인 화면이나 앱으로 간다 (WAIT-14).
  *
  * 좁은 화면(860px 이하)이 기본이고 `wide:` 가 그보다 넓은 화면이다.
  */
@@ -39,12 +38,10 @@ export function LandingPage({
   locale,
   headline,
   hero,
-  utm = {},
 }: {
-  locale: WaitlistLocale
-  headline: WaitlistHeadline
-  hero: WaitlistHero
-  utm?: LandingUtm
+  locale: LandingLocale
+  headline: LandingHeadline
+  hero: LandingHero
 }) {
   const c = COPY[locale]
   const [line1, line2] = c.headlines[headline]
@@ -52,7 +49,7 @@ export function LandingPage({
   const solo = hero === 'none'
 
   return (
-    <LandingShell locale={locale} headline={headline} hero={hero} utm={utm}>
+    <>
       <header className={`${wrap} flex h-14 items-center justify-between wide:h-16`}>
         <div className="text-xl font-bold tracking-[-0.01em] text-strong">Rebomi</div>
       </header>
@@ -84,7 +81,7 @@ export function LandingPage({
               {headline === 'progress' ? c.ledeProgress : c.lede}
             </p>
             <div className="flex">
-              <JoinButton />
+              <LandingCta login={c.login} openApp={c.openApp} />
             </div>
           </div>
           {hero === 'card' && <HeroCard copy={c.card} />}
@@ -215,14 +212,14 @@ export function LandingPage({
               {c.endTitle}
             </h2>
             <div className="flex justify-center">
-              <JoinButton />
+              <LandingCta login={c.login} openApp={c.openApp} />
             </div>
           </div>
         </section>
       </main>
 
       <LandingFooter locale={locale} note={c.footer} wrap={wrap} />
-    </LandingShell>
+    </>
   )
 }
 
