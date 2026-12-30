@@ -20,7 +20,6 @@ import {
 } from './routes/resurfacing-unsubscribe.js'
 import { registerHealthRoute } from './routes/health.js'
 import { registerSearchRoutes, type SearchDeps } from './routes/search.js'
-import { registerWaitlistRoutes } from './routes/waitlist.js'
 
 export type { BillingDeps, SearchDeps }
 
@@ -109,7 +108,6 @@ export function buildApp(deps: BuildAppDeps): FastifyInstance {
     db: deps.db,
     unsubscribe: deps.resurfacingUnsubscribe,
   })
-  registerWaitlistRoutes(app, { db: deps.db })
   registerInquiryRoutes(app, { db: deps.db, mail: deps.inquiryMail })
   registerPushRoutes(app, { db: deps.db, now: deps.now })
   registerBillingRoutes(app, { db: deps.db, billing: deps.billing, now: deps.now })

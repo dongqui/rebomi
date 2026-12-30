@@ -69,14 +69,16 @@ export function TextButton({ type = 'button', children, ...rest }: ButtonProps) 
   )
 }
 
-/** `Button` 과 같은 모양의 링크 (M). 다른 화면으로 가는 버튼에 쓴다. */
+/** `Button` 과 같은 모양의 링크. 다른 화면으로 가는 버튼에 쓴다. */
 export function ButtonLink({
   href,
   variant = 'fill',
+  size = 'M',
   children,
 }: {
   href: string
   variant?: 'fill' | 'weak'
+  size?: keyof typeof BUTTON_SIZES
   children: ReactNode
 }) {
   const skin =
@@ -86,7 +88,7 @@ export function ButtonLink({
   return (
     <Link
       href={href}
-      className={`${skin} ${BUTTON_SIZES.M} inline-flex min-w-0 items-center justify-center leading-[1.252] font-semibold transition-[background-color,opacity] duration-[120ms]`}
+      className={`${skin} ${BUTTON_SIZES[size]} inline-flex min-w-0 items-center justify-center leading-[1.252] font-semibold transition-[background-color,opacity] duration-[120ms]`}
     >
       {children}
     </Link>

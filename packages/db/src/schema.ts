@@ -550,8 +550,7 @@ export const refreshTokens = pgTable(
 
 /*
  * 대기 명단 랜딩의 설문 응답 (waitlist.md). 답은 화면 문구가 아니라 고정 키다.
- * 같은 값 목록이 `@rebomi/api-contract` 의 waitlist 스키마에도 있다 — 어긋남은
- * 요청을 행으로 옮기는 apps/api 의 타입체크가 잡는다.
+ * 2026-12-30에 설문을 없애 더는 쓰지 않는다 — 받아 둔 응답을 1년 동안 보관하려고 남겨 둔다.
  */
 
 /** 지금 주로 하는 일. */

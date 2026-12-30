@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { errorBody, fakeApi, loggedIn, refreshRejected, refreshed } from '@/test/fake-api'
 import { SessionProvider, useSession } from './session'
+import { readSignedInHint } from './signed-in-hint'
 
 function Probe({ onRequest }: { onRequest: () => Promise<unknown> }) {
   const session = useSession()
@@ -42,6 +43,24 @@ describe('SessionProvider', () => {
   it('서버가 갱신을 거부하면 로그아웃 상태다', async () => {
     setup(() => refreshRejected)
     await waitFor(() => expect(status()).toBe('signed-out'))
+  })
+
+  it('랜딩이 버튼을 고르도록 로그인 여부를 적어 둔다 (waitlist WAIT-14)', async () => {
+    let online = true
+    setup(() => (online ? refreshed : 'offline'))
+    await waitFor(() => expect(status()).toBe('signed-in'))
+    expect(readSignedInHint()).toBe(true)
+
+    // 서버에 닿지 못한 것은 로그아웃이 아니다 — 적어 둔 것을 지우지 않는다.
+    online = false
+    await userEvent.click(screen.getByText('다시 시도'))
+    await waitFor(() => expect(status()).toBe('unreachable'))
+    expect(readSignedInHint()).toBe(true)
+
+    online = true
+    await userEvent.click(screen.getByText('로그아웃'))
+    await waitFor(() => expect(status()).toBe('signed-out'))
+    expect(readSignedInHint()).toBe(false)
   })
 
   it('서버에 닿지 못하면 로그아웃이 아니라 연결 실패 상태이고, 다시 시도하면 복구된다', async () => {
@@ -110,7 +129,9 @@ describe('SessionProvider', () => {
     const { requests } = setup((request) => {
       if (request.path === '/auth/refresh') return refreshed
       contentCalls += 1
-      return contentCalls === 1 ? accessExpired : { status: 200, body: { items: [], nextCursor: null } }
+      return contentCalls === 1
+        ? accessExpired
+        : { status: 200, body: { items: [], nextCursor: null } }
     })
     await waitFor(() => expect(status()).toBe('signed-in'))
 

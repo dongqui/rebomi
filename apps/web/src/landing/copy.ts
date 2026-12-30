@@ -1,40 +1,21 @@
-import type {
-  WaitlistFrustration,
-  WaitlistHeadline,
-  WaitlistLocale,
-  WaitlistOccupation,
-  WaitlistSaveIntent,
-  WaitlistWantedHelp,
-} from '@rebomi/api-contract'
+import type { LandingHeadline, LandingLocale } from './locale'
 
 /*
- * 랜딩과 등록 대화상자의 문구. 디자인(RebomiLanding)의 문구 그대로다. 다른 것은 히어로의
+ * 랜딩의 문구. 디자인(RebomiLanding)의 문구 그대로다. 다른 것은 히어로의
  * 휴대폰 그림에 있는 "삭제" 하나다 — 디자인의 "보관" 자리이고, 보관을 제품에서 없애서 일부러
  * 바꿨다 (`phone-preview.tsx`). 디자인에 없어 더한 문구는 그 자리에 적어 두었다.
- *
- * 설문의 선택지는 화면 문구와 서버로 보내는 키를 함께 둔다 — 서버에는 언어와 무관한
- * 키만 간다 (`@rebomi/api-contract` 의 waitlist).
  */
-
-type Option<Key extends string> = { key: Key; label: string }
-
-type Question<Key extends string> = {
-  title: string
-  /** 마지막 선택지는 늘 `other`(기타)다. 고르면 직접 적는 칸이 열린다. */
-  options: Option<Key>[]
-}
-
-/** 방문자가 정한 메일 주소가 아니라 우리 주소다 — 삭제 요청을 받는다 (waitlist.md WAIT-12). */
-export const PRIVACY_CONTACT = 'projectn.contact@gmail.com'
 
 export type LandingCopy = {
   meta: { title: string; description: string }
   /** 두 줄로 나눠 쓴다. 한 줄짜리는 둘째가 빈 문자열이다. */
-  headlines: Record<WaitlistHeadline, readonly [string, string]>
+  headlines: Record<LandingHeadline, readonly [string, string]>
   lede: string
   /** `progress` 헤드라인에만 붙는 설명. */
   ledeProgress: string
-  cta: string
+  /** 버튼. 로그인하지 않았으면 `login`, 로그인해 있으면 `openApp` 이다 (WAIT-14). */
+  login: string
+  openApp: string
   problemTitle: readonly [string, string]
   problemBody: string
   pileNote: string
@@ -83,31 +64,6 @@ export type LandingCopy = {
     delete: string
     tabs: { home: string; search: string; library: string }
   }
-  dialog: {
-    close: string
-    back: string
-    next: string
-    progress: (current: number, total: number) => string
-    lastStep: string
-    otherPlaceholder: string
-    occupation: Question<WaitlistOccupation>
-    saveIntent: Question<WaitlistSaveIntent>
-    frustration: Question<WaitlistFrustration>
-    wantedHelp: Question<WaitlistWantedHelp>
-    emailTitle: string
-    emailLabel: string
-    emailHelp: string
-    emailError: string
-    /** 이메일 저장이 실패했을 때. 디자인에 없는 문구다 (WAIT-4). */
-    emailSaveFailed: string
-    /** 수집 고지 (WAIT-12). */
-    privacy: string
-    /** 수집 고지 끝의 개인정보처리방침(`/privacy`) 링크 (Issue #62). */
-    privacyLink: string
-    doneTitle: string
-    doneBody: string
-    doneClose: string
-  }
 }
 
 const en: LandingCopy = {
@@ -124,7 +80,8 @@ const en: LandingCopy = {
   },
   lede: 'Rebomi brings back the links, videos and posts you saved, a few at a time, with a short summary so you know what’s worth opening.',
   ledeProgress: 'Rebomi brings back what caught your interest, so it can move you forward.',
-  cta: 'Join the waitlist',
+  login: 'Log in',
+  openApp: 'Open Rebomi',
   problemTitle: ['Your apps don’t care what you saved.', 'They care what you watch next.'],
   problemBody:
     'Meanwhile, your saves keep piling up across apps—until you don’t know where to start.',
@@ -171,7 +128,7 @@ const en: LandingCopy = {
     note: 'Shared from YouTube',
   },
   endTitle: 'See what you forgot you saved.',
-  footer: 'Rebomi is still being built. The waitlist is how we’ll tell you when it opens.',
+  footer: 'Try Rebomi free for 14 days. After that it’s $5.99 a month.',
   card: {
     alt: 'A video saved three weeks ago, brought back with a short AI summary.',
     thumb: 'video thumbnail',
@@ -214,75 +171,6 @@ const en: LandingCopy = {
     delete: 'Delete',
     tabs: { home: 'Home', search: 'Search', library: 'Library' },
   },
-  dialog: {
-    close: 'Close',
-    back: 'Back',
-    next: 'Next',
-    progress: (current, total) => `${current} of ${total}`,
-    lastStep: 'Last step',
-    otherPlaceholder: 'Tell us in your own words',
-    occupation: {
-      title: 'Which best describes what you’re doing these days?',
-      options: [
-        { key: 'studying', label: 'Studying or learning new skills' },
-        { key: 'employed', label: 'Working at a company' },
-        { key: 'freelance', label: 'Freelancing' },
-        { key: 'own_business', label: 'Running a business or my own project' },
-        { key: 'creator', label: 'Creating content' },
-        { key: 'other', label: 'Other' },
-      ],
-    },
-    saveIntent: {
-      title: 'When you save something, what are you hoping to do with it?',
-      options: [
-        { key: 'learn', label: 'Learn something' },
-        { key: 'work', label: 'Use it for work or a project' },
-        { key: 'try', label: 'Try something' },
-        { key: 'enjoy', label: 'Enjoy it later' },
-        { key: 'reference', label: 'Keep it for reference' },
-        { key: 'other', label: 'Other' },
-      ],
-    },
-    frustration: {
-      title: 'What frustrates you most about the things you save?',
-      options: [
-        { key: 'forget', label: 'I forget I saved them at all' },
-        { key: 'cant_find', label: 'I can’t find them when I need them' },
-        { key: 'too_many', label: 'There are so many, I don’t know where to start' },
-        {
-          key: 'no_time',
-          label: 'When I open them again, I don’t have time to read or watch',
-        },
-        { key: 'never_use', label: 'Even after I look at them, I never put them to use' },
-        { key: 'none', label: 'Nothing really bothers me' },
-        { key: 'other', label: 'Other' },
-      ],
-    },
-    wantedHelp: {
-      title: 'If Rebomi could help you with one thing, what would you want it to be?',
-      options: [
-        { key: 'rediscover', label: 'Rediscovering good things I’d forgotten about' },
-        { key: 'find', label: 'Finding what I need the moment I need it' },
-        { key: 'pick', label: 'Picking what’s worth my time right now' },
-        {
-          key: 'use',
-          label: 'Actually using what I saved for study, work or everyday life',
-        },
-        { key: 'one_place', label: 'Seeing saves from different places in one spot' },
-        { key: 'other', label: 'Other' },
-      ],
-    },
-    emailTitle: 'Where should we send your invite?',
-    emailLabel: 'Email',
-    emailHelp: 'We’ll only email you about Rebomi’s launch.',
-    emailError: 'Enter a valid email address.',
-    emailSaveFailed: 'We couldn’t save that. Please try again.',
-    privacy: `We collect your email, your survey answers, and the campaign link you arrived from (if any) to tell you about the launch and to understand demand. We keep them for one year, then delete them. To have yours deleted sooner, email ${PRIVACY_CONTACT}.`,
-    privacyLink: 'Privacy policy',
-    doneTitle: 'You’re on the list.',
-    doneBody: 'We’ll email you when Rebomi opens. Thanks for telling us how you save.',
-    doneClose: 'Back to the page',
-  },
 }
 
 const ko: LandingCopy = {
@@ -300,7 +188,8 @@ const ko: LandingCopy = {
   lede: 'Rebomi는 저장해 둔 링크와 영상, 게시물을 몇 개씩 다시 보여드려요. 짧은 요약이 함께 있어서 열어 볼지 바로 정할 수 있어요.',
   ledeProgress:
     'Rebomi가 관심 갔던 것들을 다시 꺼내 드려요. 저장한 것이 실제로 앞으로 나아가는 힘이 되도록요.',
-  cta: '대기 명단 등록하기',
+  login: '로그인',
+  openApp: 'Rebomi 열기',
   problemTitle: ['앱은 뭘 저장했는지에는 관심이 없어요.', '다음에 뭘 볼지에만 관심이 있죠.'],
   problemBody: '그러는 사이 저장한 것들은 여러 앱에 계속 쌓여서, 어디서부터 봐야 할지 모르게 돼요.',
   pileNote: '당신 저장함도 아마 이런 모습일걸요.',
@@ -346,7 +235,7 @@ const ko: LandingCopy = {
     note: '유튜브에서 공유함',
   },
   endTitle: '잊고 있던 저장물을 다시 만나 보세요.',
-  footer: 'Rebomi는 아직 만드는 중이에요. 열리면 대기 명단으로 가장 먼저 알려드려요.',
+  footer: 'Rebomi를 14일 동안 무료로 써 보세요. 그 뒤에는 월 $5.99예요.',
   card: {
     alt: '3주 전에 저장한 영상을 짧은 AI 요약과 함께 다시 꺼낸 카드.',
     thumb: 'video thumbnail',
@@ -389,69 +278,6 @@ const ko: LandingCopy = {
     delete: '삭제',
     tabs: { home: '홈', search: '검색', library: '보관함' },
   },
-  dialog: {
-    close: '닫기',
-    back: '이전',
-    next: '다음',
-    progress: (current, total) => `${total}개 중 ${current}번째`,
-    lastStep: '마지막 단계',
-    otherPlaceholder: '자유롭게 적어 주세요',
-    occupation: {
-      title: '지금 주로 어떤 일을 하고 있나요?',
-      options: [
-        { key: 'studying', label: '공부하거나 새로운 기술을 배우고 있어요' },
-        { key: 'employed', label: '회사에서 일하고 있어요' },
-        { key: 'freelance', label: '프리랜서로 일하고 있어요' },
-        { key: 'own_business', label: '사업이나 개인 프로젝트를 하고 있어요' },
-        { key: 'creator', label: '콘텐츠를 만들고 있어요' },
-        { key: 'other', label: '기타' },
-      ],
-    },
-    saveIntent: {
-      title: '무언가를 저장할 때, 그걸로 무엇을 하고 싶나요?',
-      options: [
-        { key: 'learn', label: '무언가를 배우기' },
-        { key: 'work', label: '일이나 프로젝트에 쓰기' },
-        { key: 'try', label: '직접 해 보기' },
-        { key: 'enjoy', label: '나중에 즐기기' },
-        { key: 'reference', label: '참고용으로 보관하기' },
-        { key: 'other', label: '기타' },
-      ],
-    },
-    frustration: {
-      title: '저장한 것과 관련해 가장 답답한 점은 무엇인가요?',
-      options: [
-        { key: 'forget', label: '저장했다는 사실 자체를 잊어요' },
-        { key: 'cant_find', label: '필요할 때 다시 찾을 수 없어요' },
-        { key: 'too_many', label: '너무 많이 쌓여서 어디서부터 봐야 할지 모르겠어요' },
-        { key: 'no_time', label: '다시 열어도 읽거나 볼 시간이 없어요' },
-        { key: 'never_use', label: '보고 나서도 실제로 활용하지 못해요' },
-        { key: 'none', label: '특별히 불편하지는 않아요' },
-        { key: 'other', label: '기타' },
-      ],
-    },
-    wantedHelp: {
-      title: 'Rebomi가 한 가지를 도와준다면, 무엇이 가장 좋을까요?',
-      options: [
-        { key: 'rediscover', label: '잊고 있던 좋은 콘텐츠를 다시 만나기' },
-        { key: 'find', label: '필요한 순간 원하는 자료를 바로 찾기' },
-        { key: 'pick', label: '많이 쌓인 것 중 지금 볼 만한 것을 고르기' },
-        { key: 'use', label: '저장한 내용을 공부·업무·일상에 실제로 써먹기' },
-        { key: 'one_place', label: '여러 곳에 흩어진 저장물을 한곳에서 보기' },
-        { key: 'other', label: '기타' },
-      ],
-    },
-    emailTitle: '초대장을 어디로 보내드릴까요?',
-    emailLabel: '이메일',
-    emailHelp: 'Rebomi 출시 소식만 보내드려요.',
-    emailError: '이메일 주소를 다시 확인해 주세요.',
-    emailSaveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
-    privacy: `이메일과 설문 답, 타고 오신 광고 링크의 정보(있을 때)는 출시 안내와 수요 파악에만 써요. 받은 날부터 1년 동안 보관한 뒤 지워요. 그 전에 지우고 싶으면 ${PRIVACY_CONTACT} 으로 알려 주세요.`,
-    privacyLink: '개인정보처리방침',
-    doneTitle: '대기 명단에 등록됐어요.',
-    doneBody: 'Rebomi가 열리면 메일로 알려드릴게요. 답해 주셔서 고마워요.',
-    doneClose: '페이지로 돌아가기',
-  },
 }
 
-export const COPY: Record<WaitlistLocale, LandingCopy> = { en, ko }
+export const COPY: Record<LandingLocale, LandingCopy> = { en, ko }
