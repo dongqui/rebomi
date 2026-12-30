@@ -30,7 +30,7 @@
   --rb-on-brand: light-dark(rgb(245, 242, 234), rgb(26, 24, 21));
   --rb-brand-text: light-dark(rgb(39, 63, 199), rgb(157, 180, 255));
   --rb-brand-weak: light-dark(rgba(39, 63, 199, 0.1), rgba(157, 180, 255, 0.14));
-  --rb-focus: light-dark(rgba(39, 63, 199, 0.6), rgba(157, 180, 255, 0.7));
+  --rb-focus: light-dark(rgba(28, 25, 20, 0.8), rgba(245, 240, 230, 0.8));
   /* 검색 결과에서 일치한 글자의 바탕. */
   --rb-mark: light-dark(rgba(39, 63, 199, 0.14), rgba(157, 180, 255, 0.2));
   --rb-danger-text: light-dark(rgb(228, 41, 57), rgb(250, 97, 109));

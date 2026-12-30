@@ -16,7 +16,7 @@
   --rb-brand: light-dark(rgb(28, 25, 20), rgb(245, 240, 230));
   --rb-on-brand: light-dark(rgb(245, 242, 234), rgb(26, 24, 21));
   --rb-brand-text: light-dark(rgb(39, 63, 199), rgb(157, 180, 255));
-  --rb-focus: light-dark(rgba(39, 63, 199, 0.6), rgba(157, 180, 255, 0.7));
+  --rb-focus: light-dark(rgba(28, 25, 20, 0.8), rgba(245, 240, 230, 0.8));
 }
 
 html,
