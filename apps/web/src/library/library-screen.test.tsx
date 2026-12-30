@@ -265,14 +265,54 @@ describe('보관함 (LIB-1, LIB-3)', () => {
     expect(main().getByText('1개')).toBeDefined()
   })
 
-  it('요약이 있으면 요약이 보이고, 없으면 그 자리를 두지 않는다', async () => {
+  it('요약이 없으면 그 까닭을 요약 자리에 알린다 — 홈의 최근 저장과 같은 문구다', async () => {
+    await setup([
+      saved({
+        title: '본문 없는 글',
+        summaryStatus: 'no_content',
+        extractionLevel: 'metadata_only',
+      }),
+      saved({
+        title: '설명 있는 글',
+        summaryStatus: 'no_content',
+        description: '페이지가 밝힌 설명',
+      }),
+      saved({ title: '실패한 글', summaryStatus: 'failed' }),
+      saved({ title: '유료 글', summaryStatus: 'plan_required' }),
+      saved({ title: '기다리는 글', summaryStatus: 'limit_waiting' }),
+    ])
+
+    expect(
+      (await rowOf('본문 없는 글')).getByText('본문을 읽지 못했어요. 제목과 주소만 저장돼 있어요.'),
+    ).toBeDefined()
+    const described = await rowOf('설명 있는 글')
+    expect(described.getByText('페이지 설명')).toBeDefined()
+    expect(described.getByText('페이지가 밝힌 설명')).toBeDefined()
+    expect(
+      (await rowOf('실패한 글')).getByText('요약을 만들지 못했어요. 주소로는 찾을 수 있어요.'),
+    ).toBeDefined()
+    expect((await rowOf('유료 글')).getByText('요약은 유료 기능이에요')).toBeDefined()
+    expect(
+      (await rowOf('기다리는 글')).getByText('AI 한도를 넘어서 요약을 기다리고 있어요'),
+    ).toBeDefined()
+  })
+
+  it('원문이 사라졌고 요약도 없는 줄은 사라졌다는 안내만 보인다', async () => {
+    await setup([saved({ title: '사라진 글', summaryStatus: 'no_content', linkState: 'dead' })])
+
+    const row = await rowOf('사라진 글')
+    expect(row.queryByText('본문을 읽지 못했어요. 제목과 주소만 저장돼 있어요.')).toBeNull()
+  })
+
+  it('요약이 있으면 요약이 이름표와 함께 보이고, 만드는 중이면 준비하고 있다고 알린다', async () => {
     await setup([
       saved({ title: '요약 있는 글', summaryStatus: 'done', summary: '한 줄 요약이다.' }),
       saved({ title: '요약 없는 글', summaryStatus: 'pending' }),
     ])
 
     expect((await rowOf('요약 있는 글')).getByText('한 줄 요약이다.')).toBeDefined()
-    expect((await rowOf('요약 없는 글')).queryByText('요약을 준비하고 있어요')).toBeNull()
+    expect((await rowOf('요약 있는 글')).getByText('AI 요약')).toBeDefined()
+    expect((await rowOf('요약 없는 글')).getByText('요약을 준비하고 있어요')).toBeDefined()
   })
 
   it('원문이 새 탭으로 열린다. 원문이 사라진 콘텐츠에는 여는 링크 대신 안내가 있다', async () => {
