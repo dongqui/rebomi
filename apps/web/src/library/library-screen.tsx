@@ -7,7 +7,7 @@ import {
   type Content,
   type ImportedFolder,
 } from '@rebomi/api-contract'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useCopy } from '@/shell/locale-context'
 import { Button } from '@/ui/buttons'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
@@ -78,7 +78,28 @@ function PickBox({
 }
 
 const SELECT_CLASS =
-  'h-10 max-w-full cursor-pointer rounded-xl border border-line bg-surface px-3.5 text-[15px] text-strong'
+  'h-10 max-w-full cursor-pointer appearance-none rounded-xl border border-line bg-surface pr-9 pl-3.5 text-[15px] text-strong'
+
+/** 정렬·폴더를 고르는 드롭다운. 브라우저의 화살표 대신 우리 것을 오른쪽 안쪽에 둔다 (디자인의 `.rbl-sel`). */
+function Select(props: ComponentProps<'select'>) {
+  return (
+    <span className="relative inline-flex max-w-full">
+      <select {...props} className={SELECT_CLASS} />
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted"
+      >
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </span>
+  )
+}
 
 /** 전체·정리·휴지통을 고르는 칩 (디자인의 Chip). */
 function Chip({
@@ -551,23 +572,21 @@ export function LibraryScreen({
         </div>
       ) : (
         <div className="mt-5 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2.5">
-          <select
+          <Select
             aria-label={copy.library.sortLabel}
             value={query.sort}
             onChange={(event) =>
               change({ sort: event.target.value === 'oldest' ? 'oldest' : 'recent' })
             }
-            className={SELECT_CLASS}
           >
             <option value="recent">{copy.library.newest}</option>
             <option value="oldest">{copy.library.oldest}</option>
-          </select>
+          </Select>
           {folderPaths.length > 0 && (
-            <select
+            <Select
               aria-label={copy.library.folderLabel}
               value={query.folder ?? ''}
               onChange={(event) => change({ folder: event.target.value || null })}
-              className={SELECT_CLASS}
             >
               <option value="">{copy.library.allFolders}</option>
               {folderPaths.map((path) => (
@@ -575,7 +594,7 @@ export function LibraryScreen({
                   {path}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
           <span className="flex-1" />
           {total !== null && total > 0 && (

@@ -226,9 +226,9 @@ const ko = {
       daily: { label: '매일', desc: '매일 아침' },
     } as Record<ResurfacingFrequency, { label: string; desc: string }>,
     freqNote: '한 번에 5개까지, 오전 8시에 골라 드려요.',
-    foldTitle: '가져온 북마크',
+    foldTitle: '다시 보여줄 북마크 폴더',
     foldNote:
-      '가져온 북마크는 폴더를 고르기 전까지 다시 보여드리지 않아요. 직접 저장한 것은 늘 포함돼요.',
+      '체크한 폴더의 북마크만 다시 보여드려요. 고르지 않은 폴더는 나오지 않아요. 직접 저장한 것은 늘 포함돼요.',
     /** 폴더의 콘텐츠 수. `grouped` 는 세 자리마다 쉼표를 넣은 수다. 영어는 하나일 때가 다르다. */
     folderCount: (grouped: string) => `${grouped}개`,
     folderCountOne: '1개',
@@ -684,9 +684,9 @@ const en: Strings = {
       daily: { label: 'Every day', desc: 'Every morning' },
     },
     freqNote: 'Up to 5 items each time, picked at 8 a.m.',
-    foldTitle: 'Imported bookmarks',
+    foldTitle: 'Bookmark folders to bring back',
     foldNote:
-      'Imported bookmarks stay out unless you choose their folder. Things you save yourself are always included.',
+      'Only bookmarks in the folders you check come back. Unchecked folders stay out. Things you save yourself are always included.',
     folderCount: (grouped) => `${grouped} items`,
     folderCountOne: '1 item',
     alertTitle: 'Alerts',
